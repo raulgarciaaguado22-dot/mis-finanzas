@@ -454,9 +454,12 @@ function hipoteca(){
   var h=D.hip, i=h.tin/1200, n=h.meses, cuota=h.capital*i/(1-Math.pow(1+i,-n));
   var vistos={};
   D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) vistos[r.f.slice(0,7)]=1; });
+  var pagado=0; D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) pagado+=r.imp; });
   var pagadas=Object.keys(vistos).length, saldo=h.capital, intT=0, capT=0;
   for(var k=0;k<pagadas;k++){ var it=saldo*i, cp=cuota-it; saldo-=cp; intT+=it; capT+=cp; }
-  return {cuota:cuota,pagadas:pagadas,saldo:saldo,intT:intT,capT:capT};
+  var intTotal=cuota*n-h.capital;
+  return {cuota:cuota,pagadas:pagadas,saldo:saldo,intT:intT,capT:capT,
+          intPend:Math.max(0,intTotal-intT), pagado:pagado, extra:Math.max(0,Math.round((pagado-Math.round(cuota*100)/100*pagadas)*100)/100), meses:n};
 }
 
 function fondoPanel(){
@@ -493,7 +496,7 @@ function patrimonio(){
   var deben=P.tedeben.reduce(function(s,x,i){ return s+x.prestado-(i===0?devTotal:x.devuelto); },0);
   var viv=P.vivienda.valor*D.vivPct/100;
   var hipPend=H.saldo*D.hip.tuPct/100;
-  var otras=P.deudas.reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente;
+  var otras=P.deudas.filter(function(x){return !/coche/i.test(x.n);}).reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente;
   var activos=liq+inv+deben+viv, deudas=hipPend+otras;
   return {liq:liq,inv:inv,invA:invA,deben:deben,viv:viv,hipPend:hipPend,coche:D.coche.pendiente,
           otras:otras,activos:activos,deudas:deudas,neto:activos-deudas,H:H};
@@ -796,12 +799,27 @@ function vPatrimonio(){
     var d=i===0?devTotal:x.devuelto;
     return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+esc(x.quien)+' · prestado '+eur(x.prestado)+' · devuelto '+eur(d)+'</small></div><div class="v">'+eur(x.prestado-d)+'</div></div>';
   }).join('')+'</div>';
-  h+='<h1>Vivienda · '+eur(X.viv)+'</h1><div class="card">'+fila('Valor de la vivienda (tu '+D.vivPct+' %)',X.viv)+
-     '<div class="note">Precio '+eur0(P.vivienda.valor)+'. Los '+eur0(P.vivienda.gastosCompra)+' de gastos de compra no suman al patrimonio.</div></div>';
-  h+='<h1>Lo que debes · '+eur(X.deudas)+'</h1><div class="card">'+fila('Hipoteca pendiente (tu '+D.hip.tuPct+' %)',X.hipPend)+
-     '<div class="note" style="margin:0 0 6px">Baja sola: ya descuenta '+X.H.pagadas+' cuota'+(X.H.pagadas===1?'':'s')+' pagada'+(X.H.pagadas===1?'':'s')+'.</div>'+
+  var H=X.H, pc2=D.hip.tuPct/100;
+  function doble(n,total,sub,cl){ total=Math.round(total*100)/100; return '<div class="line"><div class="n"><b>'+n+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="v '+(cl||'')+'">'+eur(total*pc2)+'<br><small class="mut">'+eur(total)+' entre los dos</small></div></div>'; }
+  h+='<h1>Vivienda · '+eur(X.viv)+'</h1><div class="card">'+
+     '<div class="line"><div class="n"><b>Valor de la vivienda</b><small>precio de compra</small></div><div class="v">'+eur(P.vivienda.valor)+'</div></div>'+
+     fila('Tu parte ('+D.vivPct+' %)',X.viv,'ok')+'</div>';
+  h+='<h1>🏦 Hipoteca · tu '+D.hip.tuPct+' %</h1><div class="card">'+
+     '<div class="row"><b>'+H.pagadas+' de '+H.meses+' cuotas pagadas</b><span class="mut">'+eur(H.cuota)+'/mes · tu mitad '+eur(H.cuota*pc2)+'</span></div>'+
+     bar(H.pagadas,H.meses,true)+
+     '<h1 style="margin:16px 0 4px">Ya devuelto</h1>'+
+     doble('Capital amortizado',H.capT,'lo que ya es tuyo de la casa','ok')+
+     doble('Intereses pagados',H.intT,'se los ha llevado el banco')+
+     (H.extra>0.005?doble('Gastos cobrados con las cuotas',H.extra,'la 1ª cuota fue de '+eur(H.cuota+H.extra)):'')+
+     doble('Total pagado',H.pagado||H.cuota*H.pagadas,'según el libro de la casa')+
+     '<h1 style="margin:16px 0 4px">Queda por devolver</h1>'+
+     doble('Capital pendiente',H.saldo,'es lo que cuenta como deuda','bad')+
+     doble('Intereses que quedan',H.intPend,'si pagas todas las cuotas que faltan')+
+     doble('Total que queda',H.saldo+H.intPend,(H.meses-H.pagadas)+' cuotas')+
+     '<div class="note">Cuenta las cuotas pagadas desde la cuenta conjunta (libro de la casa). TIN '+String(D.hip.tin).replace('.',',')+' % a '+(H.meses/12)+' años.</div></div>';
+  h+='<h1>Lo que debes · '+eur(X.deudas)+'</h1><div class="card">'+fila('Hipoteca: capital pendiente (tu '+D.hip.tuPct+' %)',X.hipPend)+
      (D.coche.pendiente>0?'<div class="line"><div class="n"><b>Préstamo del coche</b><small>cuota '+eur(D.coche.cuota)+' el día '+D.coche.dia+'</small></div><div class="v">'+eur(D.coche.pendiente)+'</div></div>':'')+
-     P.deudas.map(function(x){ return fila(x.n,x.imp); }).join('')+'</div>';
+     P.deudas.filter(function(x){return !/coche/i.test(x.n);}).map(function(x){ return fila(x.n,x.imp); }).join('')+'</div>';
   return h+'</div></div>';
 }
 
