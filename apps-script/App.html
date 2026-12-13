@@ -82,6 +82,8 @@ textarea.asis{min-height:96px;resize:none;font-size:18px;line-height:1.35}
 .prop label{margin:8px 0 4px}
 .prop input,.prop select{padding:10px;background:var(--card)}
 .prop.baja{border-color:var(--warn)}
+.g2b{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g2b .btn{margin-top:8px}
+.prop .seg button{padding:7px 0}
 .amt{font-size:32px;font-weight:700;text-align:center}
 .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
 .seg button{border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:12px;padding:10px 0;font:inherit;font-size:13px;cursor:pointer}
@@ -388,7 +390,8 @@ function vInicio(){
   var maxS=Math.max.apply(null,[R.semPres,1].concat(R.sem));
   var est=R.ocioQueda<0?'bad':R.ocioQueda<R.resto*0.25?'warn':'ok';
   var DA=deudasAh();
-  var h='<button class="asisbar" id="as_open"><i>✨</i><span>Dime qué ha pasado… «12,50 en Mercadona»</span><i>🎤</i></button>'+
+  var nLote=(S.asisItems||[]).length;
+  var h='<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Dime qué ha pasado… «12,50 en Mercadona»')+'</span><i>🎤</i></button>'+
     '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio personal · te queda</span><span class="chip '+est+'">'+
       (R.ocioQueda<0?'Te has pasado':R.ocioQueda<R.resto*0.25?'Ojo':'Vas bien')+'</span></div>'+
@@ -684,19 +687,21 @@ function modal(){
       ? ['Luz 63,20 con la conjunta','Paula ha aportado 603,44 a la hipoteca','Compra de casa 54 a medias']
       : ['Ayer 12,50 en Mercadona y 40 de gasolina','Cine 8,73 con la NoCuenta','Me han pagado la nómina 2.042,24','He metido 100 en la Naranja','Paula me ha devuelto 200'];
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">✨ ¿Qué ha pasado?</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note" style="margin:6px 0 10px">Escríbelo o díctalo como se lo dirías a alguien. Te enseño lo que he entendido antes de apuntar nada.</div>'+
+      ((S.asisItems||[]).length?'<button class="btn sec" id="as_lista" style="margin:10px 0 4px">📝 Ver la lista sin guardar ('+S.asisItems.length+')</button>':'')+
+      '<div class="note" style="margin:6px 0 10px">Escríbelo o díctalo como se lo dirías a alguien. Puedes decir varias cosas a la vez, de tu cuenta y de la casa. Te enseño lo que he entendido antes de apuntar nada.</div>'+
       '<textarea id="as_txt" class="asis" placeholder="'+(S.asisCasa?'Luz 63,20 con la conjunta':'Ayer 12,50 en Mercadona con Revolut')+'" enterkeyhint="send"></textarea>'+
       '<button class="mic" id="as_mic" aria-label="Dictar">🎤</button>'+
       '<p class="lbl" id="as_estado" style="text-align:center;margin:0">Toca para hablar</p>'+
       '<p class="bad" id="m_err" style="font-size:13px;margin:10px 0 0;text-align:center"></p>'+
       '<button class="btn" id="as_go">Entender</button>'+
       '<div class="ejs">'+ejs.map(function(e){ return '<button data-ej="'+esc(e)+'">'+esc(e)+'</button>'; }).join('')+'</div>'+
-      '<button class="btn sec" id="as_manual">Rellenar a mano</button></div></div>';
+      '<button class="btn sec" id="as_manual">＋ Añadir uno a mano</button></div></div>';
   }
   if(S.modal==='asisOk'){
     var IT=S.asisItems||[];
-    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">'+(IT.length>1?'He entendido '+IT.length+' apuntes':'He entendido')+'</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note" style="margin:6px 0 0">«'+esc(S.asisTexto)+'» · Toca cualquier dato para corregirlo.</div>'+
+    var nP=IT.filter(function(x){return x.libro!=='casa';}).length, nC=IT.length-nP;
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">📝 Lista para apuntar · '+IT.length+'</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note" style="margin:6px 0 0">'+(nP?nP+' en tu cuenta personal':'')+(nP&&nC?' · ':'')+(nC?nC+' en el libro de la casa':'')+'. Toca cualquier dato para corregirlo; no se guarda nada hasta que pulses «Apuntar».</div>'+
       IT.map(function(x,i){
         var casa=x.libro==='casa';
         var tipos=casa?['Gasto','Ingreso','Ahorro']:['Gasto','Ingreso','Ahorro','Inversión','Devolución'];
@@ -704,7 +709,10 @@ function modal(){
         var ctas=casa?D.casa.cuentas:D.cuentas;
         function sel(id,lista,val,et){ return '<select id="'+id+'">'+lista.map(function(o){ return '<option value="'+esc(o)+'"'+(o===val?' selected':'')+'>'+esc(et?et(o):o)+'</option>'; }).join('')+'</select>'; }
         return '<div class="prop'+(x.confianza==='baja'?' baja':'')+'">'+
-          '<div class="row"><span class="chip '+(casa?'warn':'')+'">'+(casa?'🏡 Libro de la casa':'👤 Personal')+'</span><button class="nav" data-aquita="'+i+'" aria-label="Quitar" style="width:32px;height:32px;font-size:14px">✕</button></div>'+
+          '<div class="row"><div class="seg" style="flex:1;grid-template-columns:1fr 1fr;max-width:260px">'+
+            '<button data-alibro="'+i+'|personal" class="'+(casa?'':'on')+'">👤 Personal</button>'+
+            '<button data-alibro="'+i+'|casa" class="'+(casa?'on':'')+'">🏡 Casa</button></div>'+
+            '<button class="nav" data-aquita="'+i+'" aria-label="Quitar" style="width:32px;height:32px;font-size:14px">✕</button></div>'+
           (x.avisos&&x.avisos.length?'<p class="warn" style="font-size:12px;margin:8px 0 0">⚠️ '+esc(x.avisos.join(' · '))+'</p>':'')+
           '<div class="g2"><div><label>Importe (€)</label><input id="ai_imp_'+i+'" inputmode="decimal" value="'+String(x.imp).replace('.',',')+'" style="font-size:20px;font-weight:700"></div>'+
           '<div><label>Tipo</label>'+sel('ai_tipo_'+i,tipos,x.tipo,casa?function(o){ return o==='Ingreso'?'Aportación':o==='Ahorro'?'Al fondo':o; }:null)+'</div></div>'+
@@ -718,7 +726,9 @@ function modal(){
       }).join('')+
       '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
       '<button class="btn" id="as_ok">✓ Apuntar'+(IT.length>1?' los '+IT.length:'')+'</button>'+
-      '<button class="btn sec" id="as_back">Corregir lo que dije</button></div></div>';
+      '<div class="g2b"><button class="btn sec" id="as_mas">🎤 Añadir otro</button><button class="btn sec" id="as_vacio">✍️ Añadir a mano</button></div>'+
+      (S.ultimoN?'<button class="btn sec" id="as_back">Corregir lo último que dije</button>':'')+
+      '<button class="btn sec" id="as_vaciar" style="color:var(--bad)">Vaciar la lista</button></div></div>';
   }
   if(S.modal==='repon'){
     var X=S.repon||{};
@@ -979,7 +989,7 @@ function cargar(){
   $('#app').innerHTML='<div class="centro"><div><div class="spin"></div><p class="lbl" style="text-align:center;margin-top:14px">Cargando tus cuentas…</p></div></div>';
   google.script.run.withSuccessHandler(function(r){
     if(!r.ok){ S.token=null; try{ sessionStorage.removeItem('tk'); }catch(e){} return pintarLogin(r.caducada?'La sesión ha caducado. Entra otra vez.':'No se han podido leer los datos.'); }
-    preparar(r.d); render();
+    preparar(r.d); cargarLote(); render();
   }).withFailureHandler(function(e){
     $('#app').innerHTML='<div class="centro"><div class="card" style="max-width:340px"><b>No se ha podido cargar</b><p class="lbl">'+esc(e.message)+'</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>';
   }).datosTodo(S.token);
@@ -1044,9 +1054,23 @@ function enviarAsis(){
       if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
       return errModal((r&&r.error)||'No lo he entendido');
     }
-    S.asisItems=r.items; S.modal='asisOk'; render();
+    S.asisItems=(S.asisItems||[]).concat(r.items); S.ultimoN=r.items.length; guardarLote(); S.modal='asisOk'; render();
+    var pr=document.querySelectorAll('.prop'); if(pr.length>r.items.length) pr[pr.length-r.items.length].scrollIntoView({block:'start'});
   }).withFailureHandler(function(e){ boton('#as_go'); errModal('Error: '+e.message); })
     .interpretar(S.token, S.asisCasa&&!/conjunta|casa/i.test(txt) ? txt+' (cuenta conjunta)' : txt);
+}
+function guardarLote(){ try{ sessionStorage.setItem('lote', JSON.stringify(S.asisItems||[])); }catch(e){} }
+function cargarLote(){ if(S.asisItems&&S.asisItems.length) return; try{ S.asisItems=JSON.parse(sessionStorage.getItem('lote')||'[]'); }catch(e){ S.asisItems=[]; } }
+function itemVacio(casa){
+  return casa ? {libro:'casa',f:hoy,tipo:'Gasto',cat:D.casa.categorias[0],cta:D.casa.cuentas[0],imp:0,concepto:'',quien:D.casa.personas.indexOf('Raúl')>=0?'Raúl':D.casa.personas[0],confianza:'alta',avisos:[]}
+              : {libro:'personal',f:hoy,tipo:'Gasto',cat:D.ocioCat,cta:aj('ocio_cuenta',D.cuentas[0]),imp:0,nota:'',per:'Raúl',confianza:'alta',avisos:[]};
+}
+function cambiarLibro(x,casa){
+  if(!x||(x.libro==='casa')===casa) return;
+  var v=itemVacio(casa);
+  if(casa){ x.concepto=x.nota||limpia(x.cat); x.cat=v.cat; x.cta=v.cta; x.quien=v.quien; if(['Gasto','Ingreso','Ahorro'].indexOf(x.tipo)<0) x.tipo='Gasto'; }
+  else { x.nota=x.concepto||''; x.cat=v.cat; x.cta=v.cta; x.per='Raúl'; }
+  x.libro=casa?'casa':'personal'; x.avisos=[];
 }
 function leerPropuesta(){
   (S.asisItems||[]).forEach(function(x,i){
@@ -1067,7 +1091,9 @@ function confirmarAsis(){
   for(var i=0;i<IT.length;i++){
     if(!(IT[i].imp>0)) return errModal('Revisa el importe del apunte '+(i+1));
     if(!/^\d{4}-\d{2}-\d{2}$/.test(IT[i].f)) return errModal('Revisa la fecha del apunte '+(i+1));
+    if(IT[i].libro==='casa'&&!String(IT[i].concepto||'').trim()) return errModal('Ponle un concepto al apunte '+(i+1)+' de la casa');
   }
+  guardarLote();
   errModal(''); boton('#as_ok','Apuntando…');
   google.script.run.withSuccessHandler(function(r){
     boton('#as_ok');
@@ -1078,8 +1104,9 @@ function confirmarAsis(){
     }
     if(r.d) preparar(r.d);
     var tot=IT.reduce(function(s,x){ return s+x.imp; },0);
-    S.modal=null; S.asisItems=null;
-    aviso('✓ Apuntado'+(IT.length>1?' ('+IT.length+')':'')+' · '+eur(tot));
+    var nc=IT.filter(function(x){return x.libro==='casa';}).length;
+    S.modal=null; S.asisItems=[]; S.ultimoN=0; guardarLote();
+    aviso('✓ Apuntado'+(IT.length>1?' '+IT.length+' movimientos':'')+' · '+eur(tot)+(nc&&nc<IT.length?' (personal y casa)':''));
   }).withFailureHandler(function(e){ boton('#as_ok'); errModal('Error: '+e.message); })
     .apuntar(S.token, IT);
 }
@@ -1110,7 +1137,7 @@ function fuerzaPw(p){
 
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
-  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],#fab,#as_open,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tab){ S.tab=d.tab; window.scrollTo(0,0); return render(); }
@@ -1120,17 +1147,29 @@ document.addEventListener('click', function(e){
   if(d.af){ S.anioF+= +d.af; return render(); }
   if(d.close!==undefined){ if(e.target===t||t.tagName==='BUTTON'){ S.modal=null; render(); } return; }
 
-  if(t.id==='fab'||t.id==='as_open'){ return abrirAsistente(S.tab==='casa'); }
-  if(t.id==='as_manual'){
-    if(S.asisCasa){ S.casaN={tipo:'Gasto',imp:'',f:hoy,quien:'Ambos'}; S.modal='addCasa'; }
-    else { S.nuevo={tipo:'Gasto',imp:'',cat:D.ocioCat,cta:aj('ocio_cuenta',''),f:hoy,nota:''}; S.modal='add'; }
-    return render();
+  if(t.id==='fab'||t.id==='as_open'){
+    if((S.asisItems||[]).length&&t.id==='as_open'){ S.asisCasa=S.tab==='casa'; S.modal='asisOk'; return render(); }
+    return abrirAsistente(S.tab==='casa');
   }
+  if(t.id==='as_manual'||t.id==='as_vacio'){
+    if(t.id==='as_vacio') leerPropuesta();
+    S.asisItems=(S.asisItems||[]).concat([itemVacio(S.asisCasa)]); S.ultimoN=0; guardarLote();
+    S.modal='asisOk'; render();
+    var ult=$('#ai_imp_'+(S.asisItems.length-1)); if(ult){ ult.value=''; ult.scrollIntoView({block:'center'}); ult.focus(); }
+    return;
+  }
+  if(t.id==='as_lista'){ S.modal='asisOk'; return render(); }
+  if(t.id==='as_mas'){ leerPropuesta(); guardarLote(); return abrirAsistente(S.asisCasa); }
+  if(t.id==='as_vaciar'){ S.asisItems=[]; S.ultimoN=0; guardarLote(); S.modal=null; render(); return aviso('Lista vaciada'); }
+  if(d.alibro){ leerPropuesta(); var pz=d.alibro.split('|'); cambiarLibro(S.asisItems[+pz[0]], pz[1]==='casa'); guardarLote(); return render(); }
   if(t.id==='as_mic') return dictar();
   if(t.id==='as_go') return enviarAsis();
   if(d.ej){ var ta=$('#as_txt'); ta.value=d.ej; ta.focus(); return; }
-  if(t.id==='as_back'){ S.modal='asis'; render(); var tb=$('#as_txt'); if(tb){ tb.value=S.asisTexto||''; tb.focus(); } return; }
-  if(d.aquita!==undefined){ leerPropuesta(); S.asisItems.splice(+d.aquita,1); if(!S.asisItems.length){ S.modal='asis'; } return render(); }
+  if(t.id==='as_back'){
+    leerPropuesta(); S.asisItems.splice(S.asisItems.length-(S.ultimoN||0), S.ultimoN||0); S.ultimoN=0; guardarLote();
+    S.modal='asis'; render(); var tb=$('#as_txt'); if(tb){ tb.value=S.asisTexto||''; tb.focus(); } return;
+  }
+  if(d.aquita!==undefined){ leerPropuesta(); S.asisItems.splice(+d.aquita,1); S.ultimoN=0; guardarLote(); if(!S.asisItems.length){ S.modal='asis'; } return render(); }
   if(t.id==='as_ok') return confirmarAsis();
   if(d.repon){ var dx=deudasAh().L.filter(function(x){return String(x.fila)===d.repon;})[0]; if(!dx) return; S.repon=dx; S.modal='repon'; return render(); }
   if(t.id==='rp_ok'){
@@ -1281,8 +1320,8 @@ document.addEventListener('click', function(e){
     }).revocarDispositivo(S.token,d.revocar);
   }
   if(t.id==='btnSalir'){
-    google.script.run.salir(S.token); S.token=null;
-    try{ sessionStorage.removeItem('tk'); }catch(e){}
+    google.script.run.salir(S.token); S.token=null; S.asisItems=[];
+    try{ sessionStorage.removeItem('tk'); sessionStorage.removeItem('lote'); }catch(e){}
     return pintarLogin('Sesión cerrada.');
   }
   if(t.id==='btnSalirTodos'){

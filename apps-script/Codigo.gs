@@ -1223,7 +1223,12 @@ function interpretarTexto_(texto, d, hoy) {
     var s = tr.txt, imp = tr.imp.v, avisos = [];
     var fs = buscarFecha_(s, hoy), f = fs.iso || fechaGlobal; s = fs.t;
     var sinNum = s.replace(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?: con \d{1,2})?\s*(€|euros?|eur|pavos)?/g, ' ');
-    var esCasa = /\b(conjunta|cuenta (de )?casa|cuenta comun|bote|aportacion|aporto|aportado|aporta|hemos pagado|pagamos|entre los dos|a medias)\b/.test(s) || casaGlobal;
+    // Cada trozo va a su libro. La marca de casa de la frase entera solo se aplica a los
+    // trozos que no dicen una cuenta personal (p. ej. "luz 63 y agua 20 con la conjunta").
+    var marcaCasa = /\(cuenta conjunta\)\s*$/.test(original);
+    var cuentaPersonal = cuentaDelTexto_(s);
+    var esCasa = /\b(conjunta|cuenta (de )?casa|cuenta comun|bote|aportacion|aporto|aportado|aporta|hemos pagado|pagamos|entre los dos|a medias)\b/.test(s) ||
+                 marcaCasa || (casaGlobal && !cuentaPersonal && !esDePersonal_(s));
 
     if (esCasa) {
       var fijo = (C.fijos || []).filter(function (x) {
@@ -1232,7 +1237,7 @@ function interpretarTexto_(texto, d, hoy) {
       var tipoC = /\b(aport|ingres|he puesto|ha puesto|metido|transferido|pasado)/.test(s) ? 'Ingreso'
                 : /\b(al fondo|ahorro|apartado)\b/.test(s) ? 'Ahorro' : 'Gasto';
       var quien = /\bpaula\b/.test(s) ? 'Paula' : /\b(hemos|los dos|ambos|entre los dos|a medias|pagamos)\b/.test(s) ? 'Ambos' : 'Raúl';
-      var ctaC = /\brevolut\b/.test(s) || /\brevolut\b/.test(t) ? (ctasCasa.filter(function (x) { return /revolut/i.test(x); })[0] || ctasCasa[0]) : ctasCasa[0];
+      var ctaC = /\brevolut\b/.test(s) ? (ctasCasa.filter(function (x) { return /revolut/i.test(x); })[0] || ctasCasa[0]) : ctasCasa[0];
       var catC = /\bfondo\b/.test(s) && (C.categorias || []).indexOf('Fondo de Emergencia') >= 0 ? 'Fondo de Emergencia' : ((C.categorias || [])[0] || 'Gasto Casa');
       if ((C.personas || []).indexOf(quien) < 0) quien = (C.personas || ['Raúl'])[0];
       items.push({ libro: 'casa', f: f, tipo: tipoC, cat: catC, cta: ctaC, imp: imp,
@@ -1283,6 +1288,12 @@ function interpretarTexto_(texto, d, hoy) {
   return { items: items, dudas: dudas };
 }
 
+/** ¿El trozo habla de algo claramente personal (cine, gasolina, nómina…) y no de la casa? */
+var CLAVES_CASA_ = ['luz', 'agua', 'internet', 'comunidad', 'ibi', 'impuesto de basuras', 'hipoteca', 'seguro de vida', 'seguro de hogar', 'muebles casa', 'comida casa'];
+function esDePersonal_(s) {
+  return REGLAS_.some(function (r) { return r[0].test(s) && CLAVES_CASA_.indexOf(r[1].replace(/ (paula|raul)$/, '')) < 0; });
+}
+
 function catBloque_(cats, n) { for (var i = 0; i < cats.length; i++) if (cats[i].n === n) return cats[i].b; return ''; }
 
 function eur_(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
@@ -1310,7 +1321,7 @@ function interpretar(token, texto) {
 function apuntar(token, items) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!Array.isArray(items) || !items.length) return { ok: false, error: 'Nada que apuntar' };
-  if (items.length > 20) return { ok: false, error: 'Demasiados apuntes de golpe' };
+  if (items.length > 50) return { ok: false, error: 'Demasiados apuntes de golpe (máximo 50)' };
   var casa = items.filter(function (x) { return x && x.libro === 'casa'; });
   var pers = items.filter(function (x) { return x && x.libro !== 'casa'; });
   var r = { ok: true, n: 0 };
