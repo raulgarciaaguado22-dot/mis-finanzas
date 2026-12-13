@@ -419,7 +419,7 @@ function vCasa(){
     tD+=f.debeR+f.debeP; tA+=aR+aP;
     var okR=f.debeR<0.005||aR>=f.debeR-0.01, okP=f.debeP<0.005||aP>=f.debeP-0.01;
     h+='<div class="env" data-fijo="'+ix+'"><div class="h"><b>'+esc(f.n)+'</b><span class="mut">'+eur(f.objetivo)+'/mes</span></div>'+
-      '<div class="lbl" style="margin-top:4px">'+f.per+' · '+eur(f.anual)+' al año'+(pag?' · pagado '+eur(pag):'')+'</div>'+
+      '<div class="lbl" style="margin-top:4px">'+esc(f.per)+' · '+eur(f.anual)+' al año'+(pag?' · pagado '+eur(pag):'')+'</div>'+
       '<div class="row" style="margin-top:6px;font-size:13px">'+
         '<span class="'+(okR?'ok':'bad')+'">Raúl '+(f.debeR?eur(aR)+' / '+eur(f.debeR):'—')+'</span>'+
         '<span class="'+(okP?'ok':'bad')+'">Paula '+(f.debeP?eur(aP)+' / '+eur(f.debeP):'—')+'</span></div></div>';
@@ -445,7 +445,7 @@ function vCasa(){
   if(D.migrar.length) h+='<h1 class="rojo">⚠️ Posibles conflictos · '+D.migrar.length+'</h1><div class="conf">'+
     '<div style="font-size:13px;margin-bottom:10px">Estos apuntes de la casa están guardados en tu <b>libro personal</b> (Ámbito = «Casa»). <b>No se ha tocado ninguno.</b> El libro de la casa no los usa, así que su saldo sigue cuadrando.</div>'+
     D.migrar.map(function(x){
-      return '<div class="line"><div class="n"><b class="rojo">'+esc(limpia(x.cat))+' · '+eur(x.imp)+'</b><small>'+dmy(x.f)+' · '+x.tipo+' · está en MOVIMIENTOS</small></div>'+
+      return '<div class="line"><div class="n"><b class="rojo">'+esc(limpia(x.cat))+' · '+eur(x.imp)+'</b><small>'+dmy(x.f)+' · '+esc(x.tipo)+' · está en MOVIMIENTOS</small></div>'+
         '<div class="v" style="max-width:48%;white-space:normal;font-size:12px"><span class="mut">En el libro de la casa:</span><br>'+
         (x.en?esc(x.en)+' <span class="mut">('+dmy(x.enF)+')</span>':'<span class="rojo">no hay nada igual</span>')+'</div></div>';
     }).join('')+'</div>';
@@ -653,7 +653,10 @@ function modal(){
   if(S.modal==='seguridad'){
     var G=S.seg||{}, pasos=G.dosPasos, hay=FIDO_ID&&DEV_KEY;
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">\ud83d\udd12 Seguridad</b><button class="nav" data-close>\u2715</button></div>'+
-      '<h1 style="margin-top:18px">Verificaci\u00f3n en dos pasos</h1>'+
+      '<h1 style="margin-top:18px">Contrase\u00f1a</h1>'+
+      '<div class="card" style="margin:0 0 12px"><div class="note">Al cambiarla se cierran las sesiones del resto de dispositivos, se quita Face ID en todos y te llega un correo'+(G.correo?' a <b>'+esc(G.correo)+'</b>':'')+'. Todo queda apuntado en la pesta\u00f1a REGISTRO SEGURIDAD de tu hoja.</div>'+
+        '<button class="btn" id="seg_pw">\ud83d\udd11 Cambiar contrase\u00f1a</button></div>'+
+      '<h1>Verificaci\u00f3n en dos pasos</h1>'+
       '<div class="card" style="margin:0 0 12px"><div class="row"><b>'+(pasos?'Activada':'Sin activar')+'</b><span class="chip '+(pasos?'ok':'warn')+'">'+(pasos?'protegida':'solo contrase\u00f1a')+'</span></div>'+
         '<div class="note">'+(pasos
           ? 'Al entrar te pedir\u00e1 un c\u00f3digo de 6 d\u00edgitos de tu autenticador, adem\u00e1s de la contrase\u00f1a.'
@@ -682,11 +685,23 @@ function modal(){
       (P.error?'<p class="bad" style="font-size:13px;margin:12px 0 0">'+esc(P.error)+'</p>':'')+
       '<button class="btn" id="dp_ok"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Comprobando\u2026':'Activar')+'</button></div></div>';
   }
+  if(S.modal==='cambioPw'){
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">\ud83d\udd11 Cambiar contrase\u00f1a</b><button class="nav" data-close>\u2715</button></div>'+
+      '<div class="note" style="margin:10px 0">M\u00ednimo 10 caracteres, con letras y n\u00fameros. Mejor una frase larga que solo t\u00fa conozcas.</div>'+
+      '<label>Contrase\u00f1a actual</label><input id="cp_a" type="password" autocomplete="current-password">'+
+      '<label>Contrase\u00f1a nueva</label><input id="cp_n" type="password" autocomplete="new-password" maxlength="128">'+
+      '<div id="cp_f" class="lbl" style="margin-top:6px">&nbsp;</div>'+
+      '<label>Repite la nueva</label><input id="cp_r" type="password" autocomplete="new-password" maxlength="128">'+
+      (S.seg&&S.seg.dosPasos?'<label>C\u00f3digo de 6 d\u00edgitos</label><input id="cp_c" class="amt" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">':'')+
+      '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
+      '<button class="btn" id="cp_ok">Cambiar contrase\u00f1a</button></div></div>';
+  }
   if(S.modal==='quitarPasos'){
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Desactivar dos pasos</b><button class="nav" data-close>\u2715</button></div>'+
       '<div class="note" style="margin:10px 0">Tu cuenta quedar\u00e1 protegida solo por la contrase\u00f1a.</div>'+
-      '<label>Confirma con tu contrase\u00f1a</label><input id="qp_p" type="password">'+
-      (S.qpErr?'<p class="bad" style="font-size:13px;margin:12px 0 0">'+esc(S.qpErr)+'</p>':'')+
+      '<label>Confirma con tu contrase\u00f1a</label><input id="qp_p" type="password" autocomplete="current-password">'+
+      '<label>C\u00f3digo de 6 d\u00edgitos</label><input id="qp_c" class="amt" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">'+
+      '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
       '<button class="btn sec" id="qp_ok">Desactivar</button></div></div>';
   }
   if(S.modal==='cuenta'){
@@ -747,12 +762,13 @@ function pintarLogin(msg, pedirCodigo){
         S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
         S.pend=null; cargar();
       }).withFailureHandler(function(e){ pintarLogin('No se ha podido conectar: '+e.message, true); })
-        .entrar(S.pend.u, S.pend.p, c);
+        .entrar(S.pend.u, S.pend.p, c, infoDispositivo());
     };
     $('#l_go').onclick=ver;
     $('#l_c').onkeydown=function(e){ if(e.key==='Enter') ver(); };
     $('#l_c').oninput=function(){ if(this.value.replace(/\D/g,'').length===6) ver(); };
     $('#l_volver').onclick=function(){ S.pend=null; pintarLogin(); };
+    setTimeout(function(){ if(S.pend&&!S.token){ S.pend=null; pintarLogin('Ha pasado demasiado tiempo. Vuelve a entrar.'); } }, 180000);
     $('#l_c').focus();
     return;
   }
@@ -765,7 +781,7 @@ function pintarLogin(msg, pedirCodigo){
       if(!r.ok) return pintarLogin(r.error);
       S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
       cargar();
-    }).withFailureHandler(function(e){ pintarLogin('No se ha podido conectar: '+e.message); }).entrar(u,pw);
+    }).withFailureHandler(function(e){ pintarLogin('No se ha podido conectar: '+e.message); }).entrar(u,pw,'',infoDispositivo());
   };
   $('#l_go').onclick=go;
   $('#l_p').onkeydown=function(e){ if(e.key==='Enter') go(); };
@@ -778,7 +794,7 @@ function pintarLogin(msg, pedirCodigo){
         S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
         cargar();
       }).withFailureHandler(function(e){ pintarLogin('No se ha podido conectar: '+e.message); })
-        .entrarConDispositivo(DEV_KEY);
+        .entrarConDispositivo(DEV_KEY, infoDispositivo());
     }).catch(function(){ pintarLogin('Face ID no ha confirmado tu identidad.'); });
   };
   if ($('#l_u')) $('#l_u').focus();
@@ -809,9 +825,33 @@ function enviar(fn, args, okMsg){
   run[fn].apply(run,[S.token].concat(args));
 }
 
+/** Muestra un error en la ventana abierta sin redibujarla (no se borra lo escrito). */
+function errModal(msg){ var e=$('#m_err'); if(e) e.textContent=msg||''; }
+function boton(id, texto){ var b=$(id); if(b){ b.disabled=!!texto; if(texto) { b.dataset.t=b.dataset.t||b.textContent; b.textContent=texto; } else if(b.dataset.t) b.textContent=b.dataset.t; } }
+/* indicador de fuerza de la contraseña nueva */
+document.addEventListener('input', function(e){
+  if(e.target.id!=='cp_n') return;
+  var v=e.target.value, f=fuerzaPw(v), txt=['Muy débil','Débil','Aceptable','Buena','Muy buena'][f];
+  $('#cp_f').innerHTML=v?'Fuerza: <b class="'+(f<2?'bad':f<3?'':'ok')+'">'+txt+'</b>':'&nbsp;';
+});
+
+/** Descripción corta del dispositivo, solo para el registro de seguridad. */
+function infoDispositivo(){
+  var u=navigator.userAgent||'', so=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Mac OS X/.test(u)?'Mac':/Windows/.test(u)?'Windows':/Linux/.test(u)?'Linux':'Otro';
+  var nav=/Edg\//.test(u)?'Edge':/CriOS|Chrome\//.test(u)?'Chrome':/FxiOS|Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'Navegador';
+  var app=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone?' · app instalada':'';
+  return nav+' · '+so+app;
+}
+/** Fuerza orientativa de una contraseña (0 a 4). */
+function fuerzaPw(p){
+  var n=0; if(p.length>=10)n++; if(p.length>=14)n++;
+  if(/[a-zñ]/.test(p)&&/[A-ZÑ]/.test(p))n++; if(/\d/.test(p)&&/[^a-zA-ZñÑ0-9]/.test(p))n++;
+  return Math.min(n,4);
+}
+
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
-  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],#fab,#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok');
+  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],#fab,#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tab){ S.tab=d.tab; window.scrollTo(0,0); return render(); }
@@ -875,7 +915,7 @@ document.addEventListener('click', function(e){
       S.cargando=false;
       if(!r.ok) return aviso(r.error||'No se ha podido preparar',true);
       S.dp={secreto:r.secreto,uri:r.uri}; S.modal='dosPasos'; render();
-    }).withFailureHandler(function(e){ S.cargando=false; aviso('Error: '+e.message,true); }).prepararDosPasos(S.token);
+    }).withFailureHandler(function(e){ S.cargando=false; aviso('Error: '+e.message,true); }).prepararDosPasos(S.token, '');
   }
   if(t.id==='dp_ok'){
     var cod=$('#dp_cod').value.replace(/\D/g,'');
@@ -886,14 +926,45 @@ document.addEventListener('click', function(e){
       if(!r.ok){ S.dp.error=r.error||'No se ha podido activar'; return render(); }
       if(r.d) preparar(r.d);
       S.modal=null; aviso('✓ Verificación en dos pasos activada');
-    }).withFailureHandler(function(e){ S.cargando=false; S.dp.error=e.message; render(); }).activarDosPasos(S.token,cod);
+    }).withFailureHandler(function(e){ S.cargando=false; S.dp.error=e.message; render(); }).activarDosPasos(S.token,cod,infoDispositivo());
   }
-  if(t.id==='seg_off'){ S.qpErr=''; S.modal='quitarPasos'; return render(); }
+  if(t.id==='seg_off'){ S.modal='quitarPasos'; return render(); }
   if(t.id==='qp_ok'){
+    var qc=$('#qp_c').value.replace(/\D/g,'');
+    if(!$('#qp_p').value) return errModal('Escribe tu contraseña');
+    if(qc.length!==6) return errModal('Escribe el código de 6 dígitos');
+    errModal(''); boton('#qp_ok','Comprobando…');
     return google.script.run.withSuccessHandler(function(r){
-      if(!r.ok){ S.qpErr=r.error||'No se ha podido desactivar'; return render(); }
+      boton('#qp_ok');
+      if(!r.ok){ if(r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); } return errModal(r.error||'No se ha podido desactivar'); }
+      if(r.d) preparar(r.d);
       S.modal=null; aviso('Verificación en dos pasos desactivada');
-    }).desactivarDosPasos(S.token,$('#qp_p').value);
+    }).withFailureHandler(function(e){ boton('#qp_ok'); errModal('Error: '+e.message); })
+      .desactivarDosPasos(S.token,$('#qp_p').value,qc,infoDispositivo());
+  }
+  if(t.id==='seg_pw'){ S.modal='cambioPw'; render(); if($('#cp_a')) $('#cp_a').focus(); return; }
+  if(t.id==='cp_ok'){
+    var pa=$('#cp_a').value, pn=$('#cp_n').value, pr=$('#cp_r').value, pc=$('#cp_c')?$('#cp_c').value.replace(/\D/g,''):'';
+    var err = !pa ? 'Escribe tu contraseña actual'
+            : pn.length<10 ? 'La nueva debe tener al menos 10 caracteres'
+            : !(/[a-zA-ZñÑ]/.test(pn)&&/\d/.test(pn)) ? 'Mezcla letras y números'
+            : pn!==pr ? 'Las dos contraseñas nuevas no coinciden'
+            : pn===pa ? 'La nueva tiene que ser distinta de la actual'
+            : ($('#cp_c')&&pc.length!==6) ? 'Escribe el código de 6 dígitos' : '';
+    if(err) return errModal(err);
+    errModal(''); boton('#cp_ok','Cambiando…');
+    return google.script.run.withSuccessHandler(function(r){
+      boton('#cp_ok');
+      if(!r||!r.ok){
+        if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
+        if($('#cp_c')) $('#cp_c').value='';
+        return errModal((r&&r.error)||'No se ha podido cambiar');
+      }
+      S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
+      olvidarDispositivo();
+      S.modal=null; aviso('✓ Contraseña cambiada. Te hemos enviado un correo.');
+    }).withFailureHandler(function(e){ boton('#cp_ok'); errModal('Error: '+e.message); })
+      .cambiarPassword(S.token,pa,pn,pc,infoDispositivo());
   }
   if(t.id==='seg_fidoon'){
     if(!fidoPosible()) return aviso('Face ID no está disponible aquí',true);
@@ -923,7 +994,7 @@ document.addEventListener('click', function(e){
       S.token=null; try{ sessionStorage.removeItem('tk'); }catch(e){}
       olvidarDispositivo();
       pintarLogin('Se ha cerrado la sesión en todos los dispositivos.');
-    }).cerrarTodosLosDispositivos(S.token);
+    }).cerrarTodosLosDispositivos(S.token, infoDispositivo());
   }
 });
 
@@ -933,14 +1004,18 @@ var ultimoUso = Date.now();
 ['click','keydown','touchstart','scroll'].forEach(function(ev){
   document.addEventListener(ev, function(){ ultimoUso = Date.now(); }, { passive:true });
 });
-document.addEventListener('visibilitychange', function(){
-  if (document.visibilityState !== 'visible' || !S.token) return;
-  if (Date.now() - ultimoUso > INACTIVO_MIN * 60000){
-    S.token = null; S.modal = null;
+function comprobarInactividad(){
+  if (!S.token) return;
+  var limite = (document.visibilityState === 'visible' ? 10 : INACTIVO_MIN) * 60000;
+  if (Date.now() - ultimoUso > limite){
+    try { google.script.run.salir(S.token); } catch (e) {}
+    S.token = null; S.modal = null; S.pend = null;
     try { sessionStorage.removeItem('tk'); } catch (e) {}
     pintarLogin('Se ha bloqueado por inactividad.');
   }
-});
+}
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') comprobarInactividad(); });
+setInterval(comprobarInactividad, 30000);
 
 /* ═══════════════ arranque ═══════════════ */
 (function(){

@@ -1,7 +1,7 @@
 /* Mis Finanzas · service worker
    Guarda en caché solo la app (HTML, iconos, manifiesto).
    Nunca toca las llamadas a la hoja de cálculo: esas van siempre a la red. */
-const CACHE = 'finanzas-v2';
+const CACHE = 'finanzas-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png',
                './icons/apple-touch-icon.png', './icons/favicon-32.png'];
