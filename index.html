@@ -167,8 +167,10 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
 @keyframes acFlota3{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(-16vmax,-8vmax,0) scale(1.25)}100%{transform:translate3d(9vmax,-15vmax,0) scale(.9)}}
 
 /* panel del formulario */
-.ac-panel{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+.ac-escena{position:relative;flex:1;min-width:0;display:flex;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
  padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
+.ac-marco{margin:auto;width:100%;display:flex;justify-content:center}
+.ac-panel{position:relative;width:100%;min-width:0;display:flex;justify-content:center}
 .ac-caja{position:relative;width:100%;max-width:392px;margin:auto}
 .ac-tema{position:absolute;z-index:2;top:calc(14px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));width:42px;height:42px;border-radius:14px;
  border:1px solid var(--gline);background:var(--glass);color:var(--txt);display:grid;place-items:center;cursor:pointer;
@@ -283,14 +285,15 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
 .ac-paso{animation:acPaso .45s cubic-bezier(.2,.8,.2,1) both}.ac-paso.atras{animation-name:acPasoAtras}
 .acceso.primera .ac-paso{animation:none}
 
-/* panel lateral (ordenador) */
+/* ordenador: las dos columnas juntas, centradas, y todo escala con la pantalla */
 .ac-lado{display:none}
 @media (min-width:960px){
- .ac-lado{position:relative;display:flex;flex-direction:column;flex:1.15;min-width:0;padding:44px 56px 40px;border-right:1px solid var(--gline);
-  background:linear-gradient(160deg,color-mix(in srgb,var(--card) 30%,transparent),transparent 60%)}
- .ac-panel{flex:1;padding:40px}
- .ac-tema{top:24px;right:24px}
+ .ac-escena{padding:40px}
+ .ac-marco{display:grid;grid-template-columns:600px 400px;gap:clamp(56px,7vw,104px);align-items:center;width:auto}
+ .ac-lado{position:relative;display:block;min-width:0}
+ .ac-tema{top:22px;right:22px}
  .ac-panel .ac-cab .ac-logo{width:60px;height:60px}
+ .ac-caja{max-width:400px}
 }
 .ac-marca{display:flex;align-items:center;gap:12px;font-weight:750;font-size:17px;letter-spacing:-.01em}
 .ac-marca .ac-logo{width:36px;height:36px;margin:0;flex:none;filter:drop-shadow(0 6px 14px color-mix(in srgb,var(--a1) 40%,transparent))}
@@ -298,15 +301,15 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
 .ac-reloj{margin-left:auto;text-align:right}
 .ac-reloj b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .ac-reloj small{font-size:12px;color:var(--mut)}
-.ac-hero{margin-top:auto;padding-top:40px}
+.ac-hero{margin-top:44px}
 .ac-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0;padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:600;color:var(--acc);
  background:color-mix(in srgb,var(--acc) 10%,transparent);border:1px solid color-mix(in srgb,var(--acc) 22%,transparent)}
 .ac-eyebrow i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:acVivo 2s infinite}
-.ac-h{margin:18px 0 0;font-size:clamp(34px,3.4vw,50px);font-weight:780;line-height:1.05;letter-spacing:-.035em}
+.ac-h{margin:18px 0 0;font-size:48px;font-weight:780;line-height:1.05;letter-spacing:-.035em}
 .ac-h span{background:linear-gradient(100deg,var(--a1),var(--a2) 55%,var(--a3));-webkit-background-clip:text;background-clip:text;color:transparent;
  background-size:200% 100%;animation:acDegradado 8s ease-in-out infinite alternate}
-.ac-desc{margin:16px 0 0;max-width:470px;font-size:16px;line-height:1.55;color:var(--mut)}
-.ac-graf{position:relative;margin:34px 0 0;max-width:560px}
+.ac-desc{margin:16px 0 0;max-width:520px;font-size:16px;line-height:1.55;color:var(--mut)}
+.ac-graf{position:relative;margin:38px 0 0;padding:0 6px}
 .ac-graf svg{display:block;width:100%;height:auto;overflow:visible}
 .ac-graf .barra{transform-box:fill-box;transform-origin:bottom;animation:acBarra .9s cubic-bezier(.2,.8,.2,1) both}
 .ac-graf .curva{stroke-dasharray:1;animation:acTraza 1.8s .5s cubic-bezier(.65,0,.35,1) both}
@@ -318,7 +321,7 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
  animation:acFlotaChip 6s ease-in-out infinite}
 .ac-flot b{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;font-size:13px}
 .ac-flot.f1{left:4%;top:-6%}.ac-flot.f2{left:52%;top:2%;animation-delay:-2s}.ac-flot.f3{left:30%;bottom:-8%;animation-delay:-4s}
-.ac-rasgos{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:auto;padding-top:40px;max-width:640px}
+.ac-rasgos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:44px}
 .ac-rasgos div{padding:14px;border-radius:16px;border:1px solid var(--gline);background:color-mix(in srgb,var(--card) 35%,transparent)}
 .ac-rasgos svg{width:20px;height:20px;color:var(--acc)}
 .ac-rasgos b{display:block;margin-top:8px;font-size:13.5px}
@@ -1708,7 +1711,21 @@ function ladoAcceso(){
     '</div></aside>';
 }
 
-var acReloj=null, acFases=null;
+var acReloj=null, acFases=null, acZoom=1;
+/* Escala todo el inicio al tamaño real de la pantalla: monitor grande, portátil, iPad o iPhone. */
+function escalaAcceso(){
+  var m=document.querySelector('.acceso .ac-marco'); if(!m) return;
+  var vv=window.visualViewport, w=window.innerWidth, h=vv?vv.height:window.innerHeight, z=1;
+  if(document.documentElement.classList.contains('teclado')) h=window.innerHeight;   // no encoger con el teclado abierto
+  m.style.zoom='';                                            // medir el tamaño natural sin escala
+  var nw=m.offsetWidth||1, nh=m.offsetHeight||1;
+  if(w>=960) z=Math.min((w-80)/nw, (h-80)/nh);                // ordenador: llena sin salirse
+  else if(w>=600) z=Math.min((w-40)/Math.min(nw,430), (h-80)/nh);   // iPad / pantallas medianas
+  z=Math.max(w>=960?0.78:1, Math.min(w>=960?1.75:1.35, z));
+  z=Math.round(z*100)/100;
+  acZoom=z; m.style.zoom=z===1?'':String(z);
+}
+(function(){ var pend=false; window.addEventListener('resize', function(){ if(pend) return; pend=true; requestAnimationFrame(function(){ pend=false; escalaAcceso(); }); }); })();
 function shellAcceso(){
   var app=$('#app'), ac=app.querySelector('.acceso');
   if(ac) return ac;
@@ -1716,8 +1733,9 @@ function shellAcceso(){
   var viejo=document.querySelector('body > .acceso'); if(viejo) viejo.remove();
   app.innerHTML='<div class="acceso primera">'+
     '<div class="ac-fondo" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="ac-rejilla"></div></div>'+
-    ladoAcceso()+
-    '<main class="ac-panel"><button class="ac-tema" id="ac_tema" type="button" aria-label="Cambiar entre tema claro y noche"></button><div class="ac-caja"></div></main></div>';
+    '<button class="ac-tema" id="ac_tema" type="button" aria-label="Cambiar entre tema claro y noche"></button>'+
+    '<div class="ac-escena"><div class="ac-marco">'+ladoAcceso()+'<main class="ac-panel"><div class="ac-caja"></div></main></div></div></div>';
+  escalaAcceso();
   ac=app.querySelector('.acceso');
   pintarBotonTema();
   $('#ac_tema').onclick=function(){ ponerTema(temaEfectivo()==='light'?'dark':'light'); pintarBotonTema(); };
@@ -1731,7 +1749,7 @@ function shellAcceso(){
       requestAnimationFrame(function(){
         pend=false;
         var t=ac.querySelector('.ac-tarjeta'), f=ac.querySelector('.ac-fondo');
-        if(t){ var r=t.getBoundingClientRect(); t.style.setProperty('--mx',(ev.clientX-r.left)+'px'); t.style.setProperty('--my',(ev.clientY-r.top)+'px'); }
+        if(t){ var r=t.getBoundingClientRect(), z=acZoom||1; t.style.setProperty('--mx',((ev.clientX-r.left)/z)+'px'); t.style.setProperty('--my',((ev.clientY-r.top)/z)+'px'); }
         if(f){ f.style.setProperty('--px',((ev.clientX/innerWidth-.5)*-24).toFixed(1)+'px'); f.style.setProperty('--py',((ev.clientY/innerHeight-.5)*-24).toFixed(1)+'px'); }
       });
     }, {passive:true});
