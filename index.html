@@ -25,7 +25,7 @@ h1{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .top .t{text-align:center;flex:1;min-width:0}
 .top .t b{display:block;font-size:18px}.top .t small{color:var(--mut);font-size:12px}
-.nav{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:18px;flex:none;cursor:pointer}
+.nav{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:18px;flex:none;cursor:pointer}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
 .hero{background:linear-gradient(160deg,var(--card2),var(--card))}
 .lbl{color:var(--mut);font-size:12px}.big{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
@@ -116,8 +116,6 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
 var API_URL = '';
 try { API_URL = localStorage.getItem('apiUrl') || ''; } catch (e) {}
 
-var API_FUNCIONES = ['entrar','datosTodo','guardarMovimientos','guardarCasa','guardarPresupuesto',
-                     'guardarSaldo','guardarFijoCasa','cambiarPassword','salir','cerrarTodosLosDispositivos'];
 
 function apiLlamar(fn, args){
   if (!API_URL) return Promise.reject(new Error('Falta la dirección del servidor'));
@@ -139,17 +137,23 @@ function apiLlamar(fn, args){
 }
 
 function nuevoRun(){
-  var self = {}, ok = null, ko = null;
-  self.withSuccessHandler = function(f){ ok = f; return self; };
-  self.withFailureHandler = function(f){ ko = f; return self; };
-  API_FUNCIONES.forEach(function(fn){
-    self[fn] = function(){
+  /* Cualquier nombre de funci\u00f3n se reenv\u00eda al servidor; la lista de lo
+     que se permite la decide el propio servidor, no esta p\u00e1gina. */
+  var ok = null, ko = null, proxy;
+  var base = {
+    withSuccessHandler: function(f){ ok = f; return proxy; },
+    withFailureHandler: function(f){ ko = f; return proxy; }
+  };
+  proxy = new Proxy(base, { get: function(o, k){
+    if (k in o) return o[k];
+    if (typeof k !== 'string') return undefined;
+    return function(){
       var args = Array.prototype.slice.call(arguments);
-      apiLlamar(fn, args).then(function(r){ if (ok) ok(r); })
+      apiLlamar(k, args).then(function(r){ if (ok) ok(r); })
         .catch(function(e){ if (ko) ko(e); else console.error(e); });
     };
-  });
-  return self;
+  }});
+  return proxy;
 }
 window.google = { script: { get run(){ return nuevoRun(); } } };
 
@@ -212,6 +216,41 @@ function emoji(s){ var m=String(s).match(/\p{Extended_Pictographic}/u); return m
 function limpia(s){ return String(s).replace(/\p{Extended_Pictographic}️?/gu,'').trim(); }
 function num(s){ var v=parseFloat(String(s).replace(/\./g,'').replace(',','.').replace(/[^\d.\-]/g,'')); return isFinite(v)?v:0; }
 function $(s){ return document.querySelector(s); }
+
+/* ═══════════════ Face ID / Touch ID ═══════════════
+   Solo destapa en este dispositivo una clave guardada antes.
+   La seguridad de verdad son la contraseña y el código de 6 dígitos. */
+var FIDO_ID = null, DEV_KEY = null;
+try { FIDO_ID = localStorage.getItem('fidoId'); DEV_KEY = localStorage.getItem('devKey'); } catch (e) {}
+
+function fidoPosible(){
+  return !!(window.PublicKeyCredential && navigator.credentials &&
+            navigator.credentials.create && window.isSecureContext);
+}
+function b64(buf){ return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); var b=atob(s), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a; }
+
+function fidoCrear(nombre){
+  return navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { name: 'Mis Finanzas' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: nombre, displayName: nombre },
+    pubKeyCredParams: [{ type:'public-key', alg:-7 }, { type:'public-key', alg:-257 }],
+    authenticatorSelection: { authenticatorAttachment:'platform', userVerification:'required' },
+    timeout: 60000, attestation: 'none'
+  }}).then(function(c){ return b64(c.rawId); });
+}
+function fidoPedir(id){
+  return navigator.credentials.get({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    allowCredentials: [{ type:'public-key', id: unb64(id) }],
+    userVerification: 'required', timeout: 60000
+  }}).then(function(){ return true; });
+}
+function olvidarDispositivo(){
+  FIDO_ID = null; DEV_KEY = null;
+  try { localStorage.removeItem('fidoId'); localStorage.removeItem('devKey'); } catch (e) {}
+}
 
 /* ═══════════════ estado ═══════════════ */
 var D=null, CAT={}, PER=[], A={}, hoy='';
@@ -712,13 +751,53 @@ function modal(){
       '<label>¿Activo?</label><select id="x_act"><option value="si"'+(f.activo!==false?' selected':'')+'>Sí, cuenta en el reparto</option><option value="no"'+(f.activo===false?' selected':'')+'>No, está desactivado</option></select>'+
       '<button class="btn" id="guardarF"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar')+'</button></div></div>';
   }
+  if(S.modal==='seguridad'){
+    var G=S.seg||{}, pasos=G.dosPasos, hay=FIDO_ID&&DEV_KEY;
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">\ud83d\udd12 Seguridad</b><button class="nav" data-close>\u2715</button></div>'+
+      '<h1 style="margin-top:18px">Verificaci\u00f3n en dos pasos</h1>'+
+      '<div class="card" style="margin:0 0 12px"><div class="row"><b>'+(pasos?'Activada':'Sin activar')+'</b><span class="chip '+(pasos?'ok':'warn')+'">'+(pasos?'protegida':'solo contrase\u00f1a')+'</span></div>'+
+        '<div class="note">'+(pasos
+          ? 'Al entrar te pedir\u00e1 un c\u00f3digo de 6 d\u00edgitos de tu autenticador, adem\u00e1s de la contrase\u00f1a.'
+          : 'A\u00f1ade un c\u00f3digo de 6 d\u00edgitos que cambia cada 30 segundos. Vale Google Authenticator, 1Password o el propio Llaveros de iCloud.')+'</div>'+
+        (pasos?'<button class="btn sec" id="seg_off">Desactivar</button>':'<button class="btn" id="seg_on">Activar</button>')+'</div>'+
+      '<h1>Face ID / Touch ID en este dispositivo</h1>'+
+      '<div class="card" style="margin:0 0 12px"><div class="row"><b>'+(hay?'Activado aqu\u00ed':'Sin activar aqu\u00ed')+'</b><span class="chip '+(hay?'ok':'')+'">'+(hay?'entras con la cara':'entras con contrase\u00f1a')+'</span></div>'+
+        '<div class="note">'+(fidoPosible()
+          ? 'Sirve para entrar sin teclear nada en este dispositivo. <b>No sustituye a la contrase\u00f1a</b>: solo destapa una clave guardada aqu\u00ed, y caduca a los 30 d\u00edas.'
+          : 'No disponible en esta versi\u00f3n de la app. Funciona en la app instalada desde su propia direcci\u00f3n, no dentro de Google.')+'</div>'+
+        (fidoPosible()?(hay?'<button class="btn sec" id="seg_fidooff">Quitar de este dispositivo</button>'
+                           :'<button class="btn" id="seg_fidoon">Activar Face ID aqu\u00ed</button>'):'')+'</div>'+
+      (G.lista&&G.lista.length?'<h1>Dispositivos autorizados</h1><div class="card" style="margin:0">'+
+        G.lista.map(function(x){ return '<div class="line"><div class="n"><b>'+esc(x.nombre)+'</b><small>desde '+dmy(x.creado.slice(0,10))+(x.ultimo?' \u00b7 usado '+dmy(x.ultimo.slice(0,10)):'')+'</small></div>'+
+          '<div class="v"><button class="nav" data-revocar="'+esc(x.id)+'" style="width:34px;height:34px">\u2715</button></div></div>'; }).join('')+'</div>':'')+
+      '</div></div>';
+  }
+  if(S.modal==='dosPasos'){
+    var P=S.dp||{};
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Verificaci\u00f3n en dos pasos</b><button class="nav" data-close>\u2715</button></div>'+
+      '<div class="note" style="margin:10px 0">1. Abre tu autenticador y a\u00f1ade una cuenta nueva.<br>2. Pega ah\u00ed esta clave (o toca el enlace si est\u00e1s en el m\u00f3vil).<br>3. Escribe abajo el c\u00f3digo que te muestre.</div>'+
+      '<label>Clave para el autenticador</label>'+
+      '<input id="dp_sec" value="'+esc(P.secreto||'')+'" readonly style="font-family:ui-monospace,monospace;letter-spacing:.08em">'+
+      '<p style="margin:10px 0 0"><a href="'+esc(P.uri||'')+'" style="color:var(--acc);font-size:14px">\ud83d\udcf2 Abrir en mi autenticador</a></p>'+
+      '<label>C\u00f3digo de 6 d\u00edgitos</label><input id="dp_cod" class="amt" inputmode="numeric" maxlength="6" placeholder="000000">'+
+      (P.error?'<p class="bad" style="font-size:13px;margin:12px 0 0">'+esc(P.error)+'</p>':'')+
+      '<button class="btn" id="dp_ok"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Comprobando\u2026':'Activar')+'</button></div></div>';
+  }
+  if(S.modal==='quitarPasos'){
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Desactivar dos pasos</b><button class="nav" data-close>\u2715</button></div>'+
+      '<div class="note" style="margin:10px 0">Tu cuenta quedar\u00e1 protegida solo por la contrase\u00f1a.</div>'+
+      '<label>Confirma con tu contrase\u00f1a</label><input id="qp_p" type="password">'+
+      (S.qpErr?'<p class="bad" style="font-size:13px;margin:12px 0 0">'+esc(S.qpErr)+'</p>':'')+
+      '<button class="btn sec" id="qp_ok">Desactivar</button></div></div>';
+  }
   if(S.modal==='cuenta'){
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Tu cuenta</b><button class="nav" data-close>✕</button></div>'+
       '<div class="note">La sesión se cierra sola a los 15 minutos sin usarla.</div>'+
       '<button class="btn sec" id="btnSalir">Cerrar sesión en este dispositivo</button>'+
       '<button class="btn sec" id="btnSalirTodos">Cerrar sesión en todos los dispositivos</button>'+
+      '<button class="btn sec" id="btnSeguridad">\ud83d\udd12 Seguridad</button>'+
       '<button class="btn sec" id="btnRecargar">Recargar datos de la hoja</button>'+
-      '<button class="btn sec" id="btnServidor">Cambiar la dirección del servidor</button></div></div>';
+      '<button class="btn sec" id="btnServidor">Cambiar la direcci\u00f3n del servidor</button></div></div>';
   }
   return '';
 }
@@ -731,7 +810,8 @@ function render(){
   var top = conPeriodo
     ? '<div class="top"><button class="nav" data-p="-1" aria-label="Periodo anterior">‹</button>'+
       '<div class="t"><b>'+p.nombre+' '+p.anio+'</b><small>'+dcorta(p.ini)+' → '+dcorta(p.fin)+' · de nómina a nómina</small></div>'+
-      '<button class="nav" data-p="1" aria-label="Periodo siguiente">›</button></div>'
+      '<button class="nav" data-p="1" aria-label="Periodo siguiente">›</button>'+
+      '<button class="nav" id="btnCuenta" aria-label="Tu cuenta">⋯</button></div>'
     : '<div class="top"><div class="t" style="text-align:left"><b>'+(TITULOS[S.tab]||'')+'</b></div><button class="nav" id="btnCuenta" aria-label="Tu cuenta">⋯</button></div>';
   $('#app').innerHTML = top + VIEWS[S.tab]() +
     '<button class="fab" id="fab" aria-label="Añadir movimiento">＋</button>'+
@@ -742,19 +822,48 @@ function render(){
 
 function aviso(t,err){ S.toast=t; S.err=!!err; render(); setTimeout(function(){ S.toast=''; render(); }, err?3200:1800); }
 
-function pintarLogin(msg){
+function pintarLogin(msg, pedirCodigo){
+  var conFido = FIDO_ID && DEV_KEY && fidoPosible();
   $('#app').innerHTML='<div class="centro"><div style="width:100%;max-width:340px">'+
-    '<div style="text-align:center;font-size:40px">💰</div>'+
+    '<div style="text-align:center;font-size:40px">\ud83d\udcb0</div>'+
     '<h2 style="text-align:center;margin:6px 0 2px">Mis Finanzas</h2>'+
-    '<p class="lbl" style="text-align:center;margin:0 0 18px">Entra para ver tus cuentas</p>'+
-    '<div class="card"><label>Usuario</label><input id="l_u" autocomplete="username">'+
-    '<label>Contraseña</label><input id="l_p" type="password" autocomplete="current-password">'+
-    (msg?'<p class="bad" style="font-size:13px;margin:12px 0 0">'+esc(msg)+'</p>':'')+
-    '<button class="btn" id="l_go">Entrar</button></div></div></div>';
+    '<p class="lbl" style="text-align:center;margin:0 0 18px">'+(pedirCodigo?'Introduce el c\u00f3digo de tu autenticador':'Entra para ver tus cuentas')+'</p>'+
+    '<div class="card">'+
+      (pedirCodigo
+        ? '<label>C\u00f3digo de 6 d\u00edgitos</label><input id="l_c" class="amt" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">'
+        : '<label>Usuario</label><input id="l_u" autocomplete="username">'+
+          '<label>Contrase\u00f1a</label><input id="l_p" type="password" autocomplete="current-password">')+
+      (msg?'<p class="bad" style="font-size:13px;margin:12px 0 0">'+esc(msg)+'</p>':'')+
+      '<button class="btn" id="l_go">'+(pedirCodigo?'Verificar':'Entrar')+'</button>'+
+      (pedirCodigo?'<button class="btn sec" id="l_volver">Volver</button>':'')+
+      (!pedirCodigo&&conFido?'<button class="btn sec" id="l_fido">\ud83d\udd13 Entrar con Face ID</button>':'')+
+    '</div></div></div>';
+
+  if (pedirCodigo){
+    var ver=function(){
+      var c=$('#l_c').value.replace(/\D/g,'');
+      if(c.length!==6) return pintarLogin('El c\u00f3digo tiene 6 d\u00edgitos', true);
+      $('#l_go').disabled=true; $('#l_go').textContent='Verificando\u2026';
+      google.script.run.withSuccessHandler(function(r){
+        if(!r.ok) return pintarLogin(r.error||'C\u00f3digo incorrecto', !!r.pedirCodigo);
+        S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
+        S.pend=null; cargar();
+      }).withFailureHandler(function(e){ pintarLogin('No se ha podido conectar: '+e.message, true); })
+        .entrar(S.pend.u, S.pend.p, c);
+    };
+    $('#l_go').onclick=ver;
+    $('#l_c').onkeydown=function(e){ if(e.key==='Enter') ver(); };
+    $('#l_c').oninput=function(){ if(this.value.replace(/\D/g,'').length===6) ver(); };
+    $('#l_volver').onclick=function(){ S.pend=null; pintarLogin(); };
+    $('#l_c').focus();
+    return;
+  }
+
   var go=function(){
     var u=$('#l_u').value, pw=$('#l_p').value;
-    $('#l_go').disabled=true; $('#l_go').textContent='Entrando…';
+    $('#l_go').disabled=true; $('#l_go').textContent='Entrando\u2026';
     google.script.run.withSuccessHandler(function(r){
+      if(r.pedirCodigo){ S.pend={u:u,p:pw}; return pintarLogin(r.error||'', true); }
       if(!r.ok) return pintarLogin(r.error);
       S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
       cargar();
@@ -762,7 +871,19 @@ function pintarLogin(msg){
   };
   $('#l_go').onclick=go;
   $('#l_p').onkeydown=function(e){ if(e.key==='Enter') go(); };
-  $('#l_u').focus();
+
+  if (conFido) $('#l_fido').onclick=function(){
+    var b=$('#l_fido'); b.disabled=true; b.textContent='Esperando a Face ID\u2026';
+    fidoPedir(FIDO_ID).then(function(){
+      google.script.run.withSuccessHandler(function(r){
+        if(!r.ok){ olvidarDispositivo(); return pintarLogin(r.error||'Este dispositivo ya no vale. Entra con tu contrase\u00f1a.'); }
+        S.token=r.token; try{ sessionStorage.setItem('tk',r.token); }catch(e){}
+        cargar();
+      }).withFailureHandler(function(e){ pintarLogin('No se ha podido conectar: '+e.message); })
+        .entrarConDispositivo(DEV_KEY);
+    }).catch(function(){ pintarLogin('Face ID no ha confirmado tu identidad.'); });
+  };
+  if ($('#l_u')) $('#l_u').focus();
 }
 
 function cargar(){
@@ -792,7 +913,7 @@ function enviar(fn, args, okMsg){
 
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
-  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],#fab,#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnServidor');
+  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],#fab,#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tab){ S.tab=d.tab; window.scrollTo(0,0); return render(); }
@@ -843,6 +964,58 @@ document.addEventListener('click', function(e){
   if(t.id==='btnCuenta'){ S.modal='cuenta'; return render(); }
   if(t.id==='btnRecargar'){ S.modal=null; return cargar(); }
   if(t.id==='btnServidor'){ S.modal=null; return pintarConfig(); }
+  if(t.id==='btnSeguridad'){
+    S.seg={}; S.modal='seguridad'; render();
+    google.script.run.withSuccessHandler(function(r){ if(r.ok){ S.seg=r; render(); } })
+      .estadoSeguridad(S.token);
+    google.script.run.withSuccessHandler(function(r){ if(r.ok){ S.seg.lista=r.lista; render(); } })
+      .listarDispositivos(S.token);
+    return;
+  }
+  if(t.id==='seg_on'){
+    S.cargando=true; render();
+    return google.script.run.withSuccessHandler(function(r){
+      S.cargando=false;
+      if(!r.ok) return aviso(r.error||'No se ha podido preparar',true);
+      S.dp={secreto:r.secreto,uri:r.uri}; S.modal='dosPasos'; render();
+    }).withFailureHandler(function(e){ S.cargando=false; aviso('Error: '+e.message,true); }).prepararDosPasos(S.token);
+  }
+  if(t.id==='dp_ok'){
+    var cod=$('#dp_cod').value.replace(/\D/g,'');
+    if(cod.length!==6){ S.dp.error='El código tiene 6 dígitos'; return render(); }
+    S.cargando=true; S.dp.error=''; render();
+    return google.script.run.withSuccessHandler(function(r){
+      S.cargando=false;
+      if(!r.ok){ S.dp.error=r.error||'No se ha podido activar'; return render(); }
+      if(r.d) preparar(r.d);
+      S.modal=null; aviso('✓ Verificación en dos pasos activada');
+    }).withFailureHandler(function(e){ S.cargando=false; S.dp.error=e.message; render(); }).activarDosPasos(S.token,cod);
+  }
+  if(t.id==='seg_off'){ S.qpErr=''; S.modal='quitarPasos'; return render(); }
+  if(t.id==='qp_ok'){
+    return google.script.run.withSuccessHandler(function(r){
+      if(!r.ok){ S.qpErr=r.error||'No se ha podido desactivar'; return render(); }
+      S.modal=null; aviso('Verificación en dos pasos desactivada');
+    }).desactivarDosPasos(S.token,$('#qp_p').value);
+  }
+  if(t.id==='seg_fidoon'){
+    if(!fidoPosible()) return aviso('Face ID no está disponible aquí',true);
+    var nom=(navigator.platform||'Dispositivo')+' · '+new Date().toLocaleDateString('es-ES');
+    return fidoCrear(nom).then(function(id){
+      google.script.run.withSuccessHandler(function(r){
+        if(!r.ok) return aviso(r.error||'No se ha podido registrar',true);
+        FIDO_ID=id; DEV_KEY=r.clave;
+        try{ localStorage.setItem('fidoId',id); localStorage.setItem('devKey',r.clave); }catch(e){}
+        S.modal=null; aviso('✓ Face ID activado en este dispositivo');
+      }).withFailureHandler(function(e){ aviso('Error: '+e.message,true); }).registrarDispositivo(S.token,nom);
+    }).catch(function(e){ aviso('Face ID no ha confirmado: '+(e.message||''),true); });
+  }
+  if(t.id==='seg_fidooff'){ olvidarDispositivo(); S.modal=null; return aviso('Face ID quitado de este dispositivo'); }
+  if(d.revocar){
+    return google.script.run.withSuccessHandler(function(r){
+      if(r.ok){ S.seg.lista=r.lista; render(); aviso('Dispositivo revocado'); }
+    }).revocarDispositivo(S.token,d.revocar);
+  }
   if(t.id==='btnSalir'){
     google.script.run.salir(S.token); S.token=null;
     try{ sessionStorage.removeItem('tk'); }catch(e){}
@@ -851,8 +1024,24 @@ document.addEventListener('click', function(e){
   if(t.id==='btnSalirTodos'){
     return google.script.run.withSuccessHandler(function(){
       S.token=null; try{ sessionStorage.removeItem('tk'); }catch(e){}
+      olvidarDispositivo();
       pintarLogin('Se ha cerrado la sesión en todos los dispositivos.');
     }).cerrarTodosLosDispositivos(S.token);
+  }
+});
+
+/* ═══════════════ bloqueo por inactividad ═══════════════ */
+var INACTIVO_MIN = 3;
+var ultimoUso = Date.now();
+['click','keydown','touchstart','scroll'].forEach(function(ev){
+  document.addEventListener(ev, function(){ ultimoUso = Date.now(); }, { passive:true });
+});
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState !== 'visible' || !S.token) return;
+  if (Date.now() - ultimoUso > INACTIVO_MIN * 60000){
+    S.token = null; S.modal = null;
+    try { sessionStorage.removeItem('tk'); } catch (e) {}
+    pintarLogin('Se ha bloqueado por inactividad.');
   }
 });
 
