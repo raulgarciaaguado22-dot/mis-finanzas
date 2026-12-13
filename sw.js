@@ -1,7 +1,11 @@
 /* Mis Finanzas · service worker
    Guarda en caché solo la app (HTML, iconos, manifiesto).
-   Nunca toca las llamadas a la hoja de cálculo: esas van siempre a la red. */
-const CACHE = 'finanzas-v4';
+   Nunca toca las llamadas a la hoja de cálculo: esas van siempre a la red.
+
+   - La página: se pide a la red, pero si tarda más de 1,5 s se abre la copia
+     guardada (arranque rápido con poca cobertura) y la red la actualiza detrás.
+   - Iconos y manifiesto: se sirven de la copia guardada (no cambian). */
+const CACHE = 'finanzas-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png',
                './icons/apple-touch-icon.png', './icons/favicon-32.png'];
@@ -16,13 +20,30 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
+function guardar(req, r) {
+  if (r && r.ok) { const copia = r.clone(); caches.open(CACHE).then(c => c.put(req, copia)); }
+  return r;
+}
+
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
+  const req = e.request, url = new URL(req.url);
   // Solo la propia app. Las peticiones a Google pasan de largo, sin caché.
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then(r => { const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); return r; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
-  );
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+
+  if (req.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname)) {
+    const red = fetch(req, { cache: 'no-store' }).then(r => guardar(req, r));
+    e.waitUntil(red.catch(() => {}));
+    e.respondWith(new Promise(ok => {
+      let hecho = false;
+      const usarCopia = () => caches.match(req, { ignoreSearch: true })
+        .then(c => c || caches.match('./index.html'))
+        .then(c => { if (c && !hecho) { hecho = true; ok(c); } });
+      const reloj = setTimeout(usarCopia, 1500);
+      red.then(r => { if (!hecho) { hecho = true; clearTimeout(reloj); ok(r); } })
+         .catch(() => { clearTimeout(reloj); usarCopia().then(() => { if (!hecho) { hecho = true; ok(Response.error()); } }); });
+    }));
+    return;
+  }
+
+  e.respondWith(caches.match(req).then(c => c || fetch(req).then(r => guardar(req, r))));
 });
