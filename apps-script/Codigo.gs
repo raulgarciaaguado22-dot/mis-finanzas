@@ -1013,11 +1013,14 @@ function comprobarTodo() {
 }
 
 /** Ejecútala una vez desde el editor si comprobarTodo dice que faltan permisos:
- *  fuerza a Google a pedir el permiso de Gmail. No envía ningún correo. */
+ *  fuerza a Google a pedir los permisos que falten. No envía ningún correo. */
 function permitirAvisos() {
   var quedan = MailApp.getRemainingDailyQuota();
-  try { var yo = Session.getEffectiveUser().getEmail(); if (yo) PropertiesService.getScriptProperties().setProperty('correo_dueno', yo); } catch (e) {}
-  Logger.log('✓ Permiso de Gmail concedido. Correos disponibles hoy: ' + quedan);
+  var yo = Session.getEffectiveUser().getEmail();          // permiso: ver tu dirección de correo
+  if (yo) PropertiesService.getScriptProperties().setProperty('correo_dueno', yo);
+  try { SpreadsheetApp.getUi(); }                           // permiso: ventanas y menú dentro de la hoja
+  catch (e) { if (/permis|autoriz|authoriz/i.test(e.message)) throw e; }
+  Logger.log('✓ Permisos concedidos. Los avisos irán a ' + (yo || '(sin correo)') + '. Correos disponibles hoy: ' + quedan);
 }
 
 /** Menú propio dentro de la hoja. */
