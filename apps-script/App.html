@@ -137,6 +137,41 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
   .sheet{align-items:center}
   .sheet>div{max-width:520px;border-radius:22px;padding-bottom:18px}
   .sem{height:130px}
+  /* barra lateral tipo app de Mac */
+  .tabs{display:flex;flex-direction:column;gap:18px}
+  .tabs .solo-pc{display:block}
+  .tabs .marca{font-weight:800;font-size:17px;padding:4px 14px 2px;letter-spacing:-.01em}
+  .tabs .marca small{display:block;font-weight:500;font-size:11px;color:var(--mut);margin-top:2px}
+  .tabs button.side-asis{display:flex!important;align-items:center;gap:10px;width:100%;border:0;border-radius:12px;padding:12px 14px;
+    background:var(--acc);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px #2563eb40}
+  .tabs button.side-asis:hover{background:var(--acc);filter:brightness(1.08)}
+  .side-asis kbd,.atajos kbd{margin-left:auto;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 6px;border-radius:6px;background:#ffffff2e}
+  .atajos{margin-top:auto;font-size:11.5px;color:var(--mut);padding:0 14px}
+  .atajos p{display:flex;justify-content:space-between;align-items:center;margin:0;padding:4px 0}
+  .atajos kbd{background:var(--card2);color:var(--txt);margin:0 2px}
+  .fab{display:none}
+  .asisbar{display:none}
+  .toast{bottom:40px}
+  #toastFijo{left:calc(50% + 102px)}
+  .card.hero .big{font-size:40px}
+}
+@media (min-width:1400px){
+  :root{--max:1320px}
+  .grid{gap:14px}
+}
+.solo-pc{display:none}
+/* ratón y trackpad: resaltado al pasar por encima y texto seleccionable */
+@media (hover:hover) and (pointer:fine){
+  body{-webkit-user-select:text;user-select:text}
+  .env,.line[data-saldo],table.pt tr[data-edit],.dev,.tabs button,[data-tab].card{transition:background .12s}
+  .env:hover,table.pt tr[data-edit]:hover td,.tabs button:hover,[data-tab].card:hover{background:var(--card2)}
+  .env{margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:10px}
+  table.pt tr[data-edit]:hover td:first-child{border-radius:8px 0 0 8px}
+  .nav:hover,.btn.sec:hover,.seg button:hover,.ejs button:hover{filter:brightness(1.08)}
+  .btn:hover{filter:brightness(1.08)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:3px solid var(--bg)}
+  ::-webkit-scrollbar-track{background:transparent}
 }
 </style>
 </head>
@@ -919,8 +954,12 @@ function render(){
     : '<div class="top"><div class="t" style="text-align:left"><b>'+(TITULOS[S.tab]||'')+'</b></div><button class="nav" id="btnCuenta" aria-label="Tu cuenta">⋯</button></div>';
   $('#app').innerHTML = top + VIEWS[S.tab]() +
     '<button class="fab" id="fab" aria-label="Añadir movimiento">＋</button>'+
-    '<nav class="tabs"><div>'+TABS.map(function(t){
-      return '<button data-tab="'+t[0]+'" class="'+(S.tab===t[0]?'on':'')+'"><span>'+t[1]+'</span>'+t[2]+'</button>'; }).join('')+'</div></nav>'+
+    '<nav class="tabs"><div class="marca solo-pc">💰 Mis Finanzas<small>'+esc(p.nombre+' '+p.anio)+'</small></div>'+
+      '<button class="side-asis solo-pc" id="as_open_pc">✨ Apuntar'+((S.asisItems||[]).length?' ('+S.asisItems.length+')':'')+'<kbd>'+(esMac?'⌘':'Ctrl ')+'K</kbd></button>'+
+      '<div>'+TABS.map(function(t,i){
+      return '<button data-tab="'+t[0]+'" class="'+(S.tab===t[0]?'on':'')+'" title="'+t[2]+' ('+(i+1)+')"><span>'+t[1]+'</span>'+t[2]+'</button>'; }).join('')+'</div>'+
+      '<div class="atajos solo-pc">'+[['Apuntar',(esMac?'⌘':'Ctrl')+' K'],['Nuevo','N'],['Secciones','1 – 6'],['Cambiar de mes','← →'],['Guardar la lista',(esMac?'⌘':'Ctrl')+' ↵'],['Cerrar','Esc']]
+        .map(function(a){ return '<p><span>'+a[0]+'</span><kbd>'+a[1]+'</kbd></p>'; }).join('')+'</div></nav>'+
     modal() + (S.toast?'<div class="toast'+(S.err?' err':'')+'">'+esc(S.toast)+'</div>':'');
   var hoja=document.querySelector('.sheet');
   if(hoja&&mismoModal){ hoja.classList.add('quieta'); hoja.firstElementChild.scrollTop=scrollHoja; }
@@ -1155,7 +1194,7 @@ function fuerzaPw(p){
 
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
-  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tab){ S.tab=d.tab; window.scrollTo(0,0); return render(); }
@@ -1165,8 +1204,8 @@ document.addEventListener('click', function(e){
   if(d.af){ S.anioF+= +d.af; return render(); }
   if(d.close!==undefined){ if(e.target===t||t.tagName==='BUTTON'){ S.modal=null; render(); } return; }
 
-  if(t.id==='fab'||t.id==='as_open'){
-    if((S.asisItems||[]).length&&t.id==='as_open'){ S.asisCasa=S.tab==='casa'; S.modal='asisOk'; return render(); }
+  if(t.id==='fab'||t.id==='as_open'||t.id==='as_open_pc'){
+    if((S.asisItems||[]).length&&t.id!=='fab'){ S.asisCasa=S.tab==='casa'; S.modal='asisOk'; return render(); }
     return abrirAsistente(S.tab==='casa');
   }
   if(t.id==='as_manual'||t.id==='as_vacio'){
@@ -1349,6 +1388,24 @@ document.addEventListener('click', function(e){
       pintarLogin('Se ha cerrado la sesión en todos los dispositivos.');
     }).cerrarTodosLosDispositivos(S.token, infoDispositivo());
   }
+});
+
+/* ═══════════════ teclado del ordenador (Mac y PC) ═══════════════ */
+var esMac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent);
+document.addEventListener('keydown', function(e){
+  if(!S.token||!D) return;
+  var mod=e.metaKey||e.ctrlKey, k=(e.key||'').toLowerCase();
+  var escribiendo=/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'');
+  if(mod&&k==='k'){ e.preventDefault();
+    if((S.asisItems||[]).length&&S.modal!=='asisOk'){ S.modal='asisOk'; return render(); }
+    return abrirAsistente(S.tab==='casa'); }
+  if(mod&&k==='enter'&&S.modal==='asisOk'){ e.preventDefault(); return confirmarAsis(); }
+  if(k==='escape'&&S.modal){ e.preventDefault(); if(reconocedor){ try{ reconocedor.stop(); }catch(x){} } S.modal=null; return render(); }
+  if(escribiendo||S.modal||mod||e.altKey) return;
+  if(k==='n'){ e.preventDefault(); return abrirAsistente(S.tab==='casa'); }
+  if(/^[1-6]$/.test(k)){ S.tab=TABS[+k-1][0]; window.scrollTo(0,0); return render(); }
+  if((k==='arrowleft'||k==='arrowright')&&(S.tab==='inicio'||S.tab==='sobres')){
+    e.preventDefault(); S.p=Math.min(PER.length-1,Math.max(0,S.p+(k==='arrowleft'?-1:1))); return render(); }
 });
 
 /* ═══════════════ altura visible (teclado del iPhone) ═══════════════ */
