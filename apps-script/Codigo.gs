@@ -490,7 +490,7 @@ function texto_(v, max) {
 function doGet(e) {
   // La app instalable (PWA) llama aquí con ?api=1 solo para comprobar la conexión.
   if (e && e.parameter && e.parameter.api) {
-    return json_({ ok: true, version: 4, configurado: accesoConfigurado_() });
+    return json_({ ok: true, version: 5, configurado: accesoConfigurado_() });
   }
   return HtmlService.createTemplateFromFile('App').evaluate()
     .setTitle('Mis Finanzas')
@@ -524,6 +524,7 @@ function apiFunciones_() {
     guardarFijoCasa: guardarFijoCasa,
     interpretar: interpretar,
     apuntar: apuntar,
+    reponerDeuda: reponerDeuda,
     crearClaveAtajo: crearClaveAtajo,
     listarAtajos: listarAtajos,
     revocarAtajo: revocarAtajo,
@@ -643,6 +644,7 @@ function leerTodo_() {
 
   return {
     ajustes: aj, cats: cats, saldos: saldos, movs: movs, periodos: periodos,
+    deudasAhorro: leerDeudasAhorro_(),
     cuentas: listaCol_('LISTAS', 4),
     ambitos: listaCol_('LISTAS', 5),
     personas: listaCol_('LISTAS', 6),
@@ -729,6 +731,44 @@ function leerCasa_() {
                 la fila 44 es la hipoteca y se calcula sola, no se lee
    La liquidez NO se lee de aquí: sale de la hoja SALDOS.
    ───────────────────────────────────────────────────────── */
+/** Lo que has sacado de tus ahorros y tienes que reponer (pestaña DEUDAS AHORRO). */
+var HOJA_DEUDAS = 'DEUDAS AHORRO';
+function leerDeudasAhorro_() {
+  var h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_DEUDAS);
+  if (!h || h.getLastRow() < 2) return [];
+  return h.getRange(2, 1, h.getLastRow() - 1, 8).getValues().map(function (r, i) {
+    return { fila: i + 2, n: txt_(r[0]), cta: txt_(r[1]), imp: num_(r[2]), paula: num_(r[3]), devuelto: num_(r[4]),
+             nota: txt_(r[6]), fdev: r[7] instanceof Date ? iso_(r[7]) : txt_(r[7]) };
+  }).filter(function (x) { return x.n && x.imp > 0; });
+}
+
+/** Repones (todo o parte de) una deuda con tu ahorro: suma lo devuelto en la
+ *  pestaña DEUDAS AHORRO y apunta la Devolución en MOVIMIENTOS. */
+function reponerDeuda(token, fila, importe) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  fila = Math.floor(Number(fila));
+  var imp = importe_(importe);
+  if (!imp) return { ok: false, error: 'Importe no válido' };
+  var h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_DEUDAS);
+  if (!h || fila < 2 || fila > h.getLastRow()) return { ok: false, error: 'Esa deuda no existe' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  var r, pend;
+  try {
+    r = h.getRange(fila, 1, 1, 8).getValues()[0];
+    pend = Math.round((num_(r[2]) - num_(r[4])) * 100) / 100;
+    if (!txt_(r[0]) || pend <= 0.005) return { ok: false, error: 'Esa deuda ya está devuelta' };
+    if (imp > pend + 0.005) return { ok: false, error: 'Solo quedan ' + eur_(pend) + ' por devolver' };
+    h.getRange(fila, 5).setValue(Math.round((num_(r[4]) + imp) * 100) / 100);
+    h.getRange(fila, 8).setValue(new Date()).setNumberFormat('dd/mm/yyyy');
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  var cats = columna_('PRESUPUESTOS', 1), cat = cats.filter(function (c) { return /fondo emergencia/i.test(c); })[0] || 'Fondo Emergencia';
+  var rm = guardarMovimientos(token, [{ f: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), tipo: 'Devolución', cat: cat,
+                                        cta: txt_(r[1]) || 'Trade Republic', imp: imp, per: 'Raúl', nota: 'Repone: ' + txt_(r[0]) }]);
+  registrar_('Deuda con el ahorro repuesta', txt_(r[0]) + ' · ' + eur_(imp), '');
+  return rm.ok ? rm : { ok: false, error: 'Se ha marcado como devuelto, pero no se ha podido apuntar el movimiento: ' + rm.error };
+}
+
 function leerPatrimonio_() {
   var h = hoja_('PATRIMONIO'), v = h.getRange(20, 1, 27, 6).getValues();   // filas 20..46
   var en = function (fila) { return v[fila - 20]; };

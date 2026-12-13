@@ -90,6 +90,22 @@ textarea.asis{min-height:96px;resize:none;font-size:18px;line-height:1.35}
 .btn.sec{background:var(--card2);color:var(--txt);margin-top:8px}
 .btn[disabled]{opacity:.5}
 table{width:100%;border-collapse:collapse;font-size:13px}
+table.pt{font-size:14px}
+table.pt td{padding:10px 4px}
+table.pt td:first-child{white-space:normal;max-width:140px}
+table.pt tr[data-edit]{cursor:pointer}
+table.pt tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+table.pt tr.hoy td{color:var(--acc);font-weight:600}
+.pres-res{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 6px}
+.pres-res div{background:var(--card2);border-radius:12px;padding:10px}
+.pres-res span{display:block;font-size:11px;color:var(--mut)}
+.pres-res b{display:block;font-size:18px}
+.pres-res small{color:var(--mut);font-size:11px}
+.dev{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.dev:first-of-type{border-top:0}
+.dev .n{min-width:0}.dev .n b{display:block}.dev .n small{color:var(--mut)}
+.dev .r{text-align:right;flex:none}
+.mini{border:0;border-radius:10px;padding:7px 11px;background:var(--ok);color:#04130d;font:inherit;font-size:12px;font-weight:700;margin-top:4px;cursor:pointer}
 th,td{padding:8px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500;border-top:0;font-size:11px}
 .scroll{overflow-x:auto;margin:0 -4px}
@@ -253,6 +269,15 @@ function calc(p){
   return R;
 }
 
+/** Inicio de la ventana de análisis: los últimos 6 periodos de nómina más el actual. */
+function ventanaIni(){ var i=perIdx(hoy); if(i<0) i=PER.length-1; return PER[Math.max(0,i-6)].ini; }
+/** Lo que has sacado de tus ahorros y tienes que reponer (pestaña DEUDAS AHORRO). */
+function deudasAh(){
+  var L=(D.deudasAhorro||[]).map(function(x){ return {fila:x.fila,n:x.n,cta:x.cta,imp:x.imp,paula:x.paula,devuelto:x.devuelto,nota:x.nota,fdev:x.fdev,pend:Math.max(0,Math.round((x.imp-x.devuelto)*100)/100)}; });
+  var pend=L.reduce(function(s,x){return s+x.pend;},0);
+  return { L:L, abiertas:L.filter(function(x){return x.pend>0.005;}), pend:pend,
+           paula:L.reduce(function(s,x){return s+x.paula;},0), total:L.reduce(function(s,x){return s+x.imp;},0) };
+}
 function huchas(){
   var F={};
   D.movs.filter(function(m){ var c=CAT[m.cat]; return m.amb!=='Casa'&&c&&(c.g==='Ahorro'||c.g==='Inversión'); })
@@ -362,7 +387,7 @@ function vInicio(){
   var p=PER[S.p], R=calc(p), esActual=hoy>=p.ini&&hoy<=p.fin, sNow=esActual?semana(hoy,p):0;
   var maxS=Math.max.apply(null,[R.semPres,1].concat(R.sem));
   var est=R.ocioQueda<0?'bad':R.ocioQueda<R.resto*0.25?'warn':'ok';
-  var H=huchas();
+  var DA=deudasAh();
   var h='<button class="asisbar" id="as_open"><i>✨</i><span>Dime qué ha pasado… «12,50 en Mercadona»</span><i>🎤</i></button>'+
     '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio personal · te queda</span><span class="chip '+est+'">'+
@@ -378,7 +403,7 @@ function vInicio(){
     '<div class="card"><div class="lbl">Ahorro + inversión</div><div class="kpi" style="color:var(--pur)">'+eur(R.ahorro)+'</div><div class="lbl">'+pc(R.tasa)+' de tus ingresos'+(R.devol>0?' · + '+eur(R.devol)+' devueltos':'')+'</div></div>'+
     '<div class="card"><div class="lbl">Balance del periodo</div><div class="kpi '+(R.balance<0?'bad':'ok')+'">'+eur(R.balance)+'</div></div>'+
   '</div>'+
-  (H.deuda>0.005?'<div class="card" style="border-color:var(--warn)"><div class="row"><div><div class="lbl">🐷 Le debes a tus ahorros</div><div class="kpi warn">'+eur(H.deuda)+'</div><div class="lbl">'+H.abiertas.length+' retirada'+(H.abiertas.length>1?'s':'')+' sin devolver</div></div><span class="chip warn">Ver en Ahorro</span></div></div>':'')+
+  (DA.pend>0.005?'<div class="card" data-tab="ahorro" style="border-color:var(--warn);cursor:pointer"><div class="row"><div><div class="lbl">🐷 Pendiente de reponer a tus ahorros</div><div class="kpi warn">'+eur(DA.pend)+'</div><div class="lbl">'+DA.abiertas.map(function(x){return esc(x.n.replace(/ \(.*\)/,''));}).join(' · ')+'</div></div><span class="chip warn">Ver</span></div></div>':'')+
   '<div class="card"><div class="row"><div><div class="lbl">🏦 Sin asignar en Cuenta Nómina</div><div class="kpi">'+eur(R.nomina)+'</div></div><div class="lbl" style="text-align:right">ingresos − fijos − variables<br>− ahorro − reparto de ocio</div></div></div>';
   h+='<div class="cols"><div>';
   h+='<h1>Sobres del periodo</h1><div class="card">'+['fijo','variable','ahorro'].map(function(b){
@@ -392,23 +417,58 @@ function vInicio(){
   return h+'</div></div>';
 }
 
+/* ═══ Presupuesto: igual que tu PLANTILLA MENSUAL de Excel ═══ */
 function vSobres(){
-  var p=PER[S.p], R=calc(p), h='<div class="cols"><div>';
-  [['fijo','🏠 Gastos fijos'],['variable','🛒 Gastos variables'],['ahorro','🐷 Ahorro e inversión'],['otros','📦 Otros (sin sobre)']].forEach(function(par,ix){
-    var b=par[0], t=par[1];
-    var L=Object.keys(R.cat).map(function(k){return R.cat[k];}).filter(function(c){return c.b===b;})
-          .sort(function(a,c){ return (c.pres-a.pres)||(c.act-a.act); });
-    if(!L.length) return;
-    if(ix===2) h+='</div><div>';
-    var pres=L.reduce(function(s,c){return s+c.pres;},0), act=L.reduce(function(s,c){return s+c.act;},0);
-    h+='<h1>'+t+' · '+eur(act)+' / '+eur(pres)+'</h1><div class="card">'+L.map(function(c){
-      return '<div class="env" data-edit="'+esc(c.n)+'"><div class="h"><b>'+esc(c.n)+'</b><span class="'+(c.pres>0&&c.act>c.pres&&b!=='ahorro'?'bad':'')+'">'+eur(c.act)+' <span class="mut">/ '+eur(c.pres)+'</span></span></div>'+
-        (c.pres>0?bar(c.act,c.pres,b==='ahorro'):'')+
-        '<div class="lbl" style="margin-top:4px">'+(c.pres>0?(b==='ahorro'?(c.act>=c.pres?'✅ Completo':'Faltan '+eur(c.pres-c.act)):(c.act>c.pres?'Te pasas '+eur(c.act-c.pres):'Te quedan '+eur(c.pres-c.act))):'Sin presupuesto · toca para asignar')+'</div></div>';
-    }).join('')+'</div>';
-  });
-  h+='<div class="card"><div class="row"><b>🍿 Ocio personal (resto para mí)</b><span>'+eur(R.ocio)+' <span class="mut">/ '+eur(R.resto)+'</span></span></div>'+
-     bar(R.ocio,Math.max(R.resto,0.01))+'<div class="note">El ocio es lo que sobra: ingresos − presupuesto fijo − presupuesto variable − ahorro.</div></div>'+
+  var p=PER[S.p], R=calc(p), esActual=hoy>=p.ini&&hoy<=p.fin, sNow=esActual?semana(hoy,p):0;
+  var L=Object.keys(R.cat).map(function(k){return R.cat[k];});
+  function grupo(b){ return L.filter(function(c){return c.b===b;}).sort(function(a,c){ return (c.pres-a.pres)||(c.act-a.act); }); }
+  function tot(l,k){ return l.reduce(function(s,c){return s+c[k];},0); }
+  var F=grupo('fijo'), V=grupo('variable').concat(grupo('otros')), A=grupo('ahorro');
+  var ing={}; R.ms.forEach(function(m){ var c=CAT[m.cat]; if(m.tipo==='Ingreso'&&c&&c.b==='ingreso') ing[m.cat]=(ing[m.cat]||0)+m.imp; });
+  var I=Object.keys(ing).map(function(k){return {n:k,act:ing[k]};}).sort(function(a,b){return b.act-a.act;});
+
+  function tabla(lista, modo){
+    var h='<div class="card" style="padding:6px 14px"><table class="pt"><tr><th>Categoría</th>'+(modo==='ing'?'':'<th>Presup.</th>')+'<th>'+(modo==='ing'?'Importe':modo==='aho'?'Aportado':'Gastado')+'</th>'+(modo==='ing'?'':'<th>'+(modo==='aho'?'Falta':'Queda')+'</th>')+'</tr>';
+    lista.forEach(function(c){
+      var q=c.pres-c.act, mal=modo!=='aho'&&c.pres>0&&q<-0.005;
+      h+='<tr'+(modo==='ing'?'':' data-edit="'+esc(c.n)+'"')+'><td>'+esc(limpia(c.n))+'</td>'+
+        (modo==='ing'?'':'<td class="mut">'+(c.pres?eur(c.pres):'—')+'</td>')+
+        '<td>'+eur(c.act)+'</td>'+
+        (modo==='ing'?'':'<td class="'+(mal?'bad':modo==='aho'?(q<=0.005?'ok':'warn'):'')+'">'+(c.pres?(modo==='aho'?(q<=0.005?'✓':eur(q)):eur(q)):'—')+'</td>')+'</tr>';
+    });
+    var tp=tot(lista,'pres'), ta=tot(lista,'act');
+    h+='<tr class="tot"><td>Total</td>'+(modo==='ing'?'':'<td>'+eur(tp)+'</td>')+'<td>'+eur(ta)+'</td>'+(modo==='ing'?'':'<td>'+(modo==='aho'?(tp-ta<=0.005?'✓':eur(tp-ta)):eur(tp-ta))+'</td>')+'</tr></table></div>';
+    return h;
+  }
+  var h='<div class="card hero"><div class="lbl">Resumen del periodo · de nómina a nómina</div>'+
+    '<div class="pres-res">'+
+      '<div><span>Ingresos</span><b class="ok">'+eur(R.ingresos)+'</b></div>'+
+      '<div><span>Gastos fijos</span><b>'+eur(tot(F,'act'))+'</b><small>de '+eur(tot(F,'pres'))+'</small></div>'+
+      '<div><span>Gastos variables</span><b>'+eur(tot(V,'act'))+'</b><small>de '+eur(tot(V,'pres'))+'</small></div>'+
+      '<div><span>Ahorro + inversión</span><b style="color:var(--pur)">'+eur(R.ahorro)+'</b><small>de '+eur(tot(A,'pres'))+'</small></div>'+
+    '</div>'+
+    (R.devol>0?'<div class="line"><div class="n"><b>Repuesto a tus ahorros</b><small>sale de este mes</small></div><div class="v">'+eur(R.devol)+'</div></div>':'')+
+    '<div class="line"><div class="n"><b>🏦 Balance total de Cuenta Nómina</b><small>lo que queda sin asignar</small></div><div class="v"><b>'+eur(R.nomina)+'</b></div></div></div>';
+  h+='<div class="cols"><div>';
+  h+='<h1>💶 Ingresos</h1>'+tabla(I,'ing');
+  h+='<h1>🏠 Gastos fijos</h1>'+tabla(F,'gas');
+  h+='<h1>🛒 Gastos variables</h1>'+tabla(V,'gas');
+  h+='</div><div>';
+  h+='<h1>🐷 Ahorro e inversión</h1>'+tabla(A,'aho');
+  var acu=0;
+  h+='<h1>🍿 Ocio personal · reparto semanal</h1><div class="card">'+
+    '<div class="pres-res" style="margin-top:0">'+
+      '<div><span>Resto para mí</span><b>'+eur(R.resto)+'</b></div>'+
+      '<div><span>Gastado en ocio</span><b>'+eur(R.ocio)+'</b></div>'+
+      '<div><span>Te queda</span><b class="'+(R.ocioQueda<0?'bad':'ok')+'">'+eur(R.ocioQueda)+'</b></div>'+
+    '</div>'+
+    '<table class="pt"><tr><th>Semana</th><th>Presup.</th><th>Gastado</th><th>Acumulado</th></tr>'+
+    R.sem.map(function(v,i){ acu+=v;
+      return '<tr class="'+(i+1===sNow?'hoy':'')+'"><td>Semana '+(i+1)+(i+1===sNow?' · ahora':'')+'</td><td class="mut">'+eur(R.semPres)+'</td><td class="'+(v>R.semPres+0.005?'bad':'')+'">'+eur(v)+'</td><td>'+eur(acu)+'</td></tr>';
+    }).join('')+
+    '<tr class="tot"><td>Total</td><td>'+eur(R.resto)+'</td><td>'+eur(R.ocio)+'</td><td></td></tr></table>'+
+    '<div class="note">Resto para mí = ingresos − presupuesto fijo − presupuesto variable − ahorro'+(R.devol>0?' − lo repuesto a tus ahorros':'')+'. Se reparte en 5 semanas: la 1 va del día de cobro al primer domingo.</div></div>';
+  h+='<div class="note" style="margin:-4px 0 10px">Toca una categoría para cambiar su presupuesto.</div>'+
      '<button class="btn sec" id="nuevoSobre">＋ Asignar presupuesto a otra categoría</button>';
   return h+'</div></div>';
 }
@@ -482,48 +542,58 @@ function vCasa(){
 }
 
 function vAhorro(){
-  var F=fondoPanel(), H=huchas(), P=F.prestamo;
-  var tr=null; D.saldos.forEach(function(s){ if(/trade/i.test(s.n)) tr=s; });
-  var trCalc=D.movs.filter(function(m){return m.cta===(tr?tr.n:'');}).reduce(function(s,m){return s+(m.tipo==='Gasto'?-m.imp:m.imp);},0);
-  var dif=tr?trCalc-tr.imp:0;
-  var h='<div class="card hero"><div class="lbl">🎯 Fondo de emergencia</div><div class="big">'+eur(F.saldo)+'</div>'+
-    '<div class="lbl">de '+eur0(F.objetivo)+' · faltan '+eur0(F.objetivo-F.saldo)+'</div>'+bar(F.saldo,F.objetivo,true)+
-    '<div class="lbl" style="margin-top:8px">'+pc(F.pct)+' completado · ritmo objetivo '+eur(F.mensual)+'/mes</div></div>';
-  if(F.cuentas.length) h+='<div class="card">'+F.cuentas.map(function(c){
-    return '<div class="line"><div class="n"><b>'+esc(c.n)+'</b><small>aportado '+eur(c.aportado)+(c.sacado?' · sacado '+eur(c.sacado):'')+'</small></div><div class="v">'+eur(c.saldo)+'</div></div>';
-  }).join('')+'</div>';
-  if(tr&&Math.abs(dif)>1) h+='<div class="conf"><div class="row"><b class="rojo">⚠️ '+esc(tr.n)+' no cuadra</b><b class="rojo">'+eur(dif)+'</b></div>'+
-    '<div class="line"><div class="n"><b>Según tus movimientos</b></div><div class="v">'+eur(trCalc)+'</div></div>'+
-    '<div class="line"><div class="n"><b>Saldo real en el banco</b><small>a '+dmy(tr.fecha)+'</small></div><div class="v">'+eur(tr.imp)+'</div></div>'+
-    '<div class="note">Faltan salidas por registrar. Apúntalas con el botón ＋ y el fondo volverá a cuadrar.</div></div>';
+  var ini=ventanaIni(), DA=deudasAh(), F=fondoPanel(), P=F.prestamo;
+  var ctas=D.saldos.filter(function(s){ return !s.conjunta && /trade|naranja|ahorro/i.test(s.n); });
+  var real=ctas.reduce(function(s,x){return s+x.imp;},0);
+  var tr=null; ctas.forEach(function(s){ if(/trade/i.test(s.n)) tr=s; });
+  var coche=0, mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });
+  mov.forEach(function(m){ if(/Seguro de Coche/i.test(m.cat)&&/trade/i.test(m.cta)){ if(m.tipo==='Ahorro') coche+=m.imp; else if(m.tipo==='Gasto') coche-=m.imp; } });
+  var trHoy=tr?tr.imp:0, fondoHoy=Math.max(0,trHoy-coche), fondoLleno=fondoHoy+DA.pend;
+  var fechaS=ctas.reduce(function(f,x){ return x.fecha>f?x.fecha:f; },'');
+
+  var h='<div class="card hero"><div class="lbl">🐷 Ahorro real hoy</div><div class="big">'+eur(real)+'</div>'+
+    '<div class="lbl">Saldos de tus cuentas de ahorro'+(fechaS?' a '+dmy(fechaS):'')+' · toca una para actualizarla</div>'+
+    ctas.map(function(c){ return '<div class="env" data-saldo="'+esc(c.n)+'"><div class="h"><b>'+esc(c.n.replace(/^Cuenta /,''))+'</b><span>'+eur(c.imp)+'</span></div></div>'; }).join('')+'</div>';
 
   h+='<div class="cols"><div>';
-  if(P.prestado>0) h+='<h1>💶 Préstamo pendiente de cobro</h1><div class="card">'+
-    '<div class="line"><div class="n"><b>Falta por devolver</b><small>'+eur(P.prestado)+' prestados · '+eur(P.devuelto)+' devueltos</small></div><div class="v"><b>'+eur(P.pendiente)+'</b></div></div>'+
-    bar(P.devuelto,P.prestado,true)+
-    '<div class="note">Te devuelven '+eur(P.cuota)+' al mes. <b>No cuenta como ahorro tuyo</b>: es dinero que ya era tuyo y vuelve a tu bolsillo, por eso no infla tu tasa de ahorro. Van '+Math.round(P.devuelto/(P.cuota||1))+' mensualidades, quedan '+Math.ceil(P.pendiente/(P.cuota||1))+'.</div></div>';
-  if(H.deuda>0.005) h+='<h1 class="warn">🐷 Le debes a tus ahorros</h1><div class="card" style="border-color:var(--warn)">'+
-    '<div class="row"><b>Total sin reponer</b><b class="warn">'+eur(H.deuda)+'</b></div>'+
-    '<div class="note" style="margin-bottom:6px">Para devolverlo, apunta un movimiento de tipo <b>Devolución</b> con la categoría de esa hucha. No cuenta como ahorro nuevo del mes.</div>'+
-    H.abiertas.map(function(s){
-      return '<div class="line"><div class="n"><b>'+esc(s.nota||limpia(s.fondo))+'</b><small>'+dmy(s.f)+' · '+esc(limpia(s.fondo))+' · tenías '+eur(s.antes)+' antes</small></div>'+
-        '<div class="v warn">'+eur(s.pend)+(s.pend<s.imp-0.005?'<br><small class="mut">de '+eur(s.imp)+'</small>':'')+'</div></div>';
-    }).join('')+'</div>';
+  if(tr) h+='<h1>📈 Trade Republic por dentro</h1><div class="card">'+
+    '<div class="line"><div class="n"><b>Reserva del seguro del coche</b><small>aportado desde '+dcorta(ini)+'</small></div><div class="v">'+eur(coche)+'</div></div>'+
+    '<div class="line"><div class="n"><b>Fondo de emergencia disponible</b><small>el resto de la cuenta</small></div><div class="v"><b>'+eur(fondoHoy)+'</b></div></div>'+
+    (DA.pend>0.005?'<div class="line"><div class="n"><b class="warn">+ Pendiente de reponer</b><small>lo que sacaste y vuelve</small></div><div class="v warn">'+eur(DA.pend)+'</div></div>'+
+      '<div class="line"><div class="n"><b>Fondo cuando repongas</b></div><div class="v"><b>'+eur(fondoLleno)+'</b></div></div>':'')+
+    bar(fondoLleno,F.objetivo,true)+
+    '<div class="lbl" style="margin-top:6px">Objetivo del fondo '+eur0(F.objetivo)+' · '+pc(fondoLleno/F.objetivo)+' · ritmo '+eur(F.mensual)+'/mes</div></div>';
+
+  if(DA.L.length){
+    var tuya=DA.pend-DA.abiertas.reduce(function(s,x){return s+Math.min(x.paula,x.pend);},0);
+    h+='<h1 class="warn">↩️ Pendiente de reponer · '+eur(DA.pend)+'</h1><div class="card" style="border-color:var(--warn)">'+
+      DA.L.map(function(x){
+        var hecho=x.pend<=0.005;
+        return '<div class="dev"><div class="n"><b'+(hecho?' class="mut" style="text-decoration:line-through"':'')+'>'+esc(x.n)+'</b><small>'+esc(x.nota||'')+(x.devuelto>0&&!hecho?' · devuelto '+eur(x.devuelto):'')+(hecho&&x.fdev?' · repuesto el '+dmy(x.fdev):'')+'</small></div>'+
+          '<div class="r"><b class="'+(hecho?'ok':'warn')+'">'+(hecho?'✓':eur(x.pend))+'</b>'+(hecho?'':'<br><button class="mini" data-repon="'+x.fila+'">Repuesto</button>')+'</div></div>';
+      }).join('')+
+      '<div class="note">Sale de '+esc(DA.L[0].cta)+'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al pulsar «Repuesto» se apunta como Devolución y se descuenta de tu presupuesto del mes.</div></div>';
+  }
   h+='</div><div>';
-  h+='<div class="row" style="margin:18px 0 8px"><h1 style="margin:0">Mes a mes '+S.anioF+'</h1>'+
-     '<span><button class="nav" data-af="-1" style="width:34px;height:34px">‹</button> <button class="nav" data-af="1" style="width:34px;height:34px">›</button></span></div>'+
-     '<div class="card scroll"><table><tr><th>Mes</th><th>Naranja</th><th>Trade R.</th><th>Sacado</th><th>Cobrado</th><th>Interés</th><th>Coche</th></tr>'+
-     F.meses.map(function(m){
-       return '<tr><td>'+m.nombre.slice(0,3)+'</td><td>'+(m.naranja?eur0(m.naranja):'—')+'</td><td>'+(m.tr?eur0(m.tr):'—')+'</td>'+
-         '<td class="'+(m.sacado?'bad':'')+'">'+(m.sacado?'−'+eur0(m.sacado):'—')+'</td>'+
-         '<td class="'+(m.paula?'ok':'')+'">'+(m.paula?eur0(m.paula):'—')+'</td>'+
-         '<td>'+(m.interes?eur(m.interes):'—')+'</td><td>'+(m.coche?eur0(m.coche):'—')+'</td></tr>';
-     }).join('')+
-     '<tr><td><b>Año</b></td><td><b>'+eur0(F.meses.reduce(function(s,m){return s+m.naranja;},0))+'</b></td>'+
-     '<td><b>'+eur0(F.meses.reduce(function(s,m){return s+m.tr;},0))+'</b></td>'+
-     '<td><b>'+eur0(F.meses.reduce(function(s,m){return s+m.sacado;},0))+'</b></td>'+
-     '<td><b>'+eur0(F.devuelto)+'</b></td><td><b>'+eur(F.intereses)+'</b></td><td><b>'+eur0(F.coche)+'</b></td></tr></table>'+
-     '<div class="note">«Cobrado» es la devolución del préstamo, aparte de tu ahorro. «Coche» es la reserva del seguro anual.</div></div>';
+  if(P.prestado>0) h+='<h1>💶 Préstamo de la reserva del piso</h1><div class="card">'+
+    '<div class="line"><div class="n"><b>Paula te debe</b><small>'+eur(P.prestado)+' prestados · '+eur(P.devuelto)+' devueltos</small></div><div class="v"><b>'+eur(P.pendiente)+'</b></div></div>'+
+    bar(P.devuelto,P.prestado,true)+
+    '<div class="note">Te devuelve '+eur(P.cuota)+' al mes en Trade Republic. No cuenta como ahorro tuyo: es dinero que ya era tuyo. Quedan '+Math.ceil(P.pendiente/(P.cuota||1))+' mensualidades.</div></div>';
+
+  // últimos 6 meses, por periodo de nómina
+  var filas=[]; PER.forEach(function(p){ if(p.fin>=ini&&p.ini<=hoy) filas.push({p:p,ap:0,sac:0,rep:0,paula:0,int:0,coche:0}); });
+  mov.forEach(function(m){
+    var f=null; filas.forEach(function(x){ if(m.f>=x.p.ini&&m.f<=x.p.fin) f=x; }); if(!f) return;
+    if(m.cat==='Fondo Emergencia'){ if(m.tipo==='Ahorro') f.ap+=m.imp; else if(m.tipo==='Gasto') f.sac+=m.imp; else if(m.tipo==='Devolución') f.rep+=m.imp; }
+    if(D.prest.cat&&m.cat===D.prest.cat&&m.tipo==='Ingreso') f.paula+=m.imp;
+    if(/INTERESES/i.test(m.cat)) f.int+=m.imp;
+    if(/Seguro de Coche/i.test(m.cat)&&m.tipo==='Ahorro') f.coche+=m.imp;
+  });
+  function sum(k){ return filas.reduce(function(s,x){return s+x[k];},0); }
+  h+='<h1>Últimos 6 meses</h1><div class="card scroll"><table><tr><th>Mes</th><th>Al fondo</th><th>Sacado</th><th>Repuesto</th><th>Paula</th><th>Interés</th><th>Coche</th></tr>'+
+    filas.map(function(x){ return '<tr><td>'+x.p.nombre.slice(0,3)+'</td><td>'+(x.ap?eur0(x.ap):'—')+'</td><td class="'+(x.sac?'bad':'')+'">'+(x.sac?'−'+eur0(x.sac):'—')+'</td><td class="'+(x.rep?'ok':'')+'">'+(x.rep?eur0(x.rep):'—')+'</td><td>'+(x.paula?eur0(x.paula):'—')+'</td><td>'+(x.int?eur(x.int):'—')+'</td><td>'+(x.coche?eur0(x.coche):'—')+'</td></tr>'; }).join('')+
+    '<tr><td><b>Total</b></td><td><b>'+eur0(sum('ap'))+'</b></td><td><b>'+eur0(sum('sac'))+'</b></td><td><b>'+eur0(sum('rep'))+'</b></td><td><b>'+eur0(sum('paula'))+'</b></td><td><b>'+eur(sum('int'))+'</b></td><td><b>'+eur0(sum('coche'))+'</b></td></tr></table>'+
+    '<div class="note">Solo cuenta desde '+dmy(ini)+'. «Sacado» son los usos del fondo que ya diste por buenos; lo que de verdad tienes que reponer está arriba.</div></div>';
   return h+'</div></div>';
 }
 
@@ -604,8 +674,8 @@ function vPatrimonio(){
 }
 
 var VIEWS={inicio:vInicio,sobres:vSobres,casa:vCasa,ahorro:vAhorro,anual:vAnual,patrimonio:vPatrimonio};
-var TABS=[['inicio','🏠','Inicio'],['sobres','🧾','Sobres'],['casa','🏡','Casa'],['ahorro','🐷','Ahorro'],['anual','📊','Año'],['patrimonio','💎','Patrimonio']];
-var TITULOS={casa:'Casa',ahorro:'Ahorro y fondo',anual:'Cuentas anuales',patrimonio:'Patrimonio'};
+var TABS=[['inicio','🏠','Inicio'],['sobres','🧾','Presupuesto'],['casa','🏡','Casa'],['ahorro','🐷','Ahorro'],['anual','📊','Año'],['patrimonio','💎','Patrimonio']];
+var TITULOS={sobres:'Presupuesto',casa:'Casa',ahorro:'Ahorro y fondo',anual:'Cuentas anuales',patrimonio:'Patrimonio'};
 
 /* ═══════════════ ventanas ═══════════════ */
 function modal(){
@@ -649,6 +719,14 @@ function modal(){
       '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
       '<button class="btn" id="as_ok">✓ Apuntar'+(IT.length>1?' los '+IT.length:'')+'</button>'+
       '<button class="btn sec" id="as_back">Corregir lo que dije</button></div></div>';
+  }
+  if(S.modal==='repon'){
+    var X=S.repon||{};
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">↩️ Reponer a tus ahorros</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note" style="margin:8px 0">'+esc(X.n)+' · quedan '+eur(X.pend)+'. Se apunta como <b>Devolución</b> a '+esc(X.cta)+' y se descuenta de tu presupuesto de este mes.</div>'+
+      '<label>Importe que repones (€)</label><input id="rp_imp" class="amt" inputmode="decimal" value="'+String(X.pend).replace('.',',')+'">'+
+      '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
+      '<button class="btn" id="rp_ok">✓ Ya lo he repuesto</button></div></div>';
   }
   if(S.modal==='siri'){
     var K=S.siri||{};
@@ -1032,7 +1110,7 @@ function fuerzaPw(p){
 
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
-  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],#fab,#as_open,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],#fab,#as_open,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tab){ S.tab=d.tab; window.scrollTo(0,0); return render(); }
@@ -1054,6 +1132,18 @@ document.addEventListener('click', function(e){
   if(t.id==='as_back'){ S.modal='asis'; render(); var tb=$('#as_txt'); if(tb){ tb.value=S.asisTexto||''; tb.focus(); } return; }
   if(d.aquita!==undefined){ leerPropuesta(); S.asisItems.splice(+d.aquita,1); if(!S.asisItems.length){ S.modal='asis'; } return render(); }
   if(t.id==='as_ok') return confirmarAsis();
+  if(d.repon){ var dx=deudasAh().L.filter(function(x){return String(x.fila)===d.repon;})[0]; if(!dx) return; S.repon=dx; S.modal='repon'; return render(); }
+  if(t.id==='rp_ok'){
+    var ri=num($('#rp_imp').value);
+    if(!(ri>0)) return errModal('Escribe el importe');
+    if(ri>S.repon.pend+0.005) return errModal('Solo quedan '+eur(S.repon.pend));
+    boton('#rp_ok','Apuntando…');
+    return google.script.run.withSuccessHandler(function(r){
+      boton('#rp_ok');
+      if(!r||!r.ok){ if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); } return errModal((r&&r.error)||'No se ha podido apuntar'); }
+      if(r.d) preparar(r.d); S.modal=null; aviso('✓ Repuesto '+eur(ri));
+    }).withFailureHandler(function(e){ boton('#rp_ok'); errModal('Error: '+e.message); }).reponerDeuda(S.token, S.repon.fila, ri);
+  }
   if(d.libro){
     if(d.libro==='casa'){ S.casaN={tipo:'Gasto',imp:$('#f_imp')?$('#f_imp').value:'',f:hoy,quien:'Ambos'}; S.modal='addCasa'; }
     else { S.nuevo={tipo:'Gasto',imp:$('#c_imp')?$('#c_imp').value:'',cat:D.ocioCat,cta:aj('ocio_cuenta',''),f:hoy,nota:''}; S.modal='add'; }
