@@ -1001,6 +1001,14 @@ function comprobarTodo() {
   try { SpreadsheetApp.getUi().alert('Comprobación', txt, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) {}
 }
 
+/** Ejecútala una vez desde el editor si comprobarTodo dice que faltan permisos:
+ *  fuerza a Google a pedir el permiso de Gmail. No envía ningún correo. */
+function permitirAvisos() {
+  var quedan = MailApp.getRemainingDailyQuota();
+  try { var yo = Session.getEffectiveUser().getEmail(); if (yo) PropertiesService.getScriptProperties().setProperty('correo_dueno', yo); } catch (e) {}
+  Logger.log('✓ Permiso de Gmail concedido. Correos disponibles hoy: ' + quedan);
+}
+
 /** Menú propio dentro de la hoja. */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('⚙️ Mis Finanzas')
