@@ -949,7 +949,14 @@ function guardarFijoCasa(token, fijo) {
    ───────────────────────────────────────────────────────── */
 function comprobarTodo() {
   try { var yo = Session.getEffectiveUser().getEmail(); if (yo) PropertiesService.getScriptProperties().setProperty('correo_dueno', yo); } catch (e) {}
+  var permisos = '';
+  try {
+    var st = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL).getAuthorizationStatus();
+    permisos = st === ScriptApp.AuthorizationStatus.NOT_REQUIRED ? '✓ Permisos concedidos (incluido enviar avisos por Gmail)'
+             : '✗ FALTAN PERMISOS: pulsa Ejecutar y luego "Revisar permisos" y acepta todo';
+  } catch (e) { permisos = '· No se han podido comprobar los permisos'; }
   var faltan = [], L = [];
+  L.push(permisos);
   ['MOVIMIENTOS', 'PLANTILLA MENSUAL', 'PANEL AHORRO', 'CASA', 'PATRIMONIO',
    'HIPOTECA', 'CONFIG', 'LISTAS', 'PRESUPUESTOS', 'SALDOS', 'AJUSTES'].forEach(function (n) {
     if (ss_().getSheetByName(n)) L.push('✓ ' + n); else { L.push('✗ FALTA ' + n); faltan.push(n); }
