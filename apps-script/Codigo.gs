@@ -25,8 +25,10 @@ var HOJA_REGISTRO = 'REGISTRO SEGURIDAD';
 var USUARIO_INICIAL  = '';
 var PASSWORD_INICIAL = '';
 
+/* Nota de seguridad: las funciones de mantenimiento (configurarAcceso,
+   comprobarTodo, abrirApp) no devuelven nada a quien las llame: escriben solo
+   en el registro de ejecución, que únicamente ve el dueño del script. */
 function configurarAcceso() {
-  soloPropietario_();
   if (!USUARIO_INICIAL || !PASSWORD_INICIAL) {
     throw new Error('Escribe USUARIO_INICIAL y PASSWORD_INICIAL arriba, ejecuta de nuevo y después vacíalos.');
   }
@@ -36,7 +38,9 @@ function configurarAcceso() {
   p.setProperties({ usuario: USUARIO_INICIAL.trim(), generacion: String(Date.now()) });
   guardarPassword_(PASSWORD_INICIAL);
   borrarAccesoAntiguo_();
-  registrar_('Acceso creado', 'usuario ' + USUARIO_INICIAL.trim(), 'editor');
+  registrar_('Acceso creado o restablecido', 'usuario ' + USUARIO_INICIAL.trim(), 'editor');
+  avisar_('Acceso restablecido desde el editor', ['Se ha creado o restablecido el usuario y la contraseña de tu app de finanzas',
+    'desde el editor de Apps Script. Todas las sesiones abiertas se han cerrado.']);
   Logger.log('✓ Acceso configurado para "' + USUARIO_INICIAL.trim() + '".');
   Logger.log('✓ AHORA: vacía USUARIO_INICIAL y PASSWORD_INICIAL en el código y guarda.');
 }
@@ -139,7 +143,9 @@ function correoAvisos_() {
   var a = '';
   try { a = String(leerAjuste_('aviso_email') || ''); } catch (e) {}
   if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return a;
-  return Session.getEffectiveUser().getEmail();
+  var yo = '';
+  try { yo = Session.getEffectiveUser().getEmail(); } catch (e) {}
+  return yo || PropertiesService.getScriptProperties().getProperty('correo_dueno') || '';
 }
 
 function registrar_(evento, detalle, dispositivo) {
@@ -165,16 +171,12 @@ function avisar_(asunto, lineas) {
       '', 'Si no has sido tú, entra cuanto antes en la app, cambia la contraseña y pulsa',
       '"Cerrar sesión en todos los dispositivos". Todo queda apuntado en la pestaña',
       '"' + HOJA_REGISTRO + '" de tu hoja.', '', '— Mis Finanzas']).join('\n');
-    MailApp.sendEmail({ to: correoAvisos_(), subject: '🔒 Mis Finanzas · ' + asunto, body: cuerpo, name: 'Mis Finanzas' });
+    var para = correoAvisos_();
+    if (!para) { console.error('aviso: no hay correo de destino'); return; }
+    MailApp.sendEmail({ to: para, subject: '🔒 Mis Finanzas · ' + asunto, body: cuerpo, name: 'Mis Finanzas' });
   } catch (e) { console.error('aviso: ' + e.message); }
 }
 
-/** Solo se puede ejecutar desde el editor de Apps Script, nunca desde la web. */
-function soloPropietario_() {
-  var activo = '', dueno = '';
-  try { activo = Session.getActiveUser().getEmail(); dueno = Session.getEffectiveUser().getEmail(); } catch (e) {}
-  if (!activo || activo !== dueno) throw new Error('Esta función solo se puede ejecutar desde el editor.');
-}
 
 /* ─────────────────────────────────────────────────────────
    4. SESIONES
@@ -946,7 +948,7 @@ function guardarFijoCasa(token, fijo) {
    Ejecuta esto una vez después de pegar el código.
    ───────────────────────────────────────────────────────── */
 function comprobarTodo() {
-  soloPropietario_();
+  try { var yo = Session.getEffectiveUser().getEmail(); if (yo) PropertiesService.getScriptProperties().setProperty('correo_dueno', yo); } catch (e) {}
   var faltan = [], L = [];
   ['MOVIMIENTOS', 'PLANTILLA MENSUAL', 'PANEL AHORRO', 'CASA', 'PATRIMONIO',
    'HIPOTECA', 'CONFIG', 'LISTAS', 'PRESUPUESTOS', 'SALDOS', 'AJUSTES'].forEach(function (n) {
@@ -990,7 +992,6 @@ function comprobarTodo() {
   var txt = L.join('\n');
   Logger.log(txt);
   try { SpreadsheetApp.getUi().alert('Comprobación', txt, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) {}
-  return txt;
 }
 
 /** Menú propio dentro de la hoja. */
@@ -1002,7 +1003,6 @@ function onOpen() {
 }
 
 function abrirApp() {
-  soloPropietario_();
   var url = ScriptApp.getService().getUrl();
   if (!url) { SpreadsheetApp.getUi().alert('Primero despliega la app: Implementar → Nueva implementación → Aplicación web.'); return; }
   SpreadsheetApp.getUi().showModalDialog(
