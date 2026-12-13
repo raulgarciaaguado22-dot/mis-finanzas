@@ -20,8 +20,18 @@
 <style>
 :root{--bg:#0b1220;--card:#131c30;--card2:#18233b;--line:#22304d;--txt:#e9eef9;--mut:#8f9bb8;
  --ok:#34d399;--warn:#fbbf24;--bad:#f87171;--acc:#60a5fa;--pur:#a78bfa;--r:18px;--max:520px}
+/* Tema: «Noche» (oscuro) por defecto; «Claro» con data-theme=light. En automático sigue al sistema. */
+:root{color-scheme:dark}
 @media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f3f5fa;--card:#fff;--card2:#eef1f8;--line:#dde3f0;
- --txt:#111a2e;--mut:#5d6a86;--ok:#059669;--warn:#b7791f;--bad:#dc2626;--acc:#2563eb;--pur:#7c3aed}}
+ --txt:#111a2e;--mut:#5d6a86;--ok:#059669;--warn:#b7791f;--bad:#dc2626;--acc:#2563eb;--pur:#7c3aed;color-scheme:light}}
+:root[data-theme=light]{--bg:#f3f5fa;--card:#fff;--card2:#eef1f8;--line:#dde3f0;
+ --txt:#111a2e;--mut:#5d6a86;--ok:#059669;--warn:#b7791f;--bad:#dc2626;--acc:#2563eb;--pur:#7c3aed;color-scheme:light}
+:root[data-theme=light] .card,:root[data-theme=light] .kpi-c,:root[data-theme=light] .nav{box-shadow:0 1px 2px #0f172a0f,0 4px 14px #0f172a08}
+:root[data-theme=light] .tabs{box-shadow:1px 0 0 var(--line)}
+:root[data-theme=light] .sheet{background:#0f172a66}
+:root[data-theme=light] .toast{box-shadow:0 8px 24px #0f172a26}
+:root[data-theme=dark] .card.hero{background:linear-gradient(160deg,#1b2846,var(--card))}
+html{transition:background-color .2s}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 #app{max-width:var(--max);margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));min-height:100vh;min-height:100dvh}
@@ -207,6 +217,8 @@ table.dt{width:100%;font-size:13.5px;border-collapse:separate;border-spacing:0}
 .filtros input,.filtros select{padding:9px 10px;font-size:14px}
 input.inl{width:100px;padding:6px 8px;font-size:14px;text-align:right;border-radius:8px}
 .tabs button.solo-pc{display:none}
+.tabs button.tema-pc{display:none}
+@media (min-width:900px){ .tabs button.tema-pc{display:flex;margin-top:auto;justify-content:center;font-size:13px;border:1px solid var(--line);border-radius:12px;padding:9px;color:var(--txt);background:var(--card2)} .tabs .atajos{margin-top:0} }
 @media (min-width:900px){ .tabs button.solo-pc{display:flex} }
 @media (min-width:1100px){
   :root{--max:1500px}
@@ -219,6 +231,8 @@ input.inl{width:100px;padding:6px 8px;font-size:14px;text-align:right;border-rad
   .grid{gap:14px}
 }
 .solo-pc{display:none}
+.tabs .solo-pc{display:none}
+@media (min-width:900px){ .tabs div.solo-pc{display:block} }
 /* ratón y trackpad: resaltado al pasar por encima y texto seleccionable */
 @media (hover:hover) and (pointer:fine){
   body{-webkit-user-select:text;user-select:text}
@@ -233,6 +247,7 @@ input.inl{width:100px;padding:6px 8px;font-size:14px;text-align:right;border-rad
   ::-webkit-scrollbar-track{background:transparent}
 }
 </style>
+<script>try{var __t=localStorage.getItem('tema')||'auto';document.documentElement.setAttribute('data-theme',__t==='auto'?(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):__t);}catch(e){}</script>
 </head>
 <body>
 <div id="app"><div class="centro"><div><div class="spin"></div><p class="lbl" style="text-align:center;margin-top:14px">Cargando…</p></div></div></div>
@@ -1362,7 +1377,10 @@ function modal(){
   }
   if(S.modal==='cuenta'){
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Tu cuenta</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note">La sesión se cierra sola a los 15 minutos sin usarla.</div>'+
+      '<label>Apariencia</label><div class="seg" style="grid-template-columns:repeat(3,1fr)">'+
+        [['auto','🌓 Automático'],['light','☀️ Claro'],['dark','🌙 Noche']].map(function(o){
+          return '<button data-tema="'+o[0]+'" class="'+(temaPreferido()===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join('')+'</div>'+
+      '<div class="note">Automático sigue al modo claro u oscuro de tu iPhone o Mac. La sesión se cierra sola a los 15 minutos sin usarla.</div>'+
       '<button class="btn sec" id="btnSalir">Cerrar sesión en este dispositivo</button>'+
       '<button class="btn sec" id="btnSalirTodos">Cerrar sesión en todos los dispositivos</button>'+
       '<button class="btn sec" id="btnSeguridad">\ud83d\udd12 Seguridad</button>'+
@@ -1391,7 +1409,8 @@ function render(){
       '<button class="side-asis solo-pc" id="as_open_pc">✨ Apuntar'+((S.asisItems||[]).length?' ('+S.asisItems.length+')':'')+'<kbd>'+(esMac?'⌘':'Ctrl ')+'K</kbd></button>'+
       '<div>'+TABS.map(function(t,i){
       return '<button data-tab="'+t[0]+'" class="'+(S.tab===t[0]?'on':'')+(t[0]==='movs'?' solo-pc':'')+'" title="'+t[2]+' ('+(i+1)+')"><span>'+t[1]+'</span>'+t[2]+'</button>'; }).join('')+'</div>'+
-      '<div class="atajos solo-pc">'+[['Apuntar',(esMac?'⌘':'Ctrl')+' K'],['Nuevo','N'],['Secciones','1 – 7'],['Cambiar de mes','← →'],['Guardar la lista',(esMac?'⌘':'Ctrl')+' ↵'],['Buscar','/'],['Cerrar','Esc']]
+      '<button class="tema-pc solo-pc" data-tema="'+(temaEfectivo()==='light'?'dark':'light')+'">'+(temaEfectivo()==='light'?'🌙 Modo noche':'☀️ Modo claro')+'</button>'+
+      '<div class="atajos solo-pc">'+[['Apuntar',(esMac?'⌘':'Ctrl')+' K'],['Nuevo','N'],['Secciones','1 – 7'],['Cambiar de mes','← →'],['Guardar la lista',(esMac?'⌘':'Ctrl')+' ↵'],['Buscar','/'],['Claro / noche','T'],['Cerrar','Esc']]
         .map(function(a){ return '<p><span>'+a[0]+'</span><kbd>'+a[1]+'</kbd></p>'; }).join('')+'</div></nav>'+
     modal() + (S.toast?'<div class="toast'+(S.err?' err':'')+'">'+esc(S.toast)+'</div>':'');
   var hoja=document.querySelector('.sheet');
@@ -1628,9 +1647,10 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
+  if(d.tema){ ponerTema(d.tema); return; }
   if(d.mov){ return abrirEdicion(d.mov); }
   if(d.ord){ var o=S.orden||{k:'f',d:-1}; S.orden={k:d.ord,d:o.k===d.ord?-o.d:(d.ord==='imp'||d.ord==='f'?-1:1)}; return render(); }
   if(t.id==='fl_limpiar'){ S.fil={q:'',per:'todos',tipo:'',cat:'',cta:'',libro:'todos'}; S.limite=200; return render(); }
@@ -1833,6 +1853,18 @@ document.addEventListener('click', function(e){
   }
 });
 
+/* ═══════════════ tema claro / noche ═══════════════ */
+function temaPreferido(){ try{ return localStorage.getItem('tema')||'auto'; }catch(e){ return 'auto'; } }
+function temaEfectivo(){ var p=temaPreferido(); return p==='auto'?(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):p; }
+function aplicarTema(){
+  var ef=temaEfectivo(); document.documentElement.setAttribute('data-theme',ef);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){ m.setAttribute('content', ef==='light'?'#f3f5fa':'#0b1220'); });
+}
+function ponerTema(t){ try{ localStorage.setItem('tema',t); }catch(e){} aplicarTema(); if(S.token&&D) render(); }
+if(window.matchMedia){ var __mq=matchMedia('(prefers-color-scheme: light)'); var __f=function(){ if(temaPreferido()==='auto'){ aplicarTema(); } };
+  if(__mq.addEventListener) __mq.addEventListener('change',__f); else if(__mq.addListener) __mq.addListener(__f); }
+aplicarTema();
+
 /* ═══════════════ teclado del ordenador (Mac y PC) ═══════════════ */
 var esMac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent);
 document.addEventListener('keydown', function(e){
@@ -1848,6 +1880,7 @@ document.addEventListener('keydown', function(e){
   if(k==='escape'&&S.modal){ e.preventDefault(); if(reconocedor){ try{ reconocedor.stop(); }catch(x){} } S.modal=null; return render(); }
   if(escribiendo||S.modal||mod||e.altKey) return;
   if(k==='n'){ e.preventDefault(); return abrirAsistente(S.tab==='casa'); }
+  if(k==='t'){ e.preventDefault(); ponerTema(temaEfectivo()==='light'?'dark':'light'); return aviso(temaEfectivo()==='light'?'☀️ Tema claro':'🌙 Tema noche'); }
   if(k==='/'||(k==='f'&&mod)){ e.preventDefault(); S.tab='movs'; render(); var q=$('#fl_q'); if(q) q.focus(); return; }
   if(/^[1-7]$/.test(k)&&TABS[+k-1]){ S.tab=TABS[+k-1][0]; window.scrollTo(0,0); return render(); }
   if((k==='arrowleft'||k==='arrowright')&&(S.tab==='inicio'||S.tab==='sobres')){

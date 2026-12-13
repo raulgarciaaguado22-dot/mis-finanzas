@@ -5,7 +5,7 @@
    - La página: se pide a la red, pero si tarda más de 1,5 s se abre la copia
      guardada (arranque rápido con poca cobertura) y la red la actualiza detrás.
    - Iconos y manifiesto: se sirven de la copia guardada (no cambian). */
-const CACHE = 'finanzas-v10';
+const CACHE = 'finanzas-v11';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png',
                './icons/apple-touch-icon.png', './icons/favicon-32.png'];
