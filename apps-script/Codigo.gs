@@ -955,6 +955,17 @@ function comprobarTodo() {
     permisos = st === ScriptApp.AuthorizationStatus.NOT_REQUIRED ? '✓ Permisos concedidos (incluido enviar avisos por Gmail)'
              : '✗ FALTAN PERMISOS: pulsa Ejecutar y luego "Revisar permisos" y acepta todo';
   } catch (e) { permisos = '· No se han podido comprobar los permisos'; }
+  if (permisos.charAt(0) === '✗') {
+    var faltanP = [];
+    ['spreadsheets', 'script.send_mail', 'userinfo.email', 'script.container.ui', 'script.external_request', 'drive', 'script.scriptapp']
+      .forEach(function (s) {
+        try {
+          var i = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL, ['https://www.googleapis.com/auth/' + s]);
+          if (i.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED) faltanP.push(s);
+        } catch (e) { faltanP.push(s + '?'); }
+      });
+    permisos += '\n   Sin conceder: ' + (faltanP.join(', ') || 'ninguno de los habituales');
+  }
   var faltan = [], L = [];
   L.push(permisos);
   ['MOVIMIENTOS', 'PLANTILLA MENSUAL', 'PANEL AHORRO', 'CASA', 'PATRIMONIO',
