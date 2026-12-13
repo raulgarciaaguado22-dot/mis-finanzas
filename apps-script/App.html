@@ -519,7 +519,9 @@ function preparar(d){
   D.ocioCat   = aj('ocio_categoria','Ocio Personal 💲');
   D.hip = { capital:ajn('hipoteca_capital',299500), tin:ajn('hipoteca_tin',2.65),
             meses:ajn('hipoteca_meses',360), tuPct:ajn('hipoteca_tu_pct',50),
-            cat:aj('hipoteca_categoria','HIPOTECA 🏡') };
+            cat:aj('hipoteca_categoria','HIPOTECA 🏡'),
+            fijoHasta:aj('hipoteca_fijo_hasta',''), dif:ajn('hipoteca_diferencial',0),
+            int1:ajn('hipoteca_int_cuota1',0) };
   D.prest = { cat:aj('prestamo_categoria',''), prestado:ajn('prestamo_prestado',0), cuota:ajn('prestamo_cuota',200) };
   D.coche = { pendiente:ajn('coche_pendiente',0), cuota:ajn('coche_cuota',0), dia:ajn('coche_dia',1) };
   D.fnd   = { objetivo:ajn('fondo_objetivo',7000), meses:ajn('fondo_meses',48) };
@@ -636,9 +638,11 @@ function hipoteca(){
   var pagado=0; D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) pagado+=r.imp; });
   var pagadas=Object.keys(vistos).length, saldo=h.capital, intT=0, capT=0;
   for(var k=0;k<pagadas;k++){ var it=saldo*i, cp=cuota-it; saldo-=cp; intT+=it; capT+=cp; }
-  var intTotal=cuota*n-h.capital;
+  var intTotal=cuota*n-h.capital, intPend=Math.max(0,intTotal-intT);
+  // La 1ª cuota real (recibo del banco) cubrió más días: sus intereses reales sustituyen a los teóricos.
+  if(pagadas>0&&h.int1>0) intT+=h.int1-h.capital*i;
   return {cuota:cuota,pagadas:pagadas,saldo:saldo,intT:intT,capT:capT,
-          intPend:Math.max(0,intTotal-intT), pagado:pagado, extra:Math.max(0,Math.round((pagado-Math.round(cuota*100)/100*pagadas)*100)/100), meses:n};
+          intPend:intPend, pagado:pagado, extra:Math.max(0,Math.round((pagado-Math.round(cuota*100)/100*pagadas)*100)/100), meses:n};
 }
 
 function fondoPanel(){
@@ -988,14 +992,16 @@ function vPatrimonio(){
      bar(H.pagadas,H.meses,true)+
      '<h1 style="margin:16px 0 4px">Ya devuelto</h1>'+
      doble('Capital amortizado',H.capT,'lo que ya es tuyo de la casa','ok')+
-     doble('Intereses pagados',H.intT,'se los ha llevado el banco')+
-     (H.extra>0.005?doble('Gastos cobrados con las cuotas',H.extra,'la 1ª cuota fue de '+eur(H.cuota+H.extra)):'')+
+     doble('Intereses pagados',H.intT,D.hip.int1>0&&H.pagadas>0?'incluye '+eur(D.hip.int1)+' de la 1ª cuota, que cubrió del 08/09 al 31/10':'se los ha llevado el banco')+
      doble('Total pagado',H.pagado||H.cuota*H.pagadas,'según el libro de la casa')+
      '<h1 style="margin:16px 0 4px">Queda por devolver</h1>'+
      doble('Capital pendiente',H.saldo,'es lo que cuenta como deuda','bad')+
-     doble('Intereses que quedan',H.intPend,'si pagas todas las cuotas que faltan')+
+     doble('Intereses que quedan',H.intPend,D.hip.fijoHasta?'calculado al '+String(D.hip.tin).replace('.',',')+' %; desde 2031 dependerá del Euribor':'si pagas todas las cuotas que faltan')+
      doble('Total que queda',H.saldo+H.intPend,(H.meses-H.pagadas)+' cuotas')+
-     '<div class="note">Cuenta las cuotas pagadas desde la cuenta conjunta (libro de la casa). TIN '+String(D.hip.tin).replace('.',',')+' % a '+(H.meses/12)+' años.</div></div>';
+     '<div class="note">'+(D.hip.fijoHasta
+        ? 'Hipoteca mixta: <b>fijo al '+String(D.hip.tin).replace('.',',')+' % hasta el '+D.hip.fijoHasta.split('-').reverse().join('/')+'</b>; después Euribor + '+String(D.hip.dif).replace('.',',')+' %, revisión cada 6 meses. '
+        : 'TIN '+String(D.hip.tin).replace('.',',')+' %. ')+
+       'Plazo '+(H.meses/12)+' años. Cuenta las cuotas pagadas desde la cuenta conjunta (libro de la casa).</div></div>';
   h+='<h1>Lo que debes · '+eur(X.deudas)+'</h1><div class="card">'+fila('Hipoteca: capital pendiente (tu '+D.hip.tuPct+' %)',X.hipPend)+
      (D.coche.pendiente>0?'<div class="line"><div class="n"><b>Préstamo del coche</b><small>cuota '+eur(D.coche.cuota)+' el día '+D.coche.dia+'</small></div><div class="v">'+eur(D.coche.pendiente)+'</div></div>':'')+
      P.deudas.filter(function(x){return !/coche/i.test(x.n);}).map(function(x){ return fila(x.n,x.imp); }).join('')+'</div>';
