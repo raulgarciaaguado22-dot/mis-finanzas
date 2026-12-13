@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Mis Finanzas</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1220">
@@ -65,7 +65,27 @@ h1{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)
 .sheet{position:fixed;inset:0;background:#0009;z-index:30;display:flex;align-items:flex-end;justify-content:center}
 .sheet>div{background:var(--card);width:100%;max-width:var(--max);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 label{display:block;font-size:12px;color:var(--mut);margin:12px 0 5px}
-input,select{width:100%;font:inherit;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overscroll-behavior:none;touch-action:manipulation}
+body{overflow-x:hidden;-webkit-user-select:none;user-select:none}
+input,textarea,select,.sel{-webkit-user-select:text;user-select:text}
+button{touch-action:manipulation}
+.asisbar{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);
+ background:linear-gradient(135deg,#60a5fa22,#a78bfa22);color:var(--txt);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.asisbar span{flex:1;color:var(--mut)}.asisbar i{font-style:normal;font-size:20px}
+textarea.asis{min-height:96px;resize:none;font-size:18px;line-height:1.35}
+.mic{width:76px;height:76px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:32px;display:block;margin:14px auto 4px;cursor:pointer;box-shadow:0 8px 24px #0005}
+.mic.on{background:var(--bad);animation:lat 1.1s ease-in-out infinite}
+@keyframes lat{50%{transform:scale(1.08);box-shadow:0 0 0 12px #f8717133}}
+.ejs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ejs button{border:1px solid var(--line);background:var(--card2);color:var(--mut);border-radius:99px;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer}
+.prop{border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:12px;background:var(--card2)}
+.prop .row b{font-size:22px}
+.prop .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.prop label{margin:8px 0 4px}
+.prop input,.prop select{padding:10px;background:var(--card)}
+.prop.baja{border-color:var(--warn)}
 .amt{font-size:32px;font-weight:700;text-align:center}
 .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
 .seg button{border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:12px;padding:10px 0;font:inherit;font-size:13px;cursor:pointer}
@@ -115,8 +135,11 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
    Imita la interfaz de google.script.run, pero por fetch contra la
    aplicación web de Apps Script. Se envía como text/plain a propósito:
    así el navegador no hace petición previa y no hay líos de CORS. */
-var API_URL = '';
-try { API_URL = localStorage.getItem('apiUrl') || ''; } catch (e) {}
+/* Dirección de tu servidor (Apps Script). Va incluida para que no tengas que
+   pegarla en cada dispositivo. Sin tu contraseña no sirve para nada. */
+var API_DEF = 'https://script.google.com/macros/s/AKfycbxwwoXymzEF0fCS0EtC_SubjhOr4t3RtWvitRBkOndDva_112iqvTuvZjEBXgtbmtXs-g/exec';
+var API_URL = API_DEF;
+try { API_URL = localStorage.getItem('apiUrl') || API_DEF; } catch (e) {}
 
 
 function apiLlamar(fn, args){
@@ -191,7 +214,9 @@ function pintarConfig(msg, tipo, intento){
         '<button class="btn" id="c_probar">Probar y guardar</button>' +
       '</div></div></div>';
   document.querySelector('#c_probar').onclick = function(){
-    var u = document.querySelector('#c_url').value.trim();
+    var bruto = document.querySelector('#c_url').value.replace(/\s+/g, '');
+    var hallada = bruto.match(/https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec/);
+    var u = hallada ? hallada[0] : (bruto || API_DEF);
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))
       return pintarConfig('Esa dirección no tiene la forma correcta. Debe empezar por https://script.google.com/macros/s/ y terminar en /exec', null, u);
     var b = document.querySelector('#c_probar'); b.disabled = true; b.textContent = 'Probando…';
@@ -203,7 +228,7 @@ function pintarConfig(msg, tipo, intento){
           throw new Error('El servidor no ha contestado como se esperaba. Revisa que lo implementaste como <b>Aplicación web</b> con acceso para <b>Cualquier usuario</b> (la opción que no dice «con cuenta de Google»).');
         }
         if (!d.ok) throw new Error('El servidor ha contestado con un error.');
-        if (!d.version || d.version < 3) throw new Error('Contesta una versión antigua del código. En Apps Script vuelve a implementar eligiendo <b>Versión: Nueva versión</b>.');
+        if (!d.version || d.version < 4) throw new Error('Contesta una versión antigua del código. En Apps Script vuelve a implementar eligiendo <b>Versión: Nueva versión</b>.');
         if (!d.configurado) throw new Error('La conexión funciona, pero falta crear tu usuario: ejecuta <b>configurarAcceso</b> en Apps Script.');
         API_URL = u;
         try { localStorage.setItem('apiUrl', u); } catch (e) {}
@@ -457,7 +482,8 @@ function vInicio(){
   var maxS=Math.max.apply(null,[R.semPres,1].concat(R.sem));
   var est=R.ocioQueda<0?'bad':R.ocioQueda<R.resto*0.25?'warn':'ok';
   var H=huchas();
-  var h='<div class="card hero">'+
+  var h='<button class="asisbar" id="as_open"><i>✨</i><span>Dime qué ha pasado… «12,50 en Mercadona»</span><i>🎤</i></button>'+
+    '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio personal · te queda</span><span class="chip '+est+'">'+
       (R.ocioQueda<0?'Te has pasado':R.ocioQueda<R.resto*0.25?'Ojo':'Vas bien')+'</span></div>'+
     '<div class="big '+(R.ocioQueda<0?'bad':'')+'">'+eur(R.ocioQueda)+'</div>'+
@@ -702,6 +728,55 @@ var TITULOS={casa:'Casa',ahorro:'Ahorro y fondo',anual:'Cuentas anuales',patrimo
 
 /* ═══════════════ ventanas ═══════════════ */
 function modal(){
+  if(S.modal==='asis'){
+    var ejs=S.asisCasa
+      ? ['Luz 63,20 con la conjunta','Paula ha aportado 603,44 a la hipoteca','Compra de casa 54 a medias']
+      : ['Ayer 12,50 en Mercadona y 40 de gasolina','Cine 8,73 con la NoCuenta','Me han pagado la nómina 2.042,24','He metido 100 en la Naranja','Paula me ha devuelto 200'];
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">✨ ¿Qué ha pasado?</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note" style="margin:6px 0 10px">Escríbelo o díctalo como se lo dirías a alguien. Te enseño lo que he entendido antes de apuntar nada.</div>'+
+      '<textarea id="as_txt" class="asis" placeholder="'+(S.asisCasa?'Luz 63,20 con la conjunta':'Ayer 12,50 en Mercadona con Revolut')+'" enterkeyhint="send"></textarea>'+
+      '<button class="mic" id="as_mic" aria-label="Dictar">🎤</button>'+
+      '<p class="lbl" id="as_estado" style="text-align:center;margin:0">Toca para hablar</p>'+
+      '<p class="bad" id="m_err" style="font-size:13px;margin:10px 0 0;text-align:center"></p>'+
+      '<button class="btn" id="as_go">Entender</button>'+
+      '<div class="ejs">'+ejs.map(function(e){ return '<button data-ej="'+esc(e)+'">'+esc(e)+'</button>'; }).join('')+'</div>'+
+      '<button class="btn sec" id="as_manual">Rellenar a mano</button></div></div>';
+  }
+  if(S.modal==='asisOk'){
+    var IT=S.asisItems||[];
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">'+(IT.length>1?'He entendido '+IT.length+' apuntes':'He entendido')+'</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note" style="margin:6px 0 0">«'+esc(S.asisTexto)+'» · Toca cualquier dato para corregirlo.</div>'+
+      IT.map(function(x,i){
+        var casa=x.libro==='casa';
+        var tipos=casa?['Gasto','Ingreso','Ahorro']:['Gasto','Ingreso','Ahorro','Inversión','Devolución'];
+        var cats=casa?D.casa.categorias:D.cats.map(function(c){ return c.n; });
+        var ctas=casa?D.casa.cuentas:D.cuentas;
+        function sel(id,lista,val,et){ return '<select id="'+id+'">'+lista.map(function(o){ return '<option value="'+esc(o)+'"'+(o===val?' selected':'')+'>'+esc(et?et(o):o)+'</option>'; }).join('')+'</select>'; }
+        return '<div class="prop'+(x.confianza==='baja'?' baja':'')+'">'+
+          '<div class="row"><span class="chip '+(casa?'warn':'')+'">'+(casa?'🏡 Libro de la casa':'👤 Personal')+'</span><button class="nav" data-aquita="'+i+'" aria-label="Quitar" style="width:32px;height:32px;font-size:14px">✕</button></div>'+
+          (x.avisos&&x.avisos.length?'<p class="warn" style="font-size:12px;margin:8px 0 0">⚠️ '+esc(x.avisos.join(' · '))+'</p>':'')+
+          '<div class="g2"><div><label>Importe (€)</label><input id="ai_imp_'+i+'" inputmode="decimal" value="'+String(x.imp).replace('.',',')+'" style="font-size:20px;font-weight:700"></div>'+
+          '<div><label>Tipo</label>'+sel('ai_tipo_'+i,tipos,x.tipo,casa?function(o){ return o==='Ingreso'?'Aportación':o==='Ahorro'?'Al fondo':o; }:null)+'</div></div>'+
+          (casa?'<label>Concepto</label><input id="ai_con_'+i+'" value="'+esc(x.concepto)+'">':'')+
+          '<label>Categoría</label>'+sel('ai_cat_'+i,cats,x.cat)+
+          '<div class="g2"><div><label>Cuenta</label>'+sel('ai_cta_'+i,ctas,x.cta,function(o){ return o.replace(/^Cuenta /,''); })+'</div>'+
+          '<div><label>Fecha</label><input id="ai_f_'+i+'" type="date" value="'+esc(x.f)+'"></div></div>'+
+          (casa?'<label>Quién</label>'+sel('ai_quien_'+i,D.casa.personas,x.quien)
+               :'<label>Nota</label><input id="ai_nota_'+i+'" value="'+esc(x.nota||'')+'">')+
+        '</div>';
+      }).join('')+
+      '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
+      '<button class="btn" id="as_ok">✓ Apuntar'+(IT.length>1?' los '+IT.length:'')+'</button>'+
+      '<button class="btn sec" id="as_back">Corregir lo que dije</button></div></div>';
+  }
+  if(S.modal==='siri'){
+    var K=S.siri||{};
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">🗣️ Siri y Atajos</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note" style="margin:8px 0">Esta clave deja a Siri <b>apuntar</b> movimientos, nada más: no puede ver tus saldos. Cópiala ahora, solo se muestra una vez.</div>'+
+      '<label>Tu clave</label><input id="siri_clave" class="sel" readonly value="'+esc(K.clave||'')+'" style="font-family:ui-monospace,monospace;font-size:13px">'+
+      '<button class="btn" id="siri_copiar">Copiar clave</button>'+
+      '<div class="note" style="margin-top:14px">Sigue la guía «Siri» que te he dejado para crear el atajo. Si cambias la contraseña, esta clave deja de valer y tendrás que crear otra.</div></div></div>';
+  }
   if(S.modal==='add'){
     var t=S.nuevo.tipo;
     var opts=D.cats.filter(function(c){
@@ -778,6 +853,11 @@ function modal(){
       '<h1 style="margin-top:18px">Contrase\u00f1a</h1>'+
       '<div class="card" style="margin:0 0 12px"><div class="note">Al cambiarla se cierran las sesiones del resto de dispositivos, se quita Face ID en todos y te llega un correo'+(G.correo?' a <b>'+esc(G.correo)+'</b>':'')+'. Todo queda apuntado en la pesta\u00f1a REGISTRO SEGURIDAD de tu hoja.</div>'+
         '<button class="btn" id="seg_pw">\ud83d\udd11 Cambiar contrase\u00f1a</button></div>'+
+      '<h1>Siri y Atajos</h1>'+
+      '<div class="card" style="margin:0 0 12px"><div class="note">Di \u00abOye Siri, apunta gasto\u00bb y dicta el movimiento sin abrir la app. Crea una clave para el atajo.</div>'+
+        (G.atajos&&G.atajos.length?G.atajos.map(function(a){ return '<div class="line"><div class="n"><b>'+esc(a.nombre)+'</b><small>desde '+dmy(a.creado.slice(0,10))+(a.ultimo?' \u00b7 usada '+dmy(a.ultimo.slice(0,10)):'')+'</small></div>'+
+          '<div class="v"><button class="nav" data-atrev="'+esc(a.id)+'" style="width:34px;height:34px">\u2715</button></div></div>'; }).join(''):'')+
+        '<button class="btn sec" id="seg_siri">\ud83d\udde3\ufe0f Crear clave para Siri</button></div>'+
       '<h1>Verificaci\u00f3n en dos pasos</h1>'+
       '<div class="card" style="margin:0 0 12px"><div class="row"><b>'+(pasos?'Activada':'Sin activar')+'</b><span class="chip '+(pasos?'ok':'warn')+'">'+(pasos?'protegida':'solo contrase\u00f1a')+'</span></div>'+
         '<div class="note">'+(pasos
@@ -948,6 +1028,90 @@ function enviar(fn, args, okMsg){
   run[fn].apply(run,[S.token].concat(args));
 }
 
+/* ═══════════════ asistente ═══════════════ */
+function abrirAsistente(casa){
+  S.asisCasa=!!casa; S.modal='asis'; render();
+  var ta=$('#as_txt');
+  if(ta){
+    ta.onkeydown=function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); enviarAsis(); } };
+    setTimeout(function(){ ta.focus(); }, 60);
+  }
+}
+var reconocedor=null;
+function dictar(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition, ta=$('#as_txt'), b=$('#as_mic'), st=$('#as_estado');
+  if(reconocedor){ try{ reconocedor.stop(); }catch(e){} return; }
+  if(!SR){ ta.focus(); if(st) st.textContent='Usa el micrófono 🎙 de tu teclado para dictar'; return; }
+  var r=new SR(), base=ta.value?ta.value.trim()+' ':'', final='';
+  r.lang='es-ES'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
+  r.onresult=function(e){
+    var prov=''; final='';
+    for(var i=0;i<e.results.length;i++){ if(e.results[i].isFinal) final+=e.results[i][0].transcript; else prov+=e.results[i][0].transcript; }
+    ta.value=base+final+prov;
+  };
+  r.onerror=function(e){
+    if(st) st.textContent = e.error==='not-allowed'||e.error==='service-not-allowed'
+      ? 'Sin permiso para el micrófono. Usa el 🎙 del teclado.' : e.error==='no-speech' ? 'No te he oído. Prueba otra vez.' : 'Usa el 🎙 del teclado para dictar';
+  };
+  r.onend=function(){
+    reconocedor=null; if(b) b.classList.remove('on');
+    if(final.trim()){ if(st) st.textContent='Entendiendo…'; enviarAsis(); }
+    else if(st&&st.textContent==='Te escucho…') st.textContent='Toca para hablar';
+  };
+  try{ r.start(); reconocedor=r; if(b) b.classList.add('on'); if(st) st.textContent='Te escucho…'; }
+  catch(e){ ta.focus(); if(st) st.textContent='Usa el 🎙 del teclado para dictar'; }
+}
+function enviarAsis(){
+  var ta=$('#as_txt'); if(!ta) return;
+  var txt=ta.value.trim();
+  if(!txt) return errModal('Escribe o di qué ha pasado');
+  S.asisTexto=txt; errModal(''); boton('#as_go','Entendiendo…');
+  google.script.run.withSuccessHandler(function(r){
+    boton('#as_go');
+    if(!r||!r.ok){
+      if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
+      return errModal((r&&r.error)||'No lo he entendido');
+    }
+    S.asisItems=r.items; S.modal='asisOk'; render();
+  }).withFailureHandler(function(e){ boton('#as_go'); errModal('Error: '+e.message); })
+    .interpretar(S.token, S.asisCasa&&!/conjunta|casa/i.test(txt) ? txt+' (cuenta conjunta)' : txt);
+}
+function leerPropuesta(){
+  (S.asisItems||[]).forEach(function(x,i){
+    function v(id){ var e=$('#'+id+'_'+i); return e?e.value:null; }
+    if(v('ai_imp')!==null) x.imp=num(v('ai_imp'));
+    if(v('ai_tipo')) x.tipo=v('ai_tipo');
+    if(v('ai_cat')) x.cat=v('ai_cat');
+    if(v('ai_cta')) x.cta=v('ai_cta');
+    if(v('ai_f')) x.f=v('ai_f');
+    if(v('ai_nota')!==null) x.nota=v('ai_nota');
+    if(v('ai_con')!==null) x.concepto=v('ai_con');
+    if(v('ai_quien')) x.quien=v('ai_quien');
+  });
+}
+function confirmarAsis(){
+  leerPropuesta();
+  var IT=S.asisItems||[];
+  for(var i=0;i<IT.length;i++){
+    if(!(IT[i].imp>0)) return errModal('Revisa el importe del apunte '+(i+1));
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(IT[i].f)) return errModal('Revisa la fecha del apunte '+(i+1));
+  }
+  errModal(''); boton('#as_ok','Apuntando…');
+  google.script.run.withSuccessHandler(function(r){
+    boton('#as_ok');
+    if(!r||!r.ok){
+      if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
+      if(r&&r.d) preparar(r.d);
+      return errModal((r&&r.error)||'No se ha podido apuntar');
+    }
+    if(r.d) preparar(r.d);
+    var tot=IT.reduce(function(s,x){ return s+x.imp; },0);
+    S.modal=null; S.asisItems=null;
+    aviso('✓ Apuntado'+(IT.length>1?' ('+IT.length+')':'')+' · '+eur(tot));
+  }).withFailureHandler(function(e){ boton('#as_ok'); errModal('Error: '+e.message); })
+    .apuntar(S.token, IT);
+}
+
 /** Muestra un error en la ventana abierta sin redibujarla (no se borra lo escrito). */
 function errModal(msg){ var e=$('#m_err'); if(e) e.textContent=msg||''; }
 function boton(id, texto){ var b=$(id); if(b){ b.disabled=!!texto; if(texto) { b.dataset.t=b.dataset.t||b.textContent; b.textContent=texto; } else if(b.dataset.t) b.textContent=b.dataset.t; } }
@@ -974,7 +1138,7 @@ function fuerzaPw(p){
 
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
-  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],#fab,#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],#fab,#as_open,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tab){ S.tab=d.tab; window.scrollTo(0,0); return render(); }
@@ -984,11 +1148,18 @@ document.addEventListener('click', function(e){
   if(d.af){ S.anioF+= +d.af; return render(); }
   if(d.close!==undefined){ if(e.target===t||t.tagName==='BUTTON'){ S.modal=null; render(); } return; }
 
-  if(t.id==='fab'){
-    if(S.tab==='casa'){ S.casaN={tipo:'Gasto',imp:'',f:hoy,quien:'Ambos'}; S.modal='addCasa'; }
+  if(t.id==='fab'||t.id==='as_open'){ return abrirAsistente(S.tab==='casa'); }
+  if(t.id==='as_manual'){
+    if(S.asisCasa){ S.casaN={tipo:'Gasto',imp:'',f:hoy,quien:'Ambos'}; S.modal='addCasa'; }
     else { S.nuevo={tipo:'Gasto',imp:'',cat:D.ocioCat,cta:aj('ocio_cuenta',''),f:hoy,nota:''}; S.modal='add'; }
     return render();
   }
+  if(t.id==='as_mic') return dictar();
+  if(t.id==='as_go') return enviarAsis();
+  if(d.ej){ var ta=$('#as_txt'); ta.value=d.ej; ta.focus(); return; }
+  if(t.id==='as_back'){ S.modal='asis'; render(); var tb=$('#as_txt'); if(tb){ tb.value=S.asisTexto||''; tb.focus(); } return; }
+  if(d.aquita!==undefined){ leerPropuesta(); S.asisItems.splice(+d.aquita,1); if(!S.asisItems.length){ S.modal='asis'; } return render(); }
+  if(t.id==='as_ok') return confirmarAsis();
   if(d.libro){
     if(d.libro==='casa'){ S.casaN={tipo:'Gasto',imp:$('#f_imp')?$('#f_imp').value:'',f:hoy,quien:'Ambos'}; S.modal='addCasa'; }
     else { S.nuevo={tipo:'Gasto',imp:$('#c_imp')?$('#c_imp').value:'',cat:D.ocioCat,cta:aj('ocio_cuenta',''),f:hoy,nota:''}; S.modal='add'; }
@@ -1031,7 +1202,25 @@ document.addEventListener('click', function(e){
       .estadoSeguridad(S.token);
     google.script.run.withSuccessHandler(function(r){ if(r.ok){ S.seg.lista=r.lista; render(); } })
       .listarDispositivos(S.token);
+    google.script.run.withSuccessHandler(function(r){ if(r.ok){ S.seg.atajos=r.lista; render(); } })
+      .listarAtajos(S.token);
     return;
+  }
+  if(t.id==='seg_siri'){
+    boton('#seg_siri','Creando…');
+    return google.script.run.withSuccessHandler(function(r){
+      if(!r.ok) { boton('#seg_siri'); return aviso(r.error||'No se ha podido crear',true); }
+      S.siri={clave:r.clave}; S.modal='siri'; render();
+    }).withFailureHandler(function(e){ boton('#seg_siri'); aviso('Error: '+e.message,true); }).crearClaveAtajo(S.token, 'Siri · '+infoDispositivo(), infoDispositivo());
+  }
+  if(t.id==='siri_copiar'){
+    var k=$('#siri_clave'); k.select();
+    try{ navigator.clipboard.writeText(k.value).then(function(){ aviso('✓ Clave copiada'); },function(){ document.execCommand('copy'); aviso('✓ Clave copiada'); }); }
+    catch(e){ document.execCommand('copy'); aviso('✓ Clave copiada'); }
+    return;
+  }
+  if(d.atrev){
+    return google.script.run.withSuccessHandler(function(r){ if(r.ok){ S.seg.atajos=r.lista; render(); aviso('Clave de Siri revocada'); } }).revocarAtajo(S.token,d.atrev);
   }
   if(t.id==='seg_on'){
     S.cargando=true; render();
