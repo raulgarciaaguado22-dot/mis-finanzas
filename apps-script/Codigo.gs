@@ -490,7 +490,7 @@ function texto_(v, max) {
 function doGet(e) {
   // La app instalable (PWA) llama aquí con ?api=1 solo para comprobar la conexión.
   if (e && e.parameter && e.parameter.api) {
-    return json_({ ok: true, version: 5, configurado: accesoConfigurado_() });
+    return json_({ ok: true, version: 7, configurado: accesoConfigurado_() });
   }
   return HtmlService.createTemplateFromFile('App').evaluate()
     .setTitle('Mis Finanzas')
@@ -525,6 +525,10 @@ function apiFunciones_() {
     interpretar: interpretar,
     apuntar: apuntar,
     reponerDeuda: reponerDeuda,
+    editarMovimiento: editarMovimiento,
+    borrarMovimiento: borrarMovimiento,
+    editarCasa: editarCasa,
+    borrarCasa: borrarCasa,
     crearClaveAtajo: crearClaveAtajo,
     listarAtajos: listarAtajos,
     revocarAtajo: revocarAtajo,
@@ -627,9 +631,9 @@ function leerTodo_() {
   });
 
   var movs = [];
-  datos_('MOVIMIENTOS').forEach(function (r) {
+  datos_('MOVIMIENTOS').forEach(function (r, i) {
     var f = iso_(r[0]); if (!f) return;
-    movs.push({ f: f, amb: txt_(r[4]), tipo: txt_(r[5]), cat: txt_(r[6]),
+    movs.push({ fila: i + 2, f: f, amb: txt_(r[4]), tipo: txt_(r[5]), cat: txt_(r[6]),
                 cta: txt_(r[7]), imp: num_(r[8]), per: txt_(r[9]), nota: txt_(r[10]) });
   });
   movs.sort(function (a, b) { return a.f < b.f ? 1 : a.f > b.f ? -1 : 0; });
@@ -707,9 +711,9 @@ function leerCasa_() {
 
   var reg = [];
   if (ult >= CASA_FILA_REG) {
-    h.getRange(CASA_FILA_REG, 2, ult - CASA_FILA_REG + 1, 8).getValues().forEach(function (r) {
+    h.getRange(CASA_FILA_REG, 2, ult - CASA_FILA_REG + 1, 8).getValues().forEach(function (r, i) {
       var f = iso_(r[0]); if (!f) return;
-      reg.push({ f: f, concepto: txt_(r[1]), cat: txt_(r[2]), tipo: txt_(r[3]),
+      reg.push({ fila: CASA_FILA_REG + i, f: f, concepto: txt_(r[1]), cat: txt_(r[2]), tipo: txt_(r[3]),
                  imp: num_(r[4]), cta: txt_(r[5]), quien: txt_(r[7]).replace('Raul', 'Raúl') });
     });
   }
@@ -850,7 +854,7 @@ function guardarMovimientos(token, lista) {
     if (TIPOS_PERSONAL.indexOf(m.tipo) < 0) return { ok: false, error: 'Tipo no válido' };
     if (cats.indexOf(txt_(m.cat)) < 0) return { ok: false, error: 'La categoría "' + texto_(m.cat, 40) + '" no existe' };
     if (cuentas.indexOf(txt_(m.cta)) < 0) return { ok: false, error: 'La cuenta "' + texto_(m.cta, 40) + '" no existe' };
-    filas.push([f, '', '', '', 'Personal', m.tipo, txt_(m.cat), txt_(m.cta), imp,
+    filas.push([f, '', '', '', 'Personal', m.tipo, catOriginal_(m.cat), txt_(m.cta), imp,
                 celda_(m.per || 'Raúl', 30), celda_(m.nota, 200)]);
   }
 
@@ -866,6 +870,114 @@ function guardarMovimientos(token, lista) {
     SpreadsheetApp.flush();
     return { ok: true, n: n, d: leerTodo_() };
   } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/* ── Editar y borrar apuntes desde la app ────────────────────
+   La app manda la fila y una "huella" (fecha|importe|categoría) de lo que
+   está viendo. Si la fila ya no coincide (la hoja ha cambiado), no se toca. */
+/** Nombre de la categoría tal y como está escrito en MOVIMIENTOS (con sus espacios),
+ *  para que las fórmulas de tus plantillas lo sigan sumando. */
+var CAT_ORIG_ = null;   // se rellena una vez por ejecución
+function catOriginal_(cat) {
+  var limpio = txt_(cat);
+  if (!CAT_ORIG_) {
+    CAT_ORIG_ = {};
+    try {
+      var h = hoja_('MOVIMIENTOS'), n = Math.min(h.getLastRow() - 1, 2000);
+      if (n > 0) h.getRange(2, 7, n, 1).getValues().forEach(function (r) {
+        var s = String(r[0]); if (s && s !== s.trim() && !CAT_ORIG_[s.trim()]) CAT_ORIG_[s.trim()] = s;
+      });
+    } catch (e) {}
+  }
+  return CAT_ORIG_[limpio] || limpio;
+}
+
+function huella_(fecha, imp, cat) { return iso_(fecha) + '|' + (Math.round(num_(imp) * 100) / 100).toFixed(2) + '|' + txt_(cat); }
+
+function editarMovimiento(token, fila, huella, m) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  m = m || {};
+  var f = fechaValida_(m.f), imp = importe_(m.imp);
+  if (!f) return { ok: false, error: 'Fecha no válida' };
+  if (!imp) return { ok: false, error: 'Importe no válido' };
+  if (TIPOS_PERSONAL.indexOf(m.tipo) < 0) return { ok: false, error: 'Tipo no válido' };
+  var cats = columna_('PRESUPUESTOS', 1), cuentas = columna_('LISTAS', 4).concat(columna_('SALDOS', 1));
+  if (cats.indexOf(txt_(m.cat)) < 0) return { ok: false, error: 'Esa categoría no existe' };
+  if (cuentas.indexOf(txt_(m.cta)) < 0) return { ok: false, error: 'Esa cuenta no existe' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  try {
+    var h = hoja_('MOVIMIENTOS'); fila = Math.floor(Number(fila));
+    if (fila < 2 || fila > h.getLastRow()) return { ok: false, error: 'Ese apunte ya no existe. Recarga los datos.' };
+    var r = h.getRange(fila, 1, 1, 11).getValues()[0];
+    if (huella_(r[0], r[8], r[6]) !== String(huella)) return { ok: false, error: 'La hoja ha cambiado desde que la cargaste. Recarga los datos y vuelve a intentarlo.' };
+    h.getRange(fila, 1).setValue(f).setNumberFormat('dd/mm/yyyy');
+    h.getRange(fila, 6, 1, 6).setValues([[m.tipo, catOriginal_(m.cat), txt_(m.cta), imp, celda_(m.per || r[9] || 'Raúl', 30), celda_(m.nota, 200)]]);
+    h.getRange(fila, 9).setNumberFormat('#,##0.00" €"');
+    SpreadsheetApp.flush();
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  registrar_('Movimiento editado', 'fila ' + fila + ' · ' + m.tipo + ' ' + eur_(imp) + ' ' + txt_(m.cat), '');
+  return { ok: true, d: leerTodo_() };
+}
+
+function borrarMovimiento(token, fila, huella) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  var r;
+  try {
+    var h = hoja_('MOVIMIENTOS'); fila = Math.floor(Number(fila));
+    if (fila < 2 || fila > h.getLastRow()) return { ok: false, error: 'Ese apunte ya no existe. Recarga los datos.' };
+    r = h.getRange(fila, 1, 1, 11).getValues()[0];
+    if (huella_(r[0], r[8], r[6]) !== String(huella)) return { ok: false, error: 'La hoja ha cambiado desde que la cargaste. Recarga los datos y vuelve a intentarlo.' };
+    h.deleteRow(fila);
+    SpreadsheetApp.flush();
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  registrar_('Movimiento borrado', iso_(r[0]) + ' · ' + txt_(r[5]) + ' ' + eur_(num_(r[8])) + ' · ' + txt_(r[6]) + ' · ' + txt_(r[10]), '');
+  return { ok: true, d: leerTodo_() };
+}
+
+function editarCasa(token, fila, huella, m) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  m = m || {};
+  var C = leerCasa_(), f = fechaValida_(m.f), imp = importe_(m.imp);
+  if (!f) return { ok: false, error: 'Fecha no válida' };
+  if (!imp) return { ok: false, error: 'Importe no válido' };
+  if (TIPOS_CASA.indexOf(m.tipo) < 0) return { ok: false, error: 'Tipo no válido' };
+  if (C.categorias.indexOf(m.cat) < 0 || C.cuentas.indexOf(m.cta) < 0 || C.personas.indexOf(m.quien) < 0) return { ok: false, error: 'Categoría, cuenta o persona no válida' };
+  if (!texto_(m.concepto, 80)) return { ok: false, error: 'Falta el concepto' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  try {
+    var h = hoja_('CASA'); fila = Math.floor(Number(fila));
+    if (fila < CASA_FILA_REG || fila > h.getLastRow()) return { ok: false, error: 'Ese apunte ya no existe. Recarga los datos.' };
+    var r = h.getRange(fila, 2, 1, 8).getValues()[0];
+    if (huella_(r[0], r[4], r[2]) !== String(huella)) return { ok: false, error: 'La hoja ha cambiado desde que la cargaste. Recarga los datos y vuelve a intentarlo.' };
+    h.getRange(fila, 2, 1, 6).setValues([[f, celda_(m.concepto, 80), m.cat, m.tipo, imp, m.cta]]);
+    h.getRange(fila, 9).setValue(m.quien);
+    h.getRange(fila, 2).setNumberFormat('dd/mm/yyyy'); h.getRange(fila, 6).setNumberFormat('#,##0.00" €"');
+    SpreadsheetApp.flush();
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  registrar_('Apunte de casa editado', 'fila ' + fila + ' · ' + m.tipo + ' ' + eur_(imp) + ' · ' + texto_(m.concepto, 60), '');
+  return { ok: true, d: leerTodo_() };
+}
+
+function borrarCasa(token, fila, huella) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  var r;
+  try {
+    var h = hoja_('CASA'); fila = Math.floor(Number(fila));
+    if (fila < CASA_FILA_REG || fila > h.getLastRow()) return { ok: false, error: 'Ese apunte ya no existe. Recarga los datos.' };
+    r = h.getRange(fila, 2, 1, 8).getValues()[0];
+    if (huella_(r[0], r[4], r[2]) !== String(huella)) return { ok: false, error: 'La hoja ha cambiado desde que la cargaste. Recarga los datos y vuelve a intentarlo.' };
+    // En CASA no se borra la fila (debajo puede haber fórmulas): se vacía el apunte.
+    h.getRange(fila, 2, 1, 8).clearContent();
+    SpreadsheetApp.flush();
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  registrar_('Apunte de casa borrado', iso_(r[0]) + ' · ' + txt_(r[3]) + ' ' + eur_(num_(r[4])) + ' · ' + txt_(r[1]), '');
+  return { ok: true, d: leerTodo_() };
 }
 
 /** Copia las fórmulas de Año/Periodo/Semana desde la primera fila que ya las tenga. */
