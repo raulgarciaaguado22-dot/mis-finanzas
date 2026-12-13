@@ -158,8 +158,9 @@ function nuevoRun(){
 window.google = { script: { get run(){ return nuevoRun(); } } };
 
 /* ═══ Pantalla de configuración del servidor ══════════════════════ */
-function pintarConfig(msg, tipo){
+function pintarConfig(msg, tipo, intento){
   var col = tipo === 'ok' ? 'ok' : 'bad';
+  var valor = String(intento || API_URL || '').replace(/"/g, '');
   document.querySelector('#app').innerHTML =
     '<div class="centro"><div style="width:100%;max-width:380px">' +
       '<div style="text-align:center;font-size:40px">🔌</div>' +
@@ -167,32 +168,42 @@ function pintarConfig(msg, tipo){
       '<p class="lbl" style="text-align:center;margin:0 0 18px">Solo hay que hacerlo una vez en este dispositivo</p>' +
       '<div class="card">' +
         '<label>Dirección de la aplicación web</label>' +
-        '<input id="c_url" placeholder="https://script.google.com/macros/s/.../exec" value="' + (API_URL || '') + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+        '<input id="c_url" placeholder="https://script.google.com/macros/s/.../exec" value="' + valor + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
         '<p class="note">La copiaste al implementar el script en Apps Script. Termina en <b>/exec</b>.</p>' +
         (msg ? '<p class="' + col + '" style="font-size:13px;margin:12px 0 0">' + msg + '</p>' : '') +
+        (intento && tipo !== 'ok' && /\/exec$/.test(valor)
+          ? '<p style="margin:14px 0 0"><a href="' + valor + '?api=1" target="_blank" rel="noopener" style="color:var(--acc);font-size:15px;font-weight:600">🔎 Abrir la prueba en una pestaña nueva</a></p>' +
+            '<p class="note">Ahí verás una de estas tres cosas:<br>' +
+            '• Un texto que empieza por <b>{"ok":true</b> → el servidor está bien.<br>' +
+            '• Una página para <b>iniciar sesión en Google</b> → el acceso no está en <b>Cualquier usuario</b>.<br>' +
+            '• Otra cosa → haz una captura y mándamela.</p>'
+          : '') +
         '<button class="btn" id="c_probar">Probar y guardar</button>' +
       '</div></div></div>';
   document.querySelector('#c_probar').onclick = function(){
     var u = document.querySelector('#c_url').value.trim();
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))
-      return pintarConfig('Esa dirección no tiene la forma correcta. Debe empezar por https://script.google.com/macros/s/ y terminar en /exec');
+      return pintarConfig('Esa dirección no tiene la forma correcta. Debe empezar por https://script.google.com/macros/s/ y terminar en /exec', null, u);
     var b = document.querySelector('#c_probar'); b.disabled = true; b.textContent = 'Probando…';
     fetch(u + '?api=1', { redirect: 'follow' })
       .then(function(r){ return r.text(); })
       .then(function(t){
         var d;
         try { d = JSON.parse(t); } catch (e) {
-          throw new Error('El servidor no ha contestado como se esperaba. Revisa que lo implementaste como <b>Aplicación web</b> con acceso para <b>Cualquier persona</b>.');
+          throw new Error('El servidor no ha contestado como se esperaba. Revisa que lo implementaste como <b>Aplicación web</b> con acceso para <b>Cualquier usuario</b> (la opción que no dice «con cuenta de Google»).');
         }
         if (!d.ok) throw new Error('El servidor ha contestado con un error.');
+        if (!d.version) throw new Error('Contesta una versión antigua del código. En Apps Script vuelve a implementar eligiendo <b>Versión: Nueva versión</b>.');
         if (!d.configurado) throw new Error('La conexión funciona, pero falta crear tu usuario: ejecuta <b>configurarAcceso</b> en Apps Script.');
         API_URL = u;
         try { localStorage.setItem('apiUrl', u); } catch (e) {}
         pintarLogin();
       })
       .catch(function(e){
-        pintarConfig('No se ha podido conectar. ' + (e.message || '') +
-          '<br><br>Lo más habitual: la aplicación web no está implementada con <b>Quien tiene acceso: Cualquier persona</b>.');
+        var m = e.message || '';
+        if (/load failed|failed to fetch|networkerror/i.test(m))
+          m = 'Google no ha dejado leer la respuesta. Casi siempre es que el acceso no está en <b>Cualquier usuario</b>, o que se implementó una versión antigua.';
+        pintarConfig('No se ha podido conectar. ' + m, null, u);
       });
   };
   document.querySelector('#c_url').focus();
