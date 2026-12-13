@@ -563,6 +563,7 @@ function calc(p){
     if(m.tipo==='Devolución'){ R.devol+=m.imp; return; }
     if(m.tipo==='Ahorro'||m.tipo==='Inversión'){ R.ahorro+=m.imp; add(m.cat,m.imp,'ahorro'); return; }
     if(m.tipo!=='Gasto') return;
+    if(b==='traspaso') return;          // dinero que solo pasa por tu cuenta (adelantos que se compensan)
     if(m.cat===D.ocioCat){ R.ocio+=m.imp; R.sem[semana(m.f,p)-1]+=m.imp; return; }
     if(b==='fijo'){ R.fijo+=m.imp; add(m.cat,m.imp,'fijo'); }
     else if(b==='variable'){ R.variable+=m.imp; add(m.cat,m.imp,'variable'); }
@@ -589,6 +590,12 @@ function deudasAh(){
   var pend=L.reduce(function(s,x){return s+x.pend;},0);
   return { L:L, abiertas:L.filter(function(x){return x.pend>0.005;}), pend:pend,
            paula:L.reduce(function(s,x){return s+x.paula;},0), total:L.reduce(function(s,x){return s+x.imp;},0) };
+}
+/** Adelantos que se compensan: lo que pagaste por otros y aún no ha vuelto a tu cuenta. */
+function adelantos(){
+  var L=D.movs.filter(function(m){ var c=CAT[m.cat]; return m.amb!=='Casa'&&c&&c.b==='traspaso'&&c.g==='Traspaso'; });
+  var pend=L.reduce(function(s,m){ return s+(m.tipo==='Gasto'?m.imp:m.tipo==='Ingreso'?-m.imp:0); },0);
+  return {L:L, pend:Math.round(pend*100)/100};
 }
 function huchas(){
   var F={};
@@ -722,6 +729,7 @@ function vInicio(){
     '<div class="card"><div class="lbl">Balance del periodo</div><div class="kpi '+(R.balance<0?'bad':'ok')+'">'+eur(R.balance)+'</div></div>'+
   '</div>'+
   (DA.pend>0.005?'<div class="card" data-tab="ahorro" style="border-color:var(--warn);cursor:pointer"><div class="row"><div><div class="lbl">🐷 Pendiente de reponer a tus ahorros</div><div class="kpi warn">'+eur(DA.pend)+'</div><div class="lbl">'+DA.abiertas.map(function(x){return esc(x.n.replace(/ \(.*\)/,''));}).join(' · ')+'</div></div><span class="chip warn">Ver</span></div></div>':'')+
+  (function(){ var AD=adelantos(); return Math.abs(AD.pend)>0.005?'<div class="card" style="border-color:var(--acc)"><div class="row"><div><div class="lbl">🔁 Adelantos por compensar</div><div class="kpi" style="color:var(--acc)">'+eur(AD.pend)+'</div><div class="lbl">'+(AD.pend>0?'Lo pagaste tú y falta que vuelva a tu cuenta (p. ej. el efectivo). No cuenta como gasto tuyo.':'Ha entrado más de lo que adelantaste.')+'</div></div></div></div>':''; })()+
   '<div class="card"><div class="row"><div><div class="lbl">🏦 Sin asignar en Cuenta Nómina</div><div class="kpi">'+eur(R.nomina)+'</div></div><div class="lbl" style="text-align:right">ingresos − fijos − variables<br>− ahorro − reparto de ocio</div></div></div>';
   h+='<div class="cols"><div>';
   h+='<h1>Sobres del periodo</h1><div class="card">'+['fijo','variable','ahorro'].map(function(b){
@@ -932,7 +940,7 @@ function vAnual(){
   var porCat={}, ahorroCat={};
   D.movs.forEach(function(m){
     var pi=perIdx(m.f); if(pi<0||PER[pi].anio!==S.anio||m.amb==='Casa') return;
-    if(m.tipo==='Gasto') porCat[m.cat]=(porCat[m.cat]||0)+m.imp;
+    if(m.tipo==='Gasto'&&!(CAT[m.cat]&&CAT[m.cat].b==='traspaso')) porCat[m.cat]=(porCat[m.cat]||0)+m.imp;
     if(m.tipo==='Ahorro'||m.tipo==='Inversión') ahorroCat[m.cat]=(ahorroCat[m.cat]||0)+m.imp;
   });
   var top=Object.keys(porCat).map(function(k){return [k,porCat[k]];}).sort(function(a,b){return b[1]-a[1];}).slice(0,10);
@@ -1073,6 +1081,7 @@ function vInicioPC(){
   porCat.sort(function(a,b){return b.v-a.v;}); var maxC=porCat.length?porCat[0].v:1;
   var avisos=[];
   if(DA.pend>0.005) avisos.push(['warn','↩️','Pendiente de reponer a tus ahorros',eur(DA.pend),'ahorro']);
+  var ADp=adelantos().pend; if(Math.abs(ADp)>0.005) avisos.push(['warn','🔁','Adelantos por compensar (efectivo por ingresar)',eur(ADp),'movs']);
   if(F.prestamo.pendiente>0.005) avisos.push(['','💶','Paula te debe (reserva del piso)',eur(F.prestamo.pendiente),'patrimonio']);
   var otrosPaula=D.patrimonio.tedeben.slice(1).reduce(function(s,x){return s+Math.max(0,x.prestado-x.devuelto);},0);
   if(otrosPaula>0.005) avisos.push(['','🤝','Paula te debe (cuadrar cuentas)',eur(otrosPaula),'patrimonio']);
@@ -1340,7 +1349,7 @@ function modal(){
     var t=S.nuevo.tipo;
     var opts=D.cats.filter(function(c){
       if(t==='Ingreso') return c.b==='ingreso'||c.b==='traspaso';
-      if(t==='Gasto')   return c.b!=='ingreso'&&c.b!=='traspaso';
+      if(t==='Gasto')   return c.b!=='ingreso'&&(c.b!=='traspaso'||c.g==='Traspaso');
       return c.g==='Ahorro'||c.g==='Inversión';
     });
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Nuevo movimiento</b><button class="nav" data-close>✕</button></div>'+
