@@ -104,6 +104,9 @@ button{touch-action:manipulation}
 .asisbar{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);
  background:linear-gradient(135deg,#60a5fa22,#a78bfa22);color:var(--txt);font:inherit;font-size:15px;text-align:left;cursor:pointer}
 .asisbar span{flex:1;color:var(--mut)}.asisbar i{font-style:normal;font-size:20px}
+.asis2{display:block;margin:-4px 0 12px auto;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.asis2 small{font-weight:400;color:var(--mut)}
+.ag-libre{display:block;margin:10px auto 0;padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--mut);font:inherit;font-size:13px;cursor:pointer}
 textarea.asis{min-height:96px;resize:none;font-size:18px;line-height:1.35}
 .mic{width:76px;height:76px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:32px;display:block;margin:14px auto 4px;cursor:pointer;box-shadow:0 8px 24px #0005}
 .mic.on{background:var(--bad);animation:lat 1.1s ease-in-out infinite}
@@ -460,12 +463,16 @@ html.ag-abierto,html.ag-abierto body{overflow:hidden}
   .tabs button.side-asis{display:flex!important;align-items:center;gap:10px;width:100%;border:0;border-radius:12px;padding:12px 14px;
     background:var(--acc);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px #2563eb40}
   .tabs button.side-asis:hover{background:var(--acc);filter:brightness(1.08)}
+  .tabs button.side-libre{display:flex!important;align-items:center;gap:10px;width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:8px;
+    background:var(--card);color:var(--txt);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .tabs button.side-libre:hover{background:var(--card2)}
+  .side-libre kbd{margin-left:auto;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 6px;border-radius:6px;background:var(--card2)}
   .side-asis kbd,.atajos kbd{margin-left:auto;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 6px;border-radius:6px;background:#ffffff2e}
   .atajos{margin-top:auto;font-size:11.5px;color:var(--mut);padding:0 14px}
   .atajos p{display:flex;justify-content:space-between;align-items:center;margin:0;padding:4px 0}
   .atajos kbd{background:var(--card2);color:var(--txt);margin:0 2px}
   .fab{display:none}
-  .asisbar{display:none}
+  .asisbar,.asis2{display:none}
   .toast{bottom:40px}
   #toastFijo{left:calc(50% + 102px)}
   .card.hero .big{font-size:40px}
@@ -930,6 +937,7 @@ function vInicio(){
   var DA=deudasAh();
   var nLote=(S.asisItems||[]).length;
   var h='<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
+    '<button class="asis2" id="as_libre">✍️ Apuntar sin IA <small>· gratis, como antes</small></button>'+
     ((D.agenteClave&&D.agenteClave.quedan<=7)?tarjetaClave():'')+
     '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio personal · te queda</span><span class="chip '+est+'">'+
@@ -1521,7 +1529,7 @@ function modal(){
     var ejs=S.asisCasa
       ? ['Luz 63,20 con la conjunta','Paula ha aportado 603,44 a la hipoteca','Compra de casa 54 a medias']
       : ['Ayer 12,50 en Mercadona y 40 de gasolina','Cine 8,73 con la NoCuenta','Me han pagado la nómina 2.042,24','He metido 100 en la Naranja','Paula me ha devuelto 200'];
-    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">✨ ¿Qué ha pasado?</b><button class="nav" data-close>✕</button></div>'+
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">✍️ ¿Qué ha pasado? <small class="lbl" style="font-weight:500">· sin IA, gratis</small></b><button class="nav" data-close>✕</button></div>'+
       ((S.asisItems||[]).length?'<button class="btn sec" id="as_lista" style="margin:10px 0 4px">📝 Ver la lista sin guardar ('+S.asisItems.length+')</button>':'')+
       '<div class="note" style="margin:6px 0 10px">Escríbelo o díctalo como se lo dirías a alguien. Puedes decir varias cosas a la vez, de tu cuenta y de la casa. Te enseño lo que he entendido antes de apuntar nada.</div>'+
       '<textarea id="as_txt" class="asis" placeholder="'+(S.asisCasa?'Luz 63,20 con la conjunta':'Ayer 12,50 en Mercadona con Revolut')+'" enterkeyhint="send"></textarea>'+
@@ -1530,7 +1538,9 @@ function modal(){
       '<p class="bad" id="m_err" style="font-size:13px;margin:10px 0 0;text-align:center"></p>'+
       '<button class="btn" id="as_go">Entender</button>'+
       '<div class="ejs">'+ejs.map(function(e){ return '<button data-ej="'+esc(e)+'">'+esc(e)+'</button>'; }).join('')+'</div>'+
-      '<button class="btn sec" id="as_manual">＋ Añadir uno a mano</button></div></div>';
+      '<button class="btn sec" id="as_manual">＋ Añadir uno a mano</button>'+
+      '<button class="btn sec" id="as_ia" style="margin-top:8px">✨ Que lo entienda el agente IA</button>'+
+      '<p class="lbl" style="text-align:center;margin:6px 0 0">Si no lo pilla sin IA, pásaselo al agente con lo que hayas escrito.</p></div></div>';
   }
   if(S.modal==='asisOk'){
     var IT=S.asisItems||[];
@@ -1742,11 +1752,12 @@ function render(){
   $('#app').innerHTML = top + ((esPC()&&VIEWS_PC[S.tab])||VIEWS[S.tab])() +
     '<button class="fab" id="fab" aria-label="Añadir movimiento">＋</button>'+
     '<nav class="tabs"><div class="marca solo-pc">💰 Mis Finanzas<small>'+esc(p.nombre+' '+p.anio)+'</small></div>'+
-      '<button class="side-asis solo-pc" id="as_open_pc">✨ Agente'+((S.asisItems||[]).length?' ('+S.asisItems.length+')':'')+'<kbd>'+(esMac?'⌘':'Ctrl ')+'K</kbd></button>'+
+      '<button class="side-asis solo-pc" id="as_open_pc">✨ Agente IA'+((S.asisItems||[]).length?' ('+S.asisItems.length+')':'')+'<kbd>'+(esMac?'⌘':'Ctrl ')+'K</kbd></button>'+
+      '<button class="side-libre solo-pc" id="as_libre_pc">✍️ Sin IA · gratis<kbd>N</kbd></button>'+
       '<div>'+TABS.map(function(t,i){
       return '<button data-tab="'+t[0]+'" class="'+(S.tab===t[0]?'on':'')+(t[0]==='movs'?' solo-pc':'')+'" title="'+t[2]+' ('+(i+1)+')"><span>'+t[1]+'</span>'+t[2]+'</button>'; }).join('')+'</div>'+
       '<button class="tema-pc solo-pc" data-tema="'+(temaEfectivo()==='light'?'dark':'light')+'">'+(temaEfectivo()==='light'?'🌙 Modo noche':'☀️ Modo claro')+'</button>'+
-      '<div class="atajos solo-pc">'+[['Agente',(esMac?'⌘':'Ctrl')+' K'],['Nuevo','N'],['Secciones','1 – 7'],['Cambiar de mes','← →'],['Guardar la lista',(esMac?'⌘':'Ctrl')+' ↵'],['Buscar','/'],['Claro / noche','T'],['Cerrar','Esc']]
+      '<div class="atajos solo-pc">'+[['Agente IA',(esMac?'⌘':'Ctrl')+' K'],['Sin IA (gratis)','N'],['Secciones','1 – 7'],['Cambiar de mes','← →'],['Guardar la lista',(esMac?'⌘':'Ctrl')+' ↵'],['Buscar','/'],['Claro / noche','T'],['Cerrar','Esc']]
         .map(function(a){ return '<p><span>'+a[0]+'</span><kbd>'+a[1]+'</kbd></p>'; }).join('')+'</div></nav>'+
     modal() + (S.toast?'<div class="toast'+(S.err?' err':'')+'">'+esc(S.toast)+'</div>':'');
   var hoja=document.querySelector('.sheet');
@@ -2132,6 +2143,7 @@ function agAbrir(){
     ta.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); agEnviar(); } if(e.key==='Escape'){ e.preventDefault(); agCerrar(); } });
     $('#ag_form').onsubmit=function(e){ e.preventDefault(); agEnviar(); };
     $('#ag_cerrar').onclick=agCerrar;
+    $('#ag_msgs').addEventListener('click',function(e){ if(e.target.closest('#ag_libre')){ agCerrar(); setTimeout(function(){ abrirAsistente(S.tab==='casa'); },230); } });
     $('#ag_nuevo').onclick=function(){ if(AG.ocupado) return; AG.conv=[]; agGuardar(); agPintar(); ta.focus(); };
     $('#ag_mic').onclick=agDictar;
     el.addEventListener('change',function(e){
@@ -2189,7 +2201,7 @@ function agPintar(){
   if(!AG.conv.length){
     box.innerHTML='<div class="ag-hola"><div class="ag-av gr">✨</div><b>¿Qué ha pasado?</b>'+
       '<p>Cuéntamelo como se lo dirías a alguien: varios gastos a la vez, traspasos entre cuentas, lo de la casa… Te enseño un resumen y <b>no guardo nada hasta que confirmes</b>.</p>'+
-      '<div class="ag-sugs">'+AG_SUG.map(function(s){ return '<button type="button" data-agsug="'+esc(s)+'">'+esc(s)+'</button>'; }).join('')+'</div>'+agUsoTxt()+'</div>';
+      '<div class="ag-sugs">'+AG_SUG.map(function(s){ return '<button type="button" data-agsug="'+esc(s)+'">'+esc(s)+'</button>'; }).join('')+'</div>'+agUsoTxt()+'<button type="button" class="ag-libre" id="ag_libre">✍️ Prefiero apuntarlo sin IA (gratis)</button></div>';
     return;
   }
   box.innerHTML=AG.conv.map(agBurbuja).join('')+(AG.ocupado?'<div class="ag-b ag-ia"><div class="ag-esc"><i></i><i></i><i></i></div></div>':'');
@@ -2354,12 +2366,17 @@ function enviarAsis(){
     boton('#as_go');
     if(!r||!r.ok){
       if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
-      return errModal((r&&r.error)||'No lo he entendido');
+      return errModal(((r&&r.error)||'No lo he entendido')+(r&&r.error&&/escribe/i.test(r.error)?'':' · Prueba «Que lo entienda el agente IA».'));
     }
+    if(!r.items||!r.items.length) return errModal(((r.dudas&&r.dudas[0])||'No lo he entendido sin IA.')+' Prueba «Que lo entienda el agente IA».');
     S.asisItems=(S.asisItems||[]).concat(r.items); S.ultimoN=r.items.length; guardarLote(); S.modal='asisOk'; render();
     var pr=document.querySelectorAll('.prop'); if(pr.length>r.items.length) pr[pr.length-r.items.length].scrollIntoView({block:'start'});
   }).withFailureHandler(function(e){ boton('#as_go'); errModal('Error: '+e.message); })
     .interpretar(S.token, S.asisCasa&&!/conjunta|casa/i.test(txt) ? txt+' (cuenta conjunta)' : txt);
+}
+function pasarAlAgente(txt){
+  S.modal=null; render(); agAbrir();
+  setTimeout(function(){ var ta=$('#ag_txt'); if(!ta) return; if(txt){ ta.value=txt; agEnviar(); } else ta.focus(); },260);
 }
 function guardarLote(){ try{ sessionStorage.setItem('lote', JSON.stringify(S.asisItems||[])); }catch(e){} }
 function cargarLote(){ if(S.asisItems&&S.asisItems.length) return; try{ S.asisItems=JSON.parse(sessionStorage.getItem('lote')||'[]'); }catch(e){ S.asisItems=[]; } }
@@ -2440,7 +2457,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -2459,10 +2476,15 @@ document.addEventListener('click', function(e){
   if(d.af){ S.anioF+= +d.af; return render(); }
   if(d.close!==undefined){ if(e.target===t||t.tagName==='BUTTON'){ S.modal=null; render(); } return; }
 
-  if(t.id==='fab'||t.id==='as_open'||t.id==='as_open_pc'){
-    if((S.asisItems||[]).length&&t.id!=='fab'){ S.asisCasa=S.tab==='casa'; S.modal='asisOk'; return render(); }
+  if(t.id==='as_libre'||t.id==='as_libre_pc'||t.id==='fab'){              // asistente de siempre: reglas, sin IA, gratis
+    if((S.asisItems||[]).length){ S.asisCasa=S.tab==='casa'; S.modal='asisOk'; return render(); }
+    return abrirAsistente(S.tab==='casa');
+  }
+  if(t.id==='as_open'||t.id==='as_open_pc'){
+    if((S.asisItems||[]).length){ S.asisCasa=S.tab==='casa'; S.modal='asisOk'; return render(); }
     return agAbrir();
   }
+  if(t.id==='as_ia'){ var tx=($('#as_txt')||{}).value||''; return pasarAlAgente(tx.trim()); }
   if(t.id==='as_manual'||t.id==='as_vacio'){
     if(t.id==='as_vacio') leerPropuesta();
     S.asisItems=(S.asisItems||[]).concat([itemVacio(S.asisCasa)]); S.ultimoN=0; guardarLote();
@@ -2675,7 +2697,7 @@ document.addEventListener('keydown', function(e){
   if(mod&&k==='f'){ e.preventDefault(); S.tab='movs'; render(); var qf=$('#fl_q'); if(qf) qf.focus(); return; }
   if(k==='escape'&&S.modal){ e.preventDefault(); if(reconocedor){ try{ reconocedor.stop(); }catch(x){} } S.modal=null; return render(); }
   if(escribiendo||S.modal||mod||e.altKey) return;
-  if(k==='n'){ e.preventDefault(); return agAbrir(); }
+  if(k==='n'){ e.preventDefault(); return abrirAsistente(S.tab==='casa'); }
   if(k==='t'){ e.preventDefault(); ponerTema(temaEfectivo()==='light'?'dark':'light'); return aviso(temaEfectivo()==='light'?'☀️ Tema claro':'🌙 Tema noche'); }
   if(k==='/'||(k==='f'&&mod)){ e.preventDefault(); S.tab='movs'; render(); var q=$('#fl_q'); if(q) q.focus(); return; }
   if(/^[1-7]$/.test(k)&&TABS[+k-1]){ S.tab=TABS[+k-1][0]; window.scrollTo(0,0); return render(); }
