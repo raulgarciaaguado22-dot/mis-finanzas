@@ -394,7 +394,7 @@ function registrarDispositivo(token, nombre) {
 /** Funciona también durante un bloqueo por contraseñas fallidas: las claves de
  *  dispositivo son imposibles de adivinar, así que un atacante no puede usarlo
  *  para dejarte fuera. */
-function entrarConDispositivo(clave, info) {
+function entrarConDispositivo(clave, info, codigo) {
   if (typeof clave !== 'string' || clave.length < 60 || clave.length > 200) { Utilities.sleep(600); return { ok: false, error: 'Este dispositivo ya no está autorizado. Entra con tu contraseña.' }; }
   var gen = generacion_(), l = dispositivos_(), hoy = Date.now(), encontrado = null;
   l.forEach(function (d) {
@@ -403,9 +403,20 @@ function entrarConDispositivo(clave, info) {
     if (iguales_(hash_(clave, d.sal), d.hash)) encontrado = d;
   });
   if (!encontrado) { Utilities.sleep(600); return { ok: false, error: 'Este dispositivo ya no está autorizado. Entra con tu contraseña.' }; }
+  // Con el doble factor activo, Face ID tampoco basta: también hace falta el código de 6 dígitos.
+  if (dosPasosActivo_()) {
+    var c = CacheService.getScriptCache();
+    if (c.get('bloqueo')) return { ok: false, error: 'Demasiados intentos fallidos. Espera ' + BLOQUEO_MIN + ' minutos.' };
+    if (!codigo) return { ok: false, pedirCodigo: true, dispositivo: true };
+    if (!totpValido_(codigo)) {
+      contarFallo_(c, 'código de 6 dígitos (Face ID)', texto_(info, 200));
+      return { ok: false, pedirCodigo: true, dispositivo: true, error: 'Ese código no es correcto o ya se ha usado' };
+    }
+    c.remove('fallos');
+  }
   encontrado.ultimo = new Date().toISOString();
   guardarDispositivos_(l);
-  registrar_('Entrada con Face ID', encontrado.nombre, texto_(info, 200));
+  registrar_('Entrada con Face ID', encontrado.nombre + (dosPasosActivo_() ? ' + código' : ''), texto_(info, 200));
   return { ok: true, token: nuevaSesion_(), minutos: SESION_MIN };
 }
 
@@ -494,7 +505,7 @@ function doGet(e) {
   }
   return HtmlService.createTemplateFromFile('App').evaluate()
     .setTitle('Mis Finanzas')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
     .addMetaTag('apple-mobile-web-app-capable', 'yes')
     .addMetaTag('apple-mobile-web-app-status-bar-style', 'black-translucent')
     .addMetaTag('mobile-web-app-capable', 'yes')
@@ -565,7 +576,7 @@ function doPost(e) {
     if (b.fn === 'atajoTexto' && !args.length) args = [b.clave, b.texto];
     if (b.fn === 'atajoConfirmar' && !args.length) args = [b.clave, b.id];
     var pagoAtajo = b.fn === 'atajoPago' && !args.length;           // pago del Wallet: el atajo solo enseña el texto
-    if (pagoAtajo) args = [b.clave, { importe: b.importe, comercio: b.comercio, tarjeta: b.tarjeta, nombre: b.nombre }];
+    if (pagoAtajo) args = [b.clave, { importe: b.importe, comercio: b.comercio, tarjeta: b.tarjeta, nombre: b.nombre, prueba: b.prueba }];
     var r = fns[b.fn].apply(null, args);
     if (pagoAtajo) return ContentService.createTextOutput(String((r && r.texto) || 'No se ha podido apuntar.'));
     return json_(r === undefined ? { ok: true } : r);
@@ -1629,6 +1640,7 @@ function atajoPago(clave, p) {
   var a = atajoValido_(clave);
   if (!a) { Utilities.sleep(600); return { ok: false, texto: '⚠️ La clave del atajo ya no vale. Crea otra en la app: ⋯ → Seguridad.' }; }
   p = p || {};
+  if (p.prueba) return { ok: true, texto: '✓ Conexión correcta: tus pagos con Apple Pay se apuntarán en Mis Finanzas.' };
   var bruto = String(p.importe === undefined || p.importe === null ? '' : p.importe);
   var devolucion = /-\s*\d|\d\s*-|^\s*\(/.test(bruto);                      // importe negativo = devolución del comercio
   var imp = importe_(bruto.replace(/[^\d,.]/g, ''));
