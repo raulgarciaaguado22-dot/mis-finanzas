@@ -388,6 +388,7 @@ html.teclado .ac-tit{font-size:24px}
 .ag-ia.err{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));color:var(--bad)}
 .ag-preg{margin:8px 0 0;padding-left:18px;color:var(--warn)}
 .ag-avisos{margin-top:8px;font-size:12.5px;color:var(--warn)}
+.ag-uso{margin:14px 0 0;font-size:12px;color:var(--mut);text-align:center}
 .ag-esc{display:flex;gap:4px;padding:4px 2px}.ag-esc i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:agPunto 1.2s infinite}
 .ag-esc i:nth-child(2){animation-delay:.15s}.ag-esc i:nth-child(3){animation-delay:.3s}
 @keyframes agPunto{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
@@ -2033,8 +2034,13 @@ function agMotor(){
   if(AG.estado) return agPintarMotor();
   google.script.run.withSuccessHandler(function(r){
     if(r&&r.ok){ AG.estado=r; } else if(r&&/no permitida/i.test(r.error||'')){ AG.estado={motor:'reglas',antiguo:true}; }
-    agPintarMotor();
+    agPintarMotor(); if(!AG.conv.length) agPintar();
   }).withFailureHandler(function(){}).agenteEstado(S.token);
+}
+function agUsoTxt(){
+  var u=AG.estado&&AG.estado.uso; if(!u) return '';
+  var eurs=function(x){ return x<0.01?'menos de 1 céntimo':(x.toFixed(2).replace('.',',')+' $'); };
+  return '<p class="ag-uso">💶 IA este mes: '+u.n+(u.n===1?' mensaje':' mensajes')+' · '+eurs(u.usd||0)+(u.tope>0?' (tope '+String(u.tope).replace('.',',')+' $)':'')+'</p>';
 }
 function agPintarMotor(){
   var m=$('#ag_motor'); if(!m||!AG.estado) return;
@@ -2053,7 +2059,7 @@ function agPintar(){
   if(!AG.conv.length){
     box.innerHTML='<div class="ag-hola"><div class="ag-av gr">✨</div><b>¿Qué ha pasado?</b>'+
       '<p>Cuéntamelo como se lo dirías a alguien: varios gastos a la vez, traspasos entre cuentas, lo de la casa… Te enseño un resumen y <b>no guardo nada hasta que confirmes</b>.</p>'+
-      '<div class="ag-sugs">'+AG_SUG.map(function(s){ return '<button type="button" data-agsug="'+esc(s)+'">'+esc(s)+'</button>'; }).join('')+'</div></div>';
+      '<div class="ag-sugs">'+AG_SUG.map(function(s){ return '<button type="button" data-agsug="'+esc(s)+'">'+esc(s)+'</button>'; }).join('')+'</div>'+agUsoTxt()+'</div>';
     return;
   }
   box.innerHTML=AG.conv.map(agBurbuja).join('')+(AG.ocupado?'<div class="ag-b ag-ia"><div class="ag-esc"><i></i><i></i><i></i></div></div>':'');
@@ -2116,6 +2122,7 @@ function agEnviar(){
     } else {
       // las propuestas anteriores sin confirmar se dan por sustituidas
       AG.conv.forEach(function(m){ if(m.rol!=='yo'&&m.items&&!m.estado&&r.items&&r.items.length) m.estado='descartado'; });
+      if(r.uso&&AG.estado) AG.estado.uso=r.uso;
       AG.conv.push({rol:'agente',texto:r.respuesta,items:r.items,saldos:r.saldos,saldosAuto:r.saldosAuto,avisos:r.avisos,preguntas:r.preguntas,resumen:r.resumen});
       if(r.motor&&AG.estado&&AG.estado.motor!==r.motor){ AG.estado=null; agMotor(); }
     }

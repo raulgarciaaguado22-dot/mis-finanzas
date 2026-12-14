@@ -1656,62 +1656,80 @@ function agenteCfg_(aj) {
     clave: motor === 'claude' ? kc : motor === 'gemini' ? kg : '',
     modelo: motor === 'gemini' ? (txt_(aj.agente_modelo_gemini) || 'gemini-flash-latest')
                                : (txt_(aj.agente_modelo_claude) || 'claude-haiku-5-5'),
-    saldosAuto: txt_(aj.agente_saldos_auto || 'SI').toUpperCase() !== 'NO'
+    saldosAuto: txt_(aj.agente_saldos_auto || 'SI').toUpperCase() !== 'NO',
+    ahorro: txt_(aj.agente_ahorro || 'SI').toUpperCase() !== 'NO',
+    esfuerzo: ({ bajo: 'low', low: 'low', medio: 'medium', medium: 'medium', alto: 'high', high: 'high' })[txt_(aj.agente_esfuerzo || 'bajo').toLowerCase()] || 'low',
+    topeMes: (function (v) { var x = parseFloat(String(v === undefined || v === null || v === '' ? 1 : v).replace(',', '.')); return isNaN(x) ? 1 : x; })(aj.agente_tope_mes_usd),
+    precios: agentePrecios_(aj)
   };
 }
 
 /** Lo que el agente sabe de tu sistema: reglas, cuentas, categorías y datos de ahora. */
-function agentePrompt_(d, ctx, hoy) {
-  var cats = d.cats.map(function (c) { return '- ' + c.n + ' [' + c.g + ' · ' + c.b + (c.p ? ' · presupuesto ' + eur_(c.p) : '') + ']'; }).join('\n');
-  var ctas = d.saldos.map(function (s) { return '- ' + s.n + ': ' + (s.uso || '') + ' · saldo ' + eur_(s.imp) + (s.fecha ? ' (' + s.fecha + ')' : ''); }).join('\n');
+function agentePrompt_(d, ctx, hoy) { var p = agentePartes_(d, ctx, hoy); return p.fijo + '\n\n' + p.vivo; }
+
+/** El prompt en dos partes para ahorrar:
+ *  · fijo: reglas, categorías, cuentas y la tabla de la casa. Casi nunca cambia → se guarda en la
+ *    caché de Claude y en las siguientes preguntas cuesta un 10 %.
+ *  · vivo: fecha, saldos, situación del periodo y últimos apuntes. Cambia → va aparte, compacto. */
+function agentePartes_(d, ctx, hoy) {
+  var c = ctx || {}, llev = {};
+  (c.categorias || []).forEach(function (x) { if (x && x.cat) llev[x.cat] = x.llevas; });
+  var cats = d.cats.map(function (x) { return '- ' + x.n + ' [' + x.g + '·' + x.b + (x.p ? '·' + num2_(x.p) : '') + ']'; }).join('\n');
+  var ctas = d.saldos.map(function (x) { return '- ' + x.n + (x.uso ? ': ' + x.uso : ''); }).join('\n');
   var fijos = (d.casa.fijos || []).filter(function (f) { return f.activo; })
-    .map(function (f) { return '- ' + f.n + ': Raúl ' + eur_(f.debeR) + ' · Paula ' + eur_(f.debeP); }).join('\n');
-  var ult = d.movs.slice(0, 25).map(function (m) { return m.f + ' · ' + m.tipo + ' · ' + m.cat + ' · ' + m.cta + ' · ' + eur_(m.imp) + (m.nota ? ' · ' + m.nota : ''); }).join('\n');
-  var ultCasa = (d.casa.registro || []).slice(0, 12).map(function (m) { return m.f + ' · ' + m.tipo + ' · ' + m.concepto + ' · ' + m.quien + ' · ' + eur_(m.imp); }).join('\n');
-  var deudas = (d.deudasAhorro || []).map(function (x) { return '- ' + x.n + ': pendiente ' + eur_(x.imp - x.devuelto) + (x.paula ? ' (Paula debe ' + eur_(x.paula) + ')' : ''); }).join('\n');
-  var c = ctx || {};
-  return [
-    'Eres el agente de finanzas personales de Raúl, dentro de su app «Mis Finanzas». Hablas en español de España, de tú, breve y claro.',
-    'Tu trabajo: entender lo que te cuenta (gastos, ingresos, traspasos entre cuentas, aportaciones a la casa, devoluciones de Paula) y convertirlo en apuntes exactos para que todas sus cuentas cuadren al céntimo. También respondes preguntas sobre sus números con los datos de abajo.',
-    'Hoy es ' + hoy + '. Fechas relativas («ayer», «el viernes») se resuelven desde hoy. Si no dice fecha, es hoy.',
+    .map(function (f) { return '- ' + f.n + ': Raúl ' + num2_(f.debeR) + ' · Paula ' + num2_(f.debeP); }).join('\n');
+  var fijo = [
+    'Eres el agente de finanzas de Raúl en su app «Mis Finanzas». Español de España, de tú, breve.',
+    'Conviertes lo que cuenta (gastos, ingresos, traspasos, aportaciones a la casa, devoluciones de Paula) en apuntes exactos para que todo cuadre al céntimo, y respondes dudas sobre sus números con los datos dados.',
+    'Fechas relativas («ayer», «el viernes») desde HOY (abajo). Sin fecha = hoy.',
+    'REGLAS',
+    '1. Dos libros separados: «personal» (MOVIMIENTOS) y «casa» (conjunta con Paula, hoja CASA). Nunca mezcles.',
+    '2. Mes financiero de nómina a nómina.',
+    '3. Cuentas con nombre EXACTO de la lista. Gasto: origen = con qué pagó. Ingreso: destino = dónde entra. Ahorro/Inversión: origen (normalmente la Nómina) y destino la cuenta de ahorro (Fondo Emergencia → Trade Republic); si el «ahorro» es una compra (Muebles Casa), sin destino. Devolución = reponer lo sacado de una hucha: origen quien paga, destino la hucha.',
+    '4. Traspaso entre cuentas suyas que no es gasto ni ahorro (ocio de la Nómina a la NoCuenta, mover dinero): libro «traspaso» con origen y destino. No cuenta en presupuesto.',
+    '5. Dinero que solo pasa por su cuenta (paga algo de Paula y se lo devuelve, compras con efectivo que ingresará): categoría «Adelantos que se compensan 🔁» (Gasto al pagar, Ingreso al volver). Compra compartida: su parte a su categoría real, la de Paula a Adelantos.',
+    '6. Casa: aportaciones = Ingreso por concepto (Hipoteca, Seguro de Hogar, Comunidad…), quien Raúl o Paula, cuenta Cuenta NoCuenta ING Conjunta; la de Raúl sale de la Nómina salvo que diga otra. «He pagado mi parte de la casa» = desglosa con la tabla CASA (importes de Raúl). Recibos cobrados en la conjunta = Gasto, quien Ambos. Categorías casa: «Gasto Casa» o «Fondo de Emergencia».',
+    '7. Ocio: desde Cuenta NoCuenta ING, categoría «Ocio Personal 💲». Cenas con amigos → «Cenas 🎁 ».',
+    '8. Nunca inventes importes, cuentas ni categorías. Si falta algo imprescindible o hay dos lecturas, no propongas ese apunte: pregúntalo en «preguntas».',
+    '9. Importe positivo en euros con punto (31.05). Categorías EXACTAS de la lista, con emojis y espacios.',
+    '10. «respuesta»: 1-2 frases con lo entendido o la respuesta. No repitas los apuntes ni digas que has guardado (Raúl confirma con un botón).',
     '',
-    'REGLAS DEL SISTEMA',
-    '1. Hay dos libros separados: «personal» (hoja MOVIMIENTOS) y «casa» (cuenta conjunta con Paula, hoja CASA). Lo de un libro nunca se apunta en el otro.',
-    '2. Mes financiero de nómina a nómina (no el mes natural).',
-    '3. Cada apunte lleva la cuenta de la que SALE el dinero (origen) y/o a la que ENTRA (destino). Usa SOLO nombres exactos de la lista de cuentas.',
-    '   · Gasto: origen = cuenta con la que pagó. · Ingreso: destino = cuenta donde entra.',
-    '   · Ahorro/Inversión: origen = de dónde sale (normalmente la Nómina) y destino = la cuenta de ahorro (p. ej. Fondo Emergencia → Trade Republic). Si el «ahorro» es una compra (Muebles Casa), destino vacío.',
-    '   · Devolución = reponer dinero sacado antes de una hucha de ahorro: origen la cuenta que paga, destino la hucha.',
-    '4. Traspaso entre dos cuentas suyas que NO es gasto ni ahorro (p. ej. pasar el dinero de ocio de la Nómina a la NoCuenta, mover 5 € entre cuentas): libro «traspaso», con origen y destino. No cuenta en el presupuesto.',
-    '5. Dinero que solo pasa por su cuenta (paga algo de Paula y ella se lo devuelve, compras cubiertas con efectivo que ingresará): categoría «Adelantos que se compensan 🔁» (Gasto al pagar, Ingreso cuando vuelve). Si una compra es compartida, su parte va a su categoría real y la de Paula a Adelantos.',
-    '6. Casa: las aportaciones de cada uno son tipo Ingreso por concepto (Hipoteca, Seguro de Hogar, Comunidad…), con quien = Raúl o Paula; cuenta Cuenta NoCuenta ING Conjunta. Si Raúl dice que ha pagado su parte de la casa del mes, desglósala con la tabla de abajo (importes de Raúl). Su aportación sale de la Nómina (origen) salvo que diga otra cosa. Los recibos que cobra el banco en la conjunta son tipo Gasto con quien = Ambos. Categorías de la casa: «Gasto Casa» o «Fondo de Emergencia».',
-    '7. Ocio personal: lo gasta desde la Cuenta NoCuenta ING con la categoría «Ocio Personal 💲». Cenas con amigos → «Cenas 🎁 ».',
-    '8. Nunca inventes importes, cuentas ni categorías. Si falta algo imprescindible o hay dos lecturas razonables, NO propongas ese apunte: pregúntalo en «preguntas» (una línea cada una).',
-    '9. Importe siempre positivo, en euros, con punto decimal (31.05). Copia las categorías EXACTAS de la lista, emojis y espacios incluidos.',
-    '10. En «respuesta» escribe 1-3 frases: qué has entendido o la respuesta a su pregunta. No repitas la lista de apuntes (la app la enseña). No digas que has guardado nada: Raúl lo confirma con un botón.',
-    '',
-    'CATEGORÍAS PERSONALES [grupo · bloque · presupuesto]',
+    'CATEGORÍAS PERSONALES [grupo·bloque·presupuesto €]',
     cats,
     '',
-    'CUENTAS (nombre exacto: para qué es · saldo actual)',
+    'CUENTAS',
     ctas,
     '',
-    'CASA · lo que aporta cada uno al mes por concepto',
-    fijos || '(sin datos)',
-    '',
-    'SITUACIÓN DEL PERIODO ACTUAL (calculado por la app)',
-    JSON.stringify(c).slice(0, 4000),
-    '',
-    'PENDIENTE DE REPONER A SUS AHORROS',
-    deudas || '(nada)',
-    '',
-    'ÚLTIMOS APUNTES PERSONALES',
-    ult,
-    '',
-    'ÚLTIMOS APUNTES DE LA CASA',
-    ultCasa
+    'CASA · aportación mensual por concepto (€)',
+    fijos || '(sin datos)'
   ].join('\n');
+  var sit = [];
+  [['periodo', 'Periodo'], ['ingresos', 'Ingresos'], ['gastos', 'Gastos'], ['ahorro', 'Ahorro'], ['ocioDisponible', 'Ocio del periodo'],
+   ['ocioGastado', 'Ocio gastado'], ['ocioTeQueda', 'Ocio que queda'], ['presupuestoSinGastar', 'Presupuesto sin gastar'],
+   ['adelantosPorCompensar', 'Adelantos por compensar'], ['pendienteReponerAhorros', 'Pendiente de reponer a ahorros']].forEach(function (k) {
+    if (c[k[0]] !== undefined && c[k[0]] !== null && c[k[0]] !== '') sit.push(k[1] + ': ' + (typeof c[k[0]] === 'number' ? num2_(c[k[0]]) : String(c[k[0]]).slice(0, 80)));
+  });
+  var gastado = Object.keys(llev).filter(function (k) { return llev[k]; }).map(function (k) { return k + ' ' + num2_(llev[k]); }).join(' · ');
+  var saldos = d.saldos.map(function (x) { return x.n + ' ' + num2_(x.imp) + (x.fecha ? ' (' + x.fecha + ')' : ''); }).join(' · ');
+  var deudas = (d.deudasAhorro || []).filter(function (x) { return x.imp - x.devuelto > 0.005; })
+    .map(function (x) { return x.n + ' ' + num2_(x.imp - x.devuelto) + (x.paula ? ' (Paula debe ' + num2_(x.paula) + ')' : ''); }).join(' · ');
+  var ult = d.movs.slice(0, 12).map(function (m) { return m.f + '|' + m.tipo + '|' + m.cat + '|' + m.cta + '|' + num2_(m.imp) + (m.nota ? '|' + String(m.nota).slice(0, 40) : ''); }).join('\n');
+  var ultCasa = (d.casa.registro || []).slice(0, 6).map(function (m) { return m.f + '|' + m.tipo + '|' + m.concepto + '|' + m.quien + '|' + num2_(m.imp); }).join('\n');
+  var vivo = [
+    'HOY: ' + hoy,
+    'SALDOS: ' + saldos,
+    'PERIODO ACTUAL: ' + (sit.join(' · ') || '(sin datos)'),
+    'GASTADO POR CATEGORÍA: ' + (gastado || '(nada)'),
+    'PENDIENTE DE REPONER A AHORROS: ' + (deudas || 'nada'),
+    'ÚLTIMOS APUNTES PERSONALES (fecha|tipo|categoría|cuenta|€|nota):',
+    ult || '(ninguno)',
+    'ÚLTIMOS APUNTES CASA (fecha|tipo|concepto|quién|€):',
+    ultCasa || '(ninguno)'
+  ].join('\n');
+  return { fijo: fijo, vivo: vivo };
 }
+
+function num2_(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, ''); }
 
 /** Esquema de la respuesta (el mismo para Claude y Gemini). */
 function agenteEsquema_() {
@@ -1746,23 +1764,60 @@ function agenteEsquema_() {
 
 function agenteClaude_(cfg, sistema, conv) {
   var msgs = conv.map(function (m) { return { role: m.rol === 'yo' ? 'user' : 'assistant', content: m.texto }; });
+  var partes = typeof sistema === 'string' ? { fijo: sistema, vivo: '' } : sistema;
+  // Ahorro: el bloque fijo (herramienta + reglas + listas) va a la caché 5 min (las siguientes
+  // preguntas lo pagan al 10 %); sin «pensar» y con esfuerzo bajo, que es extraer datos, no razonar.
+  var system = [{ type: 'text', text: partes.fijo, cache_control: { type: 'ephemeral' } }];
+  if (partes.vivo) system.push({ type: 'text', text: partes.vivo });
+  var cuerpo = {
+    model: cfg.modelo, max_tokens: 1500, system: system, messages: msgs,
+    tools: [{ name: 'responder', description: 'Respuesta para Raúl con los apuntes propuestos', input_schema: agenteEsquema_() }],
+    tool_choice: { type: 'tool', name: 'responder' }
+  };
+  if (cfg.ahorro) { cuerpo.thinking = { type: 'disabled' }; cuerpo.output_config = { effort: cfg.esfuerzo }; }
   var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { 'x-api-key': cfg.clave, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({
-      model: cfg.modelo, max_tokens: 2500, system: sistema, messages: msgs,
-      tools: [{ name: 'responder', description: 'Respuesta para Raúl con los apuntes propuestos', input_schema: agenteEsquema_() }],
-      tool_choice: { type: 'tool', name: 'responder' }
-    })
+    payload: JSON.stringify(cuerpo)
   });
   var code = r.getResponseCode(), b = {};
   try { b = JSON.parse(r.getContentText()); } catch (e) {}
+  if (code === 400 && cfg.ahorro && /thinking|effort|output_config/i.test(JSON.stringify(b.error || ''))) {
+    return agenteClaude_({ motor: cfg.motor, clave: cfg.clave, modelo: cfg.modelo, ahorro: false }, partes, conv);   // modelo sin esas opciones
+  }
   if (code !== 200) throw new Error(code === 401 ? 'La clave de Claude no es válida' :
                                     code === 429 ? 'Has llegado al límite de uso de Claude; espera un poco' :
                                     (b.error && b.error.message) || ('Claude ha respondido ' + code));
+  agenteUso_(cfg, b.usage || {});
   var t = (b.content || []).filter(function (x) { return x.type === 'tool_use'; })[0];
   if (!t) throw new Error('Claude no ha devuelto apuntes');
   return t.input;
+}
+
+/** Lleva la cuenta de lo que gasta el agente, por mes (en las propiedades del script).
+ *  Precios por millón de tokens en AJUSTES (por defecto, Claude Haiku 5.5). */
+function agenteUso_(cfg, u) {
+  try {
+    var mes = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), k = 'AGENTE_USO_' + mes;
+    var p = PropertiesService.getScriptProperties(), a = {};
+    try { a = JSON.parse(p.getProperty(k) || '{}'); } catch (e) {}
+    var cw = u.cache_creation_input_tokens || 0, cr = u.cache_read_input_tokens || 0, inp = u.input_tokens || 0, out = u.output_tokens || 0;
+    var pr = cfg.precios || agentePrecios_({});
+    var usd = (inp * pr.entrada + cw * pr.escritura + cr * pr.lectura + out * pr.salida) / 1e6;
+    a.n = (a.n || 0) + 1; a.in = (a.in || 0) + inp; a.cw = (a.cw || 0) + cw; a.cr = (a.cr || 0) + cr; a.out = (a.out || 0) + out;
+    a.usd = Math.round(((a.usd || 0) + usd) * 1e6) / 1e6;
+    p.setProperty(k, JSON.stringify(a));
+    return { usd: usd, inp: inp, cw: cw, cr: cr, out: out };
+  } catch (e) { console.error('agenteUso_: ' + e.message); return null; }
+}
+function agenteUsoMes_() {
+  var k = 'AGENTE_USO_' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(k) || '{}'); } catch (e) { return {}; }
+}
+function agentePrecios_(aj) {
+  function n(v, d) { var x = parseFloat(String(v === undefined || v === null || v === '' ? d : v).replace(',', '.')); return isNaN(x) ? d : x; }
+  return { entrada: n(aj.agente_precio_entrada, 0.10), salida: n(aj.agente_precio_salida, 0.50),
+           escritura: n(aj.agente_precio_cache_escritura, 0.125), lectura: n(aj.agente_precio_cache_lectura, 0.01) };
 }
 
 function agenteGemini_(cfg, sistema, conv) {
@@ -1873,8 +1928,8 @@ function agenteResumen_(items) {
 function agente(token, conversacion, contexto) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!Array.isArray(conversacion) || !conversacion.length) return { ok: false, error: 'Escríbeme algo' };
-  var conv = conversacion.slice(-16).map(function (m) {
-    return { rol: m && m.rol === 'yo' ? 'yo' : 'agente', texto: String((m && m.texto) || '').slice(0, 3000) };
+  var conv = conversacion.slice(-8).map(function (m) {                // solo lo reciente: menos tokens
+    return { rol: m && m.rol === 'yo' ? 'yo' : 'agente', texto: String((m && m.texto) || '').slice(0, 1500) };
   }).filter(function (m) { return m.texto.trim(); });
   while (conv.length && conv[0].rol !== 'yo') conv.shift();          // la IA exige empezar por el usuario
   if (!conv.length || conv[conv.length - 1].rol !== 'yo') return { ok: false, error: 'Escríbeme algo' };
@@ -1882,14 +1937,17 @@ function agente(token, conversacion, contexto) {
 
   if (!cfg.motor) return agenteReglas_(conv, d, hoy, cfg, '');
 
+  var uso = agenteUsoMes_();
+  if (cfg.topeMes > 0 && (uso.usd || 0) >= cfg.topeMes)                 // tope de gasto del mes: sigue con reglas
+    return agenteReglas_(conv, d, hoy, cfg, '💶 Has llegado al tope de gasto de la IA de este mes (' + cfg.topeMes + ' $, en AJUSTES). Apunto con reglas: ');
   var c = CacheService.getScriptCache(), kd = 'ag_' + hoy, nd = parseInt(c.get(kd) || '0', 10) + 1;
   c.put(kd, String(nd), 21600);
   if (nd > AGENTE_MAX_DIA) return { ok: false, error: 'Has llegado al máximo de ' + AGENTE_MAX_DIA + ' mensajes por hoy (freno de gasto).' };
 
   var res;
   try {
-    var sis = agentePrompt_(d, contexto, hoy);
-    res = cfg.motor === 'claude' ? agenteClaude_(cfg, sis, conv) : agenteGemini_(cfg, sis, conv);
+    var partes = agentePartes_(d, contexto, hoy);
+    res = cfg.motor === 'claude' ? agenteClaude_(cfg, partes, conv) : agenteGemini_(cfg, partes.fijo + '\n\n' + partes.vivo, conv);
   } catch (e) {
     registrar_('Agente: error', String(e.message || e).slice(0, 200), '');
     if (/no es válida|caducad/i.test(e.message || '')) {          // clave caducada: no te quedas sin apuntar
@@ -1904,7 +1962,8 @@ function agente(token, conversacion, contexto) {
     respuesta: texto_(res.respuesta || '', 1500),
     preguntas: (res.preguntas || []).slice(0, 6).map(function (p) { return texto_(p, 300); }),
     items: nrm.items, avisos: nrm.avisos, resumen: agenteResumen_(nrm.items),
-    saldos: agenteSaldos_(nrm.items, d), saldosAuto: cfg.saldosAuto
+    saldos: agenteSaldos_(nrm.items, d), saldosAuto: cfg.saldosAuto,
+    uso: (function () { var u = agenteUsoMes_(); return { n: u.n || 0, usd: u.usd || 0, tope: cfg.topeMes }; })()
   };
 }
 
@@ -2010,7 +2069,8 @@ function agenteEstado(token) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   var aj = {}; datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) aj[txt_(r[0])] = r[1]; });
   var cfg = agenteCfg_(aj);
-  return { ok: true, motor: cfg.motor || 'reglas', modelo: cfg.motor ? cfg.modelo : '', saldosAuto: cfg.saldosAuto, clave: agenteClave_(aj) };
+  return { ok: true, motor: cfg.motor || 'reglas', modelo: cfg.motor ? cfg.modelo : '', saldosAuto: cfg.saldosAuto, clave: agenteClave_(aj),
+           uso: cfg.motor ? { mes: Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), n: agenteUsoMes_().n || 0, usd: agenteUsoMes_().usd || 0, tope: cfg.topeMes } : null };
 }
 
 /** Caducidad de la clave de la IA. La fecha de alta se apunta sola la primera vez que el
@@ -2063,6 +2123,33 @@ function probarAgente() {
   Logger.log('Motor ' + cfg.motor + ' (' + cfg.modelo + ') responde: ' + JSON.stringify(r).slice(0, 200));
   var k = agenteClave_(aj);
   Logger.log(k && k.caduca ? 'La clave caduca el ' + k.caduca + ' (quedan ' + k.quedan + ' días). La app te lo recordará.' : 'La clave no tiene caducidad apuntada.');
+}
+
+/** Ejecútala desde el editor para medir: manda 3 frases de prueba en modo ahorro y en modo normal
+ *  y apunta en el registro lo que entiende y lo que cuesta cada una. No guarda nada en la hoja.
+ *  Cuesta en total menos de 1 céntimo. */
+function medirAgente() {
+  var d = leerTodo_(), hoy = d.hoy, base = agenteCfg_(d.ajustes);
+  if (!base.motor) { Logger.log('Falta la clave'); return; }
+  var frases = ['Ayer cené 31,05 en Las Bravas con la nómina y pasé 50 al fondo de emergencia',
+                'Paula me ha devuelto 27,89 del Alcampo',
+                'He pagado 20 de gasolina'];
+  [true, false].forEach(function (ahorro) {
+    var cfg = JSON.parse(JSON.stringify(base)); cfg.ahorro = ahorro;
+    var tot = 0;
+    frases.forEach(function (f) {
+      var partes = agentePartes_(d, {}, hoy), antes = agenteUsoMes_().usd || 0, t0 = Date.now();
+      var r = agenteClaude_(cfg, partes, [{ rol: 'yo', texto: f }]);
+      var gasto = (agenteUsoMes_().usd || 0) - antes; tot += gasto;
+      var n = agenteNormalizar_(r || {}, d, hoy);
+      Logger.log((ahorro ? 'AHORRO' : 'NORMAL') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s · ' + (gasto * 100).toFixed(4) + ' céntimos $ · «' + f + '» → ' +
+        n.items.map(function (x) { return x.tipo + ' ' + x.imp + ' ' + x.cat + ' (' + (x.origen || '') + '→' + (x.destino || '') + ')'; }).join(' | ') +
+        (r.preguntas && r.preguntas.length ? ' · pregunta: ' + r.preguntas.join(' / ') : '') + ' · «' + String(r.respuesta || '').slice(0, 90) + '»');
+    });
+    Logger.log((ahorro ? 'AHORRO' : 'NORMAL') + ' total 3 frases: ' + (tot * 100).toFixed(4) + ' céntimos de $  →  1.000 mensajes ≈ ' + (tot / 3 * 1000).toFixed(2) + ' $');
+  });
+  var u = agenteUsoMes_();
+  Logger.log('Este mes: ' + u.n + ' llamadas · ' + (u.usd || 0).toFixed(4) + ' $ · caché leída ' + (u.cr || 0) + ' tokens');
 }
 
 /** Ejecútala una vez desde el editor: solo pide el permiso de «conectar con un servicio externo»
