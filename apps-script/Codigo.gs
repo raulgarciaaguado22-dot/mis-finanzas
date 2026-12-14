@@ -2180,13 +2180,13 @@ function medirAgente() {
       var gasto = (agenteUsoMes_().usd || 0) - antes; tot += gasto;
       var n = agenteNormalizar_(r || {}, d, hoy);
       Logger.log((ahorro ? 'AHORRO' : 'NORMAL') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s · ' + (gasto * 100).toFixed(4) + ' céntimos $ · «' + f + '» → ' +
-        n.items.map(function (x) { return x.tipo + ' ' + x.imp + ' ' + x.cat + ' (' + (x.origen || '') + '→' + (x.destino || '') + ')'; }).join(' | ') +
+        n.items.map(function (x) { return x.f + ' ' + x.tipo + ' ' + x.imp + ' ' + x.cat + ' (' + (x.origen || '') + '→' + (x.destino || '') + ')'; }).join(' | ') +
         (r.preguntas && r.preguntas.length ? ' · pregunta: ' + r.preguntas.join(' / ') : '') + ' · «' + String(r.respuesta || '').slice(0, 90) + '»');
     });
     Logger.log((ahorro ? 'AHORRO' : 'NORMAL') + ' total 3 frases: ' + (tot * 100).toFixed(4) + ' céntimos de $  →  1.000 mensajes ≈ ' + (tot / 3 * 1000).toFixed(2) + ' $');
   });
   var u = agenteUsoMes_();
-  Logger.log('Este mes: ' + u.n + ' llamadas · ' + (u.usd || 0).toFixed(4) + ' $ · caché leída ' + (u.cr || 0) + ' tokens');
+  Logger.log('HOY para el agente: ' + hoy); Logger.log('Este mes: ' + u.n + ' llamadas · ' + (u.usd || 0).toFixed(4) + ' $ · caché leída ' + (u.cr || 0) + ' tokens');
 }
 
 /** Ejecútala una vez desde el editor: solo pide el permiso de «conectar con un servicio externo»
