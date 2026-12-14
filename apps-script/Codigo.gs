@@ -658,6 +658,7 @@ function leerTodo_() {
     casa: leerCasa_(),
     patrimonio: leerPatrimonio_(),
     bancos: agruparBancos_(saldos),
+    agenteClave: agenteClave_(aj),
     hoy: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')
   };
 }
@@ -1879,18 +1880,7 @@ function agente(token, conversacion, contexto) {
   if (!conv.length || conv[conv.length - 1].rol !== 'yo') return { ok: false, error: 'Escríbeme algo' };
   var d = leerTodo_(), hoy = d.hoy, cfg = agenteCfg_(d.ajustes);
 
-  if (!cfg.motor) {                                                   // sin IA conectada: reglas de siempre
-    var r0 = interpretarTexto_(conv[conv.length - 1].texto, d, hoy);
-    var it0 = r0.items.map(function (x) {
-      var y = { libro: x.libro === 'casa' ? 'casa' : 'personal', f: x.f, tipo: x.tipo, imp: x.imp, cat: x.cat, cta: x.cta, nota: x.nota || '',
-                concepto: x.concepto, quien: x.quien };
-      if (y.libro === 'casa') { y.origen = x.tipo === 'Gasto' ? x.cta : ''; y.destino = x.tipo === 'Gasto' ? '' : x.cta; }
-      else if (x.tipo === 'Ingreso') { y.destino = x.cta; y.origen = ''; } else { y.origen = x.cta; y.destino = ''; }
-      return y;
-    });
-    return { ok: true, motor: 'reglas', respuesta: it0.length ? 'Esto es lo que he entendido (sin IA conectada, solo con reglas):' : (r0.dudas[0] || 'No lo he entendido. La IA aún no está conectada.'),
-             items: it0, avisos: [], preguntas: [], resumen: agenteResumen_(it0), saldos: agenteSaldos_(it0, d), saldosAuto: cfg.saldosAuto };
-  }
+  if (!cfg.motor) return agenteReglas_(conv, d, hoy, cfg, '');
 
   var c = CacheService.getScriptCache(), kd = 'ag_' + hoy, nd = parseInt(c.get(kd) || '0', 10) + 1;
   c.put(kd, String(nd), 21600);
@@ -1902,6 +1892,10 @@ function agente(token, conversacion, contexto) {
     res = cfg.motor === 'claude' ? agenteClaude_(cfg, sis, conv) : agenteGemini_(cfg, sis, conv);
   } catch (e) {
     registrar_('Agente: error', String(e.message || e).slice(0, 200), '');
+    if (/no es válida|caducad/i.test(e.message || '')) {          // clave caducada: no te quedas sin apuntar
+      var k = agenteClave_(d.ajustes);
+      return agenteReglas_(conv, d, hoy, cfg, '🔑 La clave de ' + (k ? k.nombre : 'la IA') + ' ha caducado o no es válida. Habla con Claude para renovarla. Mientras, apunto con reglas: ');
+    }
     return { ok: false, error: e.message || String(e) };
   }
   var nrm = agenteNormalizar_(res || {}, d, hoy);
@@ -1912,6 +1906,20 @@ function agente(token, conversacion, contexto) {
     items: nrm.items, avisos: nrm.avisos, resumen: agenteResumen_(nrm.items),
     saldos: agenteSaldos_(nrm.items, d), saldosAuto: cfg.saldosAuto
   };
+}
+
+/** Sin IA (o con la clave caducada): el intérprete de reglas de siempre. */
+function agenteReglas_(conv, d, hoy, cfg, prefijo) {
+  var r0 = interpretarTexto_(conv[conv.length - 1].texto, d, hoy);
+  var it0 = r0.items.map(function (x) {
+    var y = { libro: x.libro === 'casa' ? 'casa' : 'personal', f: x.f, tipo: x.tipo, imp: x.imp, cat: x.cat, cta: x.cta, nota: x.nota || '',
+              concepto: x.concepto, quien: x.quien };
+    if (y.libro === 'casa') { y.origen = x.tipo === 'Gasto' ? x.cta : ''; y.destino = x.tipo === 'Gasto' ? '' : x.cta; }
+    else if (x.tipo === 'Ingreso') { y.destino = x.cta; y.origen = ''; } else { y.origen = x.cta; y.destino = ''; }
+    return y;
+  });
+  return { ok: true, motor: 'reglas', respuesta: (prefijo || '') + (it0.length ? 'Esto es lo que he entendido (sin IA conectada, solo con reglas):' : (r0.dudas[0] || 'No lo he entendido. La IA aún no está conectada.')),
+           items: it0, avisos: [], preguntas: [], resumen: agenteResumen_(it0), saldos: agenteSaldos_(it0, d), saldosAuto: cfg.saldosAuto };
 }
 
 /** Guarda lo que confirmas: personal → MOVIMIENTOS, casa → CASA, traspasos → TRASPASOS,
@@ -2002,7 +2010,45 @@ function agenteEstado(token) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   var aj = {}; datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) aj[txt_(r[0])] = r[1]; });
   var cfg = agenteCfg_(aj);
-  return { ok: true, motor: cfg.motor || 'reglas', modelo: cfg.motor ? cfg.modelo : '', saldosAuto: cfg.saldosAuto };
+  return { ok: true, motor: cfg.motor || 'reglas', modelo: cfg.motor ? cfg.modelo : '', saldosAuto: cfg.saldosAuto, clave: agenteClave_(aj) };
+}
+
+/** Caducidad de la clave de la IA. La fecha de alta se apunta sola la primera vez que el
+ *  servidor ve una clave nueva (por su huella, nunca la clave). Al cambiar la clave, la
+ *  cuenta empieza de nuevo. AJUSTES agente_clave_dias: 30 por defecto; 0 = no caduca.
+ *  Tres días antes te manda un correo (una sola vez por clave). */
+function agenteClave_(aj) {
+  try {
+    var cfg = agenteCfg_(aj);
+    if (!cfg.motor || !cfg.clave) return null;
+    var dias = parseInt(aj && aj.agente_clave_dias !== '' && aj.agente_clave_dias != null ? aj.agente_clave_dias : 30, 10);
+    if (isNaN(dias)) dias = 30;
+    var p = PropertiesService.getScriptProperties();
+    var huella = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, cfg.clave)).slice(0, 16);
+    var desde = p.getProperty('AGENTE_CLAVE_DESDE');
+    var hoyS = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    if (p.getProperty('AGENTE_CLAVE_HUELLA') !== huella || !desde) {
+      desde = hoyS;
+      p.setProperties({ AGENTE_CLAVE_HUELLA: huella, AGENTE_CLAVE_DESDE: desde });
+    }
+    var nombre = cfg.motor === 'claude' ? 'Claude' : 'Gemini';
+    if (dias <= 0) return { motor: cfg.motor, nombre: nombre, desde: desde, caduca: '', quedan: null };
+    var f = new Date(desde + 'T12:00:00'); f.setDate(f.getDate() + dias);
+    var caduca = Utilities.formatDate(f, TZ, 'yyyy-MM-dd');
+    var quedan = Math.round((new Date(caduca + 'T12:00:00') - new Date(hoyS + 'T12:00:00')) / 86400000);
+    if (quedan <= 3 && p.getProperty('AGENTE_CLAVE_AVISADA') !== huella) {
+      var para = correoAvisos_();
+      if (para) {
+        var fc = caduca.split('-').reverse().join('/');
+        MailApp.sendEmail({ to: para, name: 'Mis Finanzas', subject: '🔑 Mis Finanzas · Renueva la clave de ' + nombre,
+          body: ['La clave de ' + nombre + ' del agente de tu app caduca el ' + fc + '.', '',
+                 'Abre un chat con Claude y dile: «renueva la clave del agente de mis finanzas».', '',
+                 'Mientras tanto la app sigue funcionando: si la clave caduca, el agente apunta con reglas.', '', '— Mis Finanzas'].join('\n') });
+        p.setProperty('AGENTE_CLAVE_AVISADA', huella);
+      }
+    }
+    return { motor: cfg.motor, nombre: nombre, desde: desde, caduca: caduca, quedan: quedan };
+  } catch (e) { console.error('agenteClave_: ' + e.message); return null; }
 }
 
 /** Ejecútala UNA vez desde el editor tras poner la clave: pide el permiso de conexión externa
@@ -2015,6 +2061,8 @@ function probarAgente() {
     ? agenteClaude_(cfg, 'Responde con apuntes vacíos y respuesta «ok».', [{ rol: 'yo', texto: 'prueba' }])
     : agenteGemini_(cfg, 'Responde con apuntes vacíos y respuesta «ok».', [{ rol: 'yo', texto: 'prueba' }]);
   Logger.log('Motor ' + cfg.motor + ' (' + cfg.modelo + ') responde: ' + JSON.stringify(r).slice(0, 200));
+  var k = agenteClave_(aj);
+  Logger.log(k && k.caduca ? 'La clave caduca el ' + k.caduca + ' (quedan ' + k.quedan + ' días). La app te lo recordará.' : 'La clave no tiene caducidad apuntada.');
 }
 
 /** Ejecútala una vez desde el editor: solo pide el permiso de «conectar con un servicio externo»

@@ -148,6 +148,7 @@ th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:50
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));background:var(--ok);
  color:#04130d;padding:10px 16px;border-radius:99px;font-weight:600;z-index:40;max-width:90vw;text-align:center}
 .toast.err{background:var(--bad);color:#fff}
+.toast.largo{border-radius:14px;max-width:min(92vw,460px);font-weight:500;line-height:1.4}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
 .banner{border:1px dashed var(--warn);border-radius:14px;padding:12px;font-size:13px;color:var(--warn);margin-bottom:12px;background:#fbbf2410}
 .centro{display:flex;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;padding:24px calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left))}
@@ -384,7 +385,7 @@ html.teclado .ac-tit{font-size:24px}
 .ag-av{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);box-shadow:0 8px 20px -8px #6366f1}
 .ag-av.gr{width:56px;height:56px;border-radius:18px;font-size:26px;margin:0 auto 12px}
 .ag-tt{flex:1;min-width:0}.ag-tt b{display:block;font-size:16px}
-.ag-tt small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-tt small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);line-height:1.3}
 .ag-tt .pt{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok)}.ag-tt .pt.warn{background:var(--warn)}
 .ag-ic{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:17px;cursor:pointer;display:grid;place-items:center}
 .ag-ic:active{transform:scale(.94)}
@@ -928,6 +929,7 @@ function vInicio(){
   var DA=deudasAh();
   var nLote=(S.asisItems||[]).length;
   var h='<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
+    ((D.agenteClave&&D.agenteClave.quedan<=7)?tarjetaClave():'')+
     '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio personal · te queda</span><span class="chip '+est+'">'+
       (R.ocioQueda<0?'Te has pasado':R.ocioQueda<R.resto*0.25?'Ojo':'Vas bien')+'</span></div>'+
@@ -944,6 +946,7 @@ function vInicio(){
   '</div>'+
   (DA.pend>0.005?'<div class="card" data-tab="ahorro" style="border-color:var(--warn);cursor:pointer"><div class="row"><div><div class="lbl">🐷 Pendiente de reponer a tus ahorros</div><div class="kpi warn">'+eur(DA.pend)+'</div><div class="lbl">'+DA.abiertas.map(function(x){return esc(x.n.replace(/ \(.*\)/,''));}).join(' · ')+'</div></div><span class="chip warn">Ver</span></div></div>':'')+
   (function(){ var AD=adelantos(); return Math.abs(AD.pend)>0.005?'<div class="card" style="border-color:var(--acc)"><div class="row"><div><div class="lbl">🔁 Adelantos por compensar</div><div class="kpi" style="color:var(--acc)">'+eur(AD.pend)+'</div><div class="lbl">'+(AD.pend>0?'Lo pagaste tú y falta que vuelva a tu cuenta (p. ej. el efectivo). No cuenta como gasto tuyo.':'Ha entrado más de lo que adelantaste.')+'</div></div></div></div>':''; })()+
+  ((D.agenteClave&&D.agenteClave.quedan>7)?tarjetaClave():'')+
   '<div class="card"><div class="row"><div><div class="lbl">🧾 Presupuesto sin gastar (fijos y variables)</div><div class="kpi">'+eur(R.nomina)+'</div></div><div class="lbl" style="text-align:right">no es el saldo del banco:<br>es lo que aún te queda por gastar</div></div></div>';
   h+='<div class="cols"><div>';
   h+='<h1>Sobres del periodo</h1><div class="card">'+['fijo','variable','ahorro'].map(function(b){
@@ -1264,6 +1267,16 @@ function grafBarras(series, etiquetas, alto){
 }
 
 /* ── PANEL ── */
+/* Recordatorio de la clave de la IA (iPhone): discreto si falta mucho; en color la última semana. */
+function tarjetaClave(){
+  var k=D.agenteClave; if(!k||!k.caduca) return '';
+  var q=k.quedan, col=q<=0?'var(--bad)':q<=7?'var(--warn)':'';
+  return '<div class="card" id="ag_clave" style="cursor:pointer;padding:10px 14px'+(col?';border-color:'+col:'')+'"><div class="row"><div class="lbl" style="margin:0">🔑 '+
+    (q<=0?'<b style="color:var(--bad)">La clave de '+esc(k.nombre)+' ha caducado</b> · habla con Claude para renovarla'
+         :q<=7?'<b style="color:var(--warn)">Renueva la clave de '+esc(k.nombre)+' en '+q+(q===1?' día':' días')+'</b> · habla con Claude'
+              :'Clave de '+esc(k.nombre)+' hasta el '+dmy(k.caduca)+' · renuévala hablando con Claude')+
+    '</div><span class="chip'+(q<=0?' bad':q<=7?' warn':'')+'">'+(q<=0?'Caducada':q<=7?q+' d':'Info')+'</span></div></div>';
+}
 function vInicioPC(){
   var p=PER[S.p], R=calc(p), DA=deudasAh(), F=fondoPanel(), X=patrimonio();
   var esActual=hoy>=p.ini&&hoy<=p.fin, sNow=esActual?semana(hoy,p):0;
@@ -1304,6 +1317,13 @@ function vInicioPC(){
   if(D.migrar&&D.migrar.length) avisos.push(['bad','⚠️','Apuntes de casa en tu libro personal',D.migrar.length+'','movs']);
   var fs=D.saldos.reduce(function(f,x){return x.fecha>f?x.fecha:f;},'');
   if(fs) avisos.push(['','🏦','Saldos de las cuentas actualizados el',dmy(fs),'patrimonio']);
+  var KC=D.agenteClave;
+  if(KC&&KC.caduca){
+    var kq=KC.quedan, kav=[kq<=0?'bad':kq<=7?'warn':'','🔑',
+      kq<=0?'La clave de '+KC.nombre+' ha caducado · habla con Claude para renovarla':'Renovar la clave de '+KC.nombre+' · habla con Claude',
+      kq<=0?dmy(KC.caduca):kq<=7?'en '+kq+(kq===1?' día':' días'):'el '+dmy(KC.caduca),'__clave'];
+    if(kq<=7) avisos.unshift(kav); else avisos.push(kav);
+  }
   if((S.asisItems||[]).length) avisos.unshift(['warn','📝','Apuntes en la lista sin guardar',S.asisItems.length+'','__lista']);
   h+='<div class="pc-g3">'+
     '<div class="card"><div class="row"><b>🧾 Presupuesto del mes</b><button class="linkb" data-tab="sobres">Ver detalle</button></div>'+
@@ -1316,7 +1336,7 @@ function vInicioPC(){
     '<div class="card"><b>📊 En qué se va el dinero</b>'+(porCat.length?porCat.slice(0,8).map(function(c){
         return '<div class="hbar"><span title="'+esc(c.n)+'">'+esc(limpia(c.n))+'</span><i><em style="width:'+Math.max(2,c.v/maxC*100)+'%"></em></i><b>'+eur(c.v)+'</b></div>'; }).join(''):'<p class="mut">Sin gastos este mes</p>')+'</div>'+
     '<div class="card"><b>🔔 Para revisar</b>'+(avisos.length?avisos.map(function(a){
-        return '<div class="aviso '+a[0]+'" '+(a[4]==='__lista'?'id="as_lista"':'data-tab="'+a[4]+'"')+'><span>'+a[1]+'</span><div>'+a[2]+'</div><b>'+a[3]+'</b></div>'; }).join(''):'<p class="mut">Todo en orden 👌</p>')+'</div>'+
+        return '<div class="aviso '+a[0]+'" '+(a[4]==='__lista'?'id="as_lista"':a[4]==='__clave'?'id="ag_clave"':'data-tab="'+a[4]+'"')+'><span>'+a[1]+'</span><div>'+a[2]+'</div><b>'+a[3]+'</b></div>'; }).join(''):'<p class="mut">Todo en orden 👌</p>')+'</div>'+
   '</div>';
 
   // movimientos del periodo
@@ -1735,13 +1755,13 @@ function render(){
 }
 
 var relojAviso=null;
-function aviso(t,err){
+function aviso(t,err,ms){
   S.toast=''; render();                       // pinta el estado nuevo una sola vez
   var el=document.getElementById('toastFijo');
   if(!el){ el=document.createElement('div'); el.id='toastFijo'; document.body.appendChild(el); }
-  el.className='toast'+(err?' err':''); el.textContent=t; el.style.display='block';
+  el.className='toast'+(err?' err':'')+(ms?' largo':''); el.textContent=t; el.style.display='block';
   clearTimeout(relojAviso);
-  relojAviso=setTimeout(function(){ el.style.display='none'; }, err?3200:1800);
+  relojAviso=setTimeout(function(){ el.style.display='none'; }, ms||(err?3200:1800));
 }
 
 /* ═══════════════ pantalla de acceso ═══════════════ */
@@ -2150,7 +2170,11 @@ function agPintarMotor(){
   var m=$('#ag_motor'); if(!m||!AG.estado) return;
   var e=AG.estado;
   m.innerHTML = e.motor==='reglas' ? '<i class="pt warn"></i>'+(e.antiguo?'Falta instalar el agente en tu servidor · uso reglas':'Sin IA conectada · funciono con reglas')
-    : '<i class="pt"></i>'+(e.motor==='claude'?'Claude':'Gemini')+' · '+esc(e.modelo)+(e.saldosAuto?' · saldos al día':'');
+    : (function(){ var k=e.clave, kq=k&&k.caduca?k.quedan:null, fc=k&&k.caduca?k.caduca.slice(8,10)+'/'+k.caduca.slice(5,7):'';
+        var nm=(e.motor==='claude'?'Claude':'Gemini');
+        if(kq!==null&&kq<=0) return '<i class="pt warn"></i>'+nm+' · <b>clave caducada: habla con Claude</b>';
+        if(kq!==null&&kq<=7) return '<i class="pt warn"></i>'+nm+' · <b>renueva la clave en '+kq+(kq===1?' día':' días')+'</b>';
+        return '<i class="pt"></i>'+nm+(esPC()?' · '+esc(e.modelo):'')+(e.saldosAuto?' · saldos al día':'')+(kq===null?'':' · clave hasta el '+fc); })();
 }
 
 var AG_SUG=['Ayer cené 31,05 en Las Bravas con la nómina','Paula me ha devuelto 27,89 del Alcampo','He pasado 50 € de la nómina al fondo de emergencia','¿Cuánto me queda de ocio esta semana?','He pagado mi parte de la casa de enero'];
@@ -2409,7 +2433,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -2440,6 +2464,7 @@ document.addEventListener('click', function(e){
     return;
   }
   if(t.id==='as_lista'){ S.modal='asisOk'; return render(); }
+  if(t.id==='ag_clave'){ var kc=D.agenteClave||{}; return aviso('🔑 La clave de '+(kc.nombre||'Claude')+(kc.quedan<=0?' caducó el ':' caduca el ')+dmy(kc.caduca)+'. Abre un chat con Claude y dile: «renueva la clave del agente de mis finanzas». Si caduca, el agente sigue apuntando con reglas.',false,7000); }
   if(t.id==='as_mas'){ leerPropuesta(); guardarLote(); return abrirAsistente(S.asisCasa); }
   if(t.id==='as_vaciar'){ S.asisItems=[]; S.ultimoN=0; guardarLote(); S.modal=null; render(); return aviso('Lista vaciada'); }
   if(d.alibro){ leerPropuesta(); var pz=d.alibro.split('|'); cambiarLibro(S.asisItems[+pz[0]], pz[1]==='casa'); guardarLote(); return render(); }
