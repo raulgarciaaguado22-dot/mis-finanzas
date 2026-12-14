@@ -490,7 +490,7 @@ function texto_(v, max) {
 function doGet(e) {
   // La app instalable (PWA) llama aquí con ?api=1 solo para comprobar la conexión.
   if (e && e.parameter && e.parameter.api) {
-    return json_({ ok: true, version: 7, configurado: accesoConfigurado_() });
+    return json_({ ok: true, version: 8, configurado: accesoConfigurado_() });
   }
   return HtmlService.createTemplateFromFile('App').evaluate()
     .setTitle('Mis Finanzas')
@@ -544,7 +544,10 @@ function apiFunciones_() {
     revocarDispositivo: revocarDispositivo,
     estadoSeguridad: estadoSeguridad,
     salir: salir,
-    cerrarTodosLosDispositivos: cerrarTodosLosDispositivos
+    cerrarTodosLosDispositivos: cerrarTodosLosDispositivos,
+    agente: agente,
+    agenteConfirmar: agenteConfirmar,
+    agenteEstado: agenteEstado
   };
 }
 
@@ -1625,4 +1628,391 @@ function abrirApp() {
     HtmlService.createHtmlOutput('<p style="font:15px -apple-system,sans-serif">Ábrela aquí:</p>' +
       '<p><a href="' + url + '" target="_blank" style="font:15px -apple-system,sans-serif">' + url + '</a></p>').setHeight(120),
     'Mis Finanzas');
+}
+
+/* ─────────────────────────────────────────────────────────
+   11. AGENTE (Claude o Gemini)
+   Entiende lo que le cuentas, propone los apuntes con un resumen
+   y solo escribe cuando confirmas. Las claves de la IA viven en
+   Propiedades del script (Configuración del proyecto → Propiedades
+   del script), nunca en el código:
+     ANTHROPIC_API_KEY   clave de la Claude Console
+     GEMINI_API_KEY      (opcional) clave de Google AI Studio
+     AGENTE_MOTOR        claude | gemini   (si falta: el que tenga clave)
+   El modelo se cambia en AJUSTES: agente_modelo_claude / agente_modelo_gemini.
+   ───────────────────────────────────────────────────────── */
+var AGENTE_MAX_DIA = 300;           // llamadas a la IA por día, como freno de gasto
+var CTA_CONJUNTA = 'Cuenta NoCuenta ING Conjunta';
+
+function agenteCfg_(aj) {
+  var p = PropertiesService.getScriptProperties();
+  var kc = p.getProperty('ANTHROPIC_API_KEY') || '', kg = p.getProperty('GEMINI_API_KEY') || '';
+  var motor = (p.getProperty('AGENTE_MOTOR') || '').toLowerCase();
+  if (motor !== 'claude' && motor !== 'gemini') motor = kc ? 'claude' : kg ? 'gemini' : '';
+  aj = aj || {};
+  return {
+    motor: motor,
+    clave: motor === 'claude' ? kc : motor === 'gemini' ? kg : '',
+    modelo: motor === 'gemini' ? (txt_(aj.agente_modelo_gemini) || 'gemini-flash-latest')
+                               : (txt_(aj.agente_modelo_claude) || 'claude-haiku-5-5'),
+    saldosAuto: txt_(aj.agente_saldos_auto || 'SI').toUpperCase() !== 'NO'
+  };
+}
+
+/** Lo que el agente sabe de tu sistema: reglas, cuentas, categorías y datos de ahora. */
+function agentePrompt_(d, ctx, hoy) {
+  var cats = d.cats.map(function (c) { return '- ' + c.n + ' [' + c.g + ' · ' + c.b + (c.p ? ' · presupuesto ' + eur_(c.p) : '') + ']'; }).join('\n');
+  var ctas = d.saldos.map(function (s) { return '- ' + s.n + ': ' + (s.uso || '') + ' · saldo ' + eur_(s.imp) + (s.fecha ? ' (' + s.fecha + ')' : ''); }).join('\n');
+  var fijos = (d.casa.fijos || []).filter(function (f) { return f.activo; })
+    .map(function (f) { return '- ' + f.n + ': Raúl ' + eur_(f.debeR) + ' · Paula ' + eur_(f.debeP); }).join('\n');
+  var ult = d.movs.slice(0, 25).map(function (m) { return m.f + ' · ' + m.tipo + ' · ' + m.cat + ' · ' + m.cta + ' · ' + eur_(m.imp) + (m.nota ? ' · ' + m.nota : ''); }).join('\n');
+  var ultCasa = (d.casa.registro || []).slice(0, 12).map(function (m) { return m.f + ' · ' + m.tipo + ' · ' + m.concepto + ' · ' + m.quien + ' · ' + eur_(m.imp); }).join('\n');
+  var deudas = (d.deudasAhorro || []).map(function (x) { return '- ' + x.n + ': pendiente ' + eur_(x.imp - x.devuelto) + (x.paula ? ' (Paula debe ' + eur_(x.paula) + ')' : ''); }).join('\n');
+  var c = ctx || {};
+  return [
+    'Eres el agente de finanzas personales de Raúl, dentro de su app «Mis Finanzas». Hablas en español de España, de tú, breve y claro.',
+    'Tu trabajo: entender lo que te cuenta (gastos, ingresos, traspasos entre cuentas, aportaciones a la casa, devoluciones de Paula) y convertirlo en apuntes exactos para que todas sus cuentas cuadren al céntimo. También respondes preguntas sobre sus números con los datos de abajo.',
+    'Hoy es ' + hoy + '. Fechas relativas («ayer», «el viernes») se resuelven desde hoy. Si no dice fecha, es hoy.',
+    '',
+    'REGLAS DEL SISTEMA',
+    '1. Hay dos libros separados: «personal» (hoja MOVIMIENTOS) y «casa» (cuenta conjunta con Paula, hoja CASA). Lo de un libro nunca se apunta en el otro.',
+    '2. Mes financiero de nómina a nómina (no el mes natural).',
+    '3. Cada apunte lleva la cuenta de la que SALE el dinero (origen) y/o a la que ENTRA (destino). Usa SOLO nombres exactos de la lista de cuentas.',
+    '   · Gasto: origen = cuenta con la que pagó. · Ingreso: destino = cuenta donde entra.',
+    '   · Ahorro/Inversión: origen = de dónde sale (normalmente la Nómina) y destino = la cuenta de ahorro (p. ej. Fondo Emergencia → Trade Republic). Si el «ahorro» es una compra (Muebles Casa), destino vacío.',
+    '   · Devolución = reponer dinero sacado antes de una hucha de ahorro: origen la cuenta que paga, destino la hucha.',
+    '4. Traspaso entre dos cuentas suyas que NO es gasto ni ahorro (p. ej. pasar el dinero de ocio de la Nómina a la NoCuenta, mover 5 € entre cuentas): libro «traspaso», con origen y destino. No cuenta en el presupuesto.',
+    '5. Dinero que solo pasa por su cuenta (paga algo de Paula y ella se lo devuelve, compras cubiertas con efectivo que ingresará): categoría «Adelantos que se compensan 🔁» (Gasto al pagar, Ingreso cuando vuelve). Si una compra es compartida, su parte va a su categoría real y la de Paula a Adelantos.',
+    '6. Casa: las aportaciones de cada uno son tipo Ingreso por concepto (Hipoteca, Seguro de Hogar, Comunidad…), con quien = Raúl o Paula; cuenta Cuenta NoCuenta ING Conjunta. Si Raúl dice que ha pagado su parte de la casa del mes, desglósala con la tabla de abajo (importes de Raúl). Su aportación sale de la Nómina (origen) salvo que diga otra cosa. Los recibos que cobra el banco en la conjunta son tipo Gasto con quien = Ambos. Categorías de la casa: «Gasto Casa» o «Fondo de Emergencia».',
+    '7. Ocio personal: lo gasta desde la Cuenta NoCuenta ING con la categoría «Ocio Personal 💲». Cenas con amigos → «Cenas 🎁 ».',
+    '8. Nunca inventes importes, cuentas ni categorías. Si falta algo imprescindible o hay dos lecturas razonables, NO propongas ese apunte: pregúntalo en «preguntas» (una línea cada una).',
+    '9. Importe siempre positivo, en euros, con punto decimal (31.05). Copia las categorías EXACTAS de la lista, emojis y espacios incluidos.',
+    '10. En «respuesta» escribe 1-3 frases: qué has entendido o la respuesta a su pregunta. No repitas la lista de apuntes (la app la enseña). No digas que has guardado nada: Raúl lo confirma con un botón.',
+    '',
+    'CATEGORÍAS PERSONALES [grupo · bloque · presupuesto]',
+    cats,
+    '',
+    'CUENTAS (nombre exacto: para qué es · saldo actual)',
+    ctas,
+    '',
+    'CASA · lo que aporta cada uno al mes por concepto',
+    fijos || '(sin datos)',
+    '',
+    'SITUACIÓN DEL PERIODO ACTUAL (calculado por la app)',
+    JSON.stringify(c).slice(0, 4000),
+    '',
+    'PENDIENTE DE REPONER A SUS AHORROS',
+    deudas || '(nada)',
+    '',
+    'ÚLTIMOS APUNTES PERSONALES',
+    ult,
+    '',
+    'ÚLTIMOS APUNTES DE LA CASA',
+    ultCasa
+  ].join('\n');
+}
+
+/** Esquema de la respuesta (el mismo para Claude y Gemini). */
+function agenteEsquema_() {
+  return {
+    type: 'object',
+    properties: {
+      respuesta: { type: 'string', description: 'Texto breve para Raúl' },
+      apuntes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            libro: { type: 'string', enum: ['personal', 'casa', 'traspaso'] },
+            fecha: { type: 'string', description: 'AAAA-MM-DD' },
+            tipo: { type: 'string', enum: ['Ingreso', 'Gasto', 'Ahorro', 'Inversión', 'Devolución'] },
+            categoria: { type: 'string' },
+            concepto: { type: 'string', description: 'Solo casa: Hipoteca 🏡, Luz 💡…' },
+            importe: { type: 'number' },
+            origen: { type: 'string', description: 'Cuenta de la que sale el dinero' },
+            destino: { type: 'string', description: 'Cuenta a la que entra el dinero' },
+            quien: { type: 'string', enum: ['Raúl', 'Paula', 'Ambos'] },
+            nota: { type: 'string' }
+          },
+          required: ['libro', 'fecha', 'importe']
+        }
+      },
+      preguntas: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['respuesta', 'apuntes', 'preguntas']
+  };
+}
+
+function agenteClaude_(cfg, sistema, conv) {
+  var msgs = conv.map(function (m) { return { role: m.rol === 'yo' ? 'user' : 'assistant', content: m.texto }; });
+  var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': cfg.clave, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({
+      model: cfg.modelo, max_tokens: 2500, system: sistema, messages: msgs,
+      tools: [{ name: 'responder', description: 'Respuesta para Raúl con los apuntes propuestos', input_schema: agenteEsquema_() }],
+      tool_choice: { type: 'tool', name: 'responder' }
+    })
+  });
+  var code = r.getResponseCode(), b = {};
+  try { b = JSON.parse(r.getContentText()); } catch (e) {}
+  if (code !== 200) throw new Error(code === 401 ? 'La clave de Claude no es válida' :
+                                    code === 429 ? 'Has llegado al límite de uso de Claude; espera un poco' :
+                                    (b.error && b.error.message) || ('Claude ha respondido ' + code));
+  var t = (b.content || []).filter(function (x) { return x.type === 'tool_use'; })[0];
+  if (!t) throw new Error('Claude no ha devuelto apuntes');
+  return t.input;
+}
+
+function agenteGemini_(cfg, sistema, conv) {
+  var contents = conv.map(function (m) { return { role: m.rol === 'yo' ? 'user' : 'model', parts: [{ text: m.texto }] }; });
+  var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(cfg.modelo) + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-goog-api-key': cfg.clave },
+    payload: JSON.stringify({
+      systemInstruction: { parts: [{ text: sistema }] }, contents: contents,
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: agenteEsquemaGemini_(agenteEsquema_()) }
+    })
+  });
+  var code = r.getResponseCode(), b = {};
+  try { b = JSON.parse(r.getContentText()); } catch (e) {}
+  if (code !== 200) throw new Error(code === 400 && /API key/i.test(r.getContentText()) ? 'La clave de Gemini no es válida' :
+                                    code === 429 ? 'Has llegado al límite gratuito de Gemini; espera un poco' :
+                                    (b.error && b.error.message) || ('Gemini ha respondido ' + code));
+  var txt = (((b.candidates || [])[0] || {}).content || {}).parts;
+  txt = txt && txt[0] && txt[0].text;
+  if (!txt) throw new Error('Gemini no ha devuelto respuesta');
+  return JSON.parse(txt);
+}
+/** Gemini no acepta «description» dentro de enum ni algunos campos: se limpian. */
+function agenteEsquemaGemini_(s) {
+  if (Array.isArray(s)) return s.map(agenteEsquemaGemini_);
+  if (!s || typeof s !== 'object') return s;
+  var o = {};
+  Object.keys(s).forEach(function (k) { o[k] = agenteEsquemaGemini_(s[k]); });
+  return o;
+}
+
+/** Comprueba y completa cada apunte propuesto. No se fía de nada de lo que llega. */
+function agenteNormalizar_(res, d, hoy) {
+  var out = [], avisos = [];
+  var catsP = d.cats.map(function (c) { return c.n; });
+  var ctas = d.saldos.map(function (s) { return s.n; }).concat(d.cuentas || []);
+  var catsCasa = (d.casa.categorias || ['Gasto Casa', 'Fondo de Emergencia']);
+  var busca = function (lista, v) {
+    v = txt_(v); if (!v) return '';
+    if (lista.indexOf(v) >= 0) return v;
+    var n = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9áéíóúñü ]/g, '').replace(/\s+/g, ' ').trim(); };
+    for (var i = 0; i < lista.length; i++) if (n(lista[i]) === n(v)) return lista[i];
+    return null;
+  };
+  (res.apuntes || []).slice(0, 50).forEach(function (a, i) {
+    var n = i + 1, imp = importe_(a.importe), f = fechaValida_(a.fecha) ? String(a.fecha) : (a.fecha ? null : hoy);
+    var libro = ['personal', 'casa', 'traspaso'].indexOf(a.libro) >= 0 ? a.libro : 'personal';
+    var org = busca(ctas, a.origen), dst = busca(ctas, a.destino);
+    if (!imp) return avisos.push('Apunte ' + n + ': importe no válido, no lo incluyo.');
+    if (!f) return avisos.push('Apunte ' + n + ': fecha no válida, no lo incluyo.');
+    if (org === null || dst === null) return avisos.push('Apunte ' + n + ': la cuenta «' + texto_(org === null ? a.origen : a.destino, 40) + '» no existe, no lo incluyo.');
+    var x = { libro: libro, f: f, imp: imp, origen: org || '', destino: dst || '', nota: celda_(a.nota || '', 200) };
+    if (libro === 'traspaso') {
+      if (!org || !dst || org === dst) return avisos.push('Apunte ' + n + ': un traspaso necesita cuenta de origen y de destino distintas.');
+      x.tipo = 'Traspaso';
+    } else if (libro === 'casa') {
+      x.tipo = TIPOS_CASA.indexOf(a.tipo) >= 0 ? a.tipo : null;
+      x.cat = busca(catsCasa, a.categoria || (x.tipo === 'Gasto' ? 'Gasto Casa' : 'Gasto Casa'));
+      x.concepto = celda_(a.concepto || a.categoria || '', 80);
+      x.quien = ['Raúl', 'Paula', 'Ambos'].indexOf(a.quien) >= 0 ? a.quien : (x.tipo === 'Gasto' ? 'Ambos' : 'Raúl');
+      x.cta = (x.tipo === 'Gasto' ? x.origen : x.destino) || CTA_CONJUNTA;
+      if (d.casa.cuentas.indexOf(x.cta) < 0) x.cta = CTA_CONJUNTA;
+      if (x.tipo === 'Gasto' && !x.origen) x.origen = x.cta;
+      if (x.tipo !== 'Gasto' && !x.destino) x.destino = x.cta;
+      if (x.tipo !== 'Gasto' && x.quien === 'Raúl' && !x.origen) x.origen = txt_(d.ajustes.nomina_cuenta) || 'Cuenta Nomina ING';
+      if (!x.tipo) return avisos.push('Apunte ' + n + ': tipo no válido para la casa.');
+      if (!x.cat) return avisos.push('Apunte ' + n + ': categoría de la casa no válida.');
+      if (!x.concepto) return avisos.push('Apunte ' + n + ': falta el concepto de la casa.');
+    } else {
+      x.tipo = TIPOS_PERSONAL.indexOf(a.tipo) >= 0 ? a.tipo : null;
+      x.cat = busca(catsP, a.categoria);
+      if (!x.tipo) return avisos.push('Apunte ' + n + ': tipo no válido.');
+      if (!x.cat) return avisos.push('Apunte ' + n + ': la categoría «' + texto_(a.categoria, 40) + '» no existe, no lo incluyo.');
+      if (x.tipo === 'Gasto') { if (!x.origen) return avisos.push('Apunte ' + n + ': falta con qué cuenta pagaste.'); x.cta = x.origen; }
+      else if (x.tipo === 'Ingreso') { if (!x.destino) return avisos.push('Apunte ' + n + ': falta en qué cuenta entró.'); x.cta = x.destino; }
+      else { x.cta = x.destino || x.origen; if (!x.cta) return avisos.push('Apunte ' + n + ': falta la cuenta.'); }
+    }
+    out.push(x);
+  });
+  return { items: out, avisos: avisos };
+}
+
+/** Cómo quedan los saldos si confirmas: dinero que sale del origen y entra en el destino. */
+function agenteSaldos_(items, d) {
+  var mapa = {}, orden = [];
+  d.saldos.forEach(function (s) { mapa[s.n] = { cuenta: s.n, antes: s.imp, despues: s.imp }; });
+  var mueve = function (c, v) { if (!c || !mapa[c]) return; mapa[c].despues = Math.round((mapa[c].despues + v) * 100) / 100; if (orden.indexOf(c) < 0) orden.push(c); };
+  items.forEach(function (x) {
+    if (x.libro === 'traspaso') { mueve(x.origen, -x.imp); mueve(x.destino, x.imp); return; }
+    if (x.tipo === 'Gasto') { mueve(x.origen, -x.imp); return; }
+    if (x.tipo === 'Ingreso' && x.libro === 'personal') { mueve(x.destino, x.imp); return; }
+    // Ahorro, Inversión, Devolución y aportaciones a la casa: sale del origen (si es suyo) y entra en el destino
+    mueve(x.origen, -x.imp); mueve(x.destino, x.imp);
+  });
+  return orden.map(function (c) { return mapa[c]; });
+}
+
+function agenteResumen_(items) {
+  return items.map(function (x) {
+    var cuando = x.f.split('-').reverse().slice(0, 2).join('/');
+    if (x.libro === 'traspaso') return '🔁 Traspaso · ' + eur_(x.imp) + ' · ' + x.origen.replace(/^Cuenta /, '') + ' → ' + x.destino.replace(/^Cuenta /, '') + ' · ' + cuando + (x.nota ? ' · «' + x.nota + '»' : '');
+    if (x.libro === 'casa') return '🏠 ' + x.tipo + ' casa · ' + eur_(x.imp) + ' · ' + limpiaNombre_(x.concepto) + ' · ' + x.quien + ' · ' + cuando;
+    return x.tipo + ' · ' + eur_(x.imp) + ' · ' + limpiaNombre_(x.cat) + ' · ' + x.cta.replace(/^Cuenta /, '') + ' · ' + cuando + (x.nota ? ' · «' + x.nota + '»' : '');
+  }).join('\n');
+}
+
+/** Conversación: devuelve la respuesta y los apuntes propuestos (sin guardar nada). */
+function agente(token, conversacion, contexto) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  if (!Array.isArray(conversacion) || !conversacion.length) return { ok: false, error: 'Escríbeme algo' };
+  var conv = conversacion.slice(-16).map(function (m) {
+    return { rol: m && m.rol === 'yo' ? 'yo' : 'agente', texto: String((m && m.texto) || '').slice(0, 3000) };
+  }).filter(function (m) { return m.texto.trim(); });
+  while (conv.length && conv[0].rol !== 'yo') conv.shift();          // la IA exige empezar por el usuario
+  if (!conv.length || conv[conv.length - 1].rol !== 'yo') return { ok: false, error: 'Escríbeme algo' };
+  var d = leerTodo_(), hoy = d.hoy, cfg = agenteCfg_(d.ajustes);
+
+  if (!cfg.motor) {                                                   // sin IA conectada: reglas de siempre
+    var r0 = interpretarTexto_(conv[conv.length - 1].texto, d, hoy);
+    var it0 = r0.items.map(function (x) {
+      var y = { libro: x.libro === 'casa' ? 'casa' : 'personal', f: x.f, tipo: x.tipo, imp: x.imp, cat: x.cat, cta: x.cta, nota: x.nota || '',
+                concepto: x.concepto, quien: x.quien };
+      if (y.libro === 'casa') { y.origen = x.tipo === 'Gasto' ? x.cta : ''; y.destino = x.tipo === 'Gasto' ? '' : x.cta; }
+      else if (x.tipo === 'Ingreso') { y.destino = x.cta; y.origen = ''; } else { y.origen = x.cta; y.destino = ''; }
+      return y;
+    });
+    return { ok: true, motor: 'reglas', respuesta: it0.length ? 'Esto es lo que he entendido (sin IA conectada, solo con reglas):' : (r0.dudas[0] || 'No lo he entendido. La IA aún no está conectada.'),
+             items: it0, avisos: [], preguntas: [], resumen: agenteResumen_(it0), saldos: agenteSaldos_(it0, d), saldosAuto: cfg.saldosAuto };
+  }
+
+  var c = CacheService.getScriptCache(), kd = 'ag_' + hoy, nd = parseInt(c.get(kd) || '0', 10) + 1;
+  c.put(kd, String(nd), 21600);
+  if (nd > AGENTE_MAX_DIA) return { ok: false, error: 'Has llegado al máximo de ' + AGENTE_MAX_DIA + ' mensajes por hoy (freno de gasto).' };
+
+  var res;
+  try {
+    var sis = agentePrompt_(d, contexto, hoy);
+    res = cfg.motor === 'claude' ? agenteClaude_(cfg, sis, conv) : agenteGemini_(cfg, sis, conv);
+  } catch (e) {
+    registrar_('Agente: error', String(e.message || e).slice(0, 200), '');
+    return { ok: false, error: e.message || String(e) };
+  }
+  var nrm = agenteNormalizar_(res || {}, d, hoy);
+  return {
+    ok: true, motor: cfg.motor, modelo: cfg.modelo,
+    respuesta: texto_(res.respuesta || '', 1500),
+    preguntas: (res.preguntas || []).slice(0, 6).map(function (p) { return texto_(p, 300); }),
+    items: nrm.items, avisos: nrm.avisos, resumen: agenteResumen_(nrm.items),
+    saldos: agenteSaldos_(nrm.items, d), saldosAuto: cfg.saldosAuto
+  };
+}
+
+/** Guarda lo que confirmas: personal → MOVIMIENTOS, casa → CASA, traspasos → TRASPASOS,
+ *  y mueve los saldos de SALDOS si está activado (agente_saldos_auto = SI). */
+function agenteConfirmar(token, items) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  if (!Array.isArray(items) || !items.length) return { ok: false, error: 'Nada que apuntar' };
+  if (items.length > 50) return { ok: false, error: 'Demasiados apuntes de golpe (máximo 50)' };
+  var d = leerTodo_(), hoy = d.hoy, cfg = agenteCfg_(d.ajustes);
+  // Se vuelve a validar todo, como si llegara de fuera
+  var bruto = items.map(function (x) {
+    return { libro: x.libro, fecha: x.f, tipo: x.tipo === 'Traspaso' ? '' : x.tipo, categoria: x.libro === 'casa' ? x.cat : x.cat,
+             concepto: x.concepto, importe: x.imp, origen: x.origen, destino: x.destino, quien: x.quien, nota: x.nota };
+  });
+  var nrm = agenteNormalizar_({ apuntes: bruto }, d, hoy);
+  if (nrm.avisos.length) return { ok: false, error: nrm.avisos[0] };
+  var L = nrm.items;
+  var pers = L.filter(function (x) { return x.libro === 'personal'; });
+  var casa = L.filter(function (x) { return x.libro === 'casa'; });
+  var tras = L.filter(function (x) { return x.libro === 'traspaso'; });
+  var hecho = [];
+  if (casa.length) {
+    var r1 = guardarCasa(token, casa.map(function (x) { return { f: x.f, concepto: x.concepto, cat: x.cat, tipo: x.tipo, imp: x.imp, cta: x.cta, quien: x.quien }; }));
+    if (!r1.ok) return r1; hecho = hecho.concat(casa);
+  }
+  if (pers.length) {
+    var r2 = guardarMovimientos(token, pers.map(function (x) { return { f: x.f, tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, per: 'Raúl', nota: x.nota }; }));
+    if (!r2.ok) return agenteParcial_(token, hecho, cfg, 'Lo personal no se ha guardado: ' + r2.error);
+    hecho = hecho.concat(pers);
+  }
+  if (tras.length) {
+    var r3 = agenteGuardarTraspasos_(tras);
+    if (!r3.ok) return agenteParcial_(token, hecho, cfg, r3.error);
+    hecho = hecho.concat(tras);
+  }
+  var mov = cfg.saldosAuto ? agenteMoverSaldos_(hecho, d) : [];
+  registrar_('Agente: apuntes guardados', hecho.length + ' apuntes · ' + eur_(hecho.reduce(function (s, x) { return s + x.imp; }, 0)), '');
+  return { ok: true, n: hecho.length, saldos: mov, d: leerTodo_() };
+}
+function agenteParcial_(token, hecho, cfg, error) {
+  var mov = cfg.saldosAuto && hecho.length ? agenteMoverSaldos_(hecho, leerTodo_()) : [];
+  return { ok: false, error: error + (hecho.length ? ' (los ' + hecho.length + ' anteriores sí se han guardado)' : ''), saldos: mov, d: leerTodo_() };
+}
+
+function agenteGuardarTraspasos_(tras) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), h = ss.getSheetByName('TRASPASOS');
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  try {
+    if (!h) {
+      h = ss.insertSheet('TRASPASOS');
+      h.getRange(1, 1, 1, 5).setValues([['Fecha', 'De', 'A', 'Importe', 'Nota']]).setFontWeight('bold');
+      h.setFrozenRows(1);
+    }
+    var filas = tras.map(function (x) { return [x.f, x.origen, x.destino, x.imp, x.nota]; });
+    h.insertRowsBefore(2, filas.length);
+    h.getRange(2, 1, filas.length, 5).setValues(filas);
+    h.getRange(2, 1, filas.length, 1).setNumberFormat('dd/mm/yyyy');
+    h.getRange(2, 4, filas.length, 1).setNumberFormat('#,##0.00" €"');
+    SpreadsheetApp.flush();
+    return { ok: true };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+function agenteMoverSaldos_(items, d) {
+  var cambios = agenteSaldos_(items, d);
+  if (!cambios.length) return [];
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return []; }
+  try {
+    var h = hoja_('SALDOS'), v = datos_('SALDOS'), hoyF = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    cambios.forEach(function (c) {
+      for (var i = 0; i < v.length; i++) if (txt_(v[i][0]) === c.cuenta) {
+        // se suma la diferencia al valor de AHORA (por si cambió mientras confirmabas)
+        var nuevo = Math.round((num_(v[i][3]) + (c.despues - c.antes)) * 100) / 100;
+        h.getRange(i + 2, 4, 1, 2).setValues([[nuevo, hoyF]]);
+        h.getRange(i + 2, 5).setNumberFormat('dd/mm/yyyy');
+        c.despues = nuevo; break;
+      }
+    });
+    SpreadsheetApp.flush();
+    return cambios;
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/** Para la app: qué motor hay conectado. */
+function agenteEstado(token) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var aj = {}; datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) aj[txt_(r[0])] = r[1]; });
+  var cfg = agenteCfg_(aj);
+  return { ok: true, motor: cfg.motor || 'reglas', modelo: cfg.motor ? cfg.modelo : '', saldosAuto: cfg.saldosAuto };
+}
+
+/** Ejecútala UNA vez desde el editor tras poner la clave: pide el permiso de conexión externa
+ *  y comprueba que la clave funciona. No gasta casi nada (una frase). */
+function probarAgente() {
+  var aj = {}; datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) aj[txt_(r[0])] = r[1]; });
+  var cfg = agenteCfg_(aj);
+  if (!cfg.motor) { Logger.log('Falta la clave: Configuración del proyecto → Propiedades del script → ANTHROPIC_API_KEY'); return; }
+  var r = cfg.motor === 'claude'
+    ? agenteClaude_(cfg, 'Responde con apuntes vacíos y respuesta «ok».', [{ rol: 'yo', texto: 'prueba' }])
+    : agenteGemini_(cfg, 'Responde con apuntes vacíos y respuesta «ok».', [{ rol: 'yo', texto: 'prueba' }]);
+  Logger.log('Motor ' + cfg.motor + ' (' + cfg.modelo + ') responde: ' + JSON.stringify(r).slice(0, 200));
 }
