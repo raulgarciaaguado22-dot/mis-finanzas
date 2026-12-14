@@ -1698,7 +1698,7 @@ function agentePartes_(d, ctx, hoy) {
     '7. Ocio: desde Cuenta NoCuenta ING, categoría «Ocio Personal 💲». Cenas con amigos → categoría de cenas.',
     '8. Si no dice la cuenta, usa la CUENTA HABITUAL de esa categoría (tabla de abajo) y NO preguntes: Raúl ve la propuesta y la corrige si hace falta. Las categorías de ahorro no son cuentas: su dinero va a su cuenta habitual. Nunca inventes importes ni categorías; pregunta solo si falta el importe o hay dos lecturas de verdad distintas.',
     '9. Importe positivo en euros con punto (31.05). Categorías EXACTAS de la lista, con emojis y espacios.',
-    '10. «respuesta»: 1-2 frases con lo entendido o la respuesta. No repitas los apuntes ni digas que has guardado (Raúl confirma con un botón).',
+    '10. «respuesta»: 1-2 frases con lo entendido o la respuesta. No repitas los apuntes. No digas «hecho», «anotado» ni «registrado»: es una propuesta que Raúl confirma con un botón.',
     '',
     'CATEGORÍAS PERSONALES [grupo·bloque·presupuesto €]',
     cats,
@@ -1725,7 +1725,7 @@ function agentePartes_(d, ctx, hoy) {
   var ult = d.movs.slice(0, 12).map(function (m) { return m.f + '|' + m.tipo + '|' + m.cat + '|' + m.cta + '|' + num2_(m.imp) + (m.nota ? '|' + String(m.nota).slice(0, 40) : ''); }).join('\n');
   var ultCasa = (d.casa.registro || []).slice(0, 6).map(function (m) { return m.f + '|' + m.tipo + '|' + m.concepto + '|' + m.quien + '|' + num2_(m.imp); }).join('\n');
   var vivo = [
-    'HOY: ' + hoy,
+    'HOY: ' + hoy + ' (' + ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(hoy + 'T12:00:00').getDay()] + ')',
     'SALDOS: ' + saldos,
     'PERIODO ACTUAL: ' + (sit.join(' · ') || '(sin datos)'),
     'GASTADO POR CATEGORÍA: ' + (gastado || '(nada)'),
@@ -1752,6 +1752,14 @@ function agenteHabituales_(d) {
     var p = k.split('\u0001'); out[p[0]] = out[p[0]] || {}; out[p[0]][p[1]] = best;
   });
   return out;
+}
+
+/** Si el mensaje no menciona ninguna fecha, todo va con la fecha de hoy (la IA a veces se despista). */
+function agenteFechas_(items, texto, hoy) {
+  var t = String(texto || '').toLowerCase();
+  var hayFecha = /\b(ayer|anteayer|antes de ayer|anoche|ma[ñn]ana|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo|semana|mes pasado|d[íi]a \d|el \d{1,2}\b|\d{1,2}\/\d{1,2}|hace \d|hace un|hace dos|hace tres|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/.test(t);
+  if (!hayFecha) (items || []).forEach(function (x) { x.f = hoy; });
+  return items;
 }
 
 function num2_(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, ''); }
@@ -1994,6 +2002,7 @@ function agente(token, conversacion, contexto) {
     return { ok: false, error: e.message || String(e) };
   }
   var nrm = agenteNormalizar_(res || {}, d, hoy);
+  agenteFechas_(nrm.items, conv[conv.length - 1].texto, hoy);
   return {
     ok: true, motor: cfg.motor, modelo: cfg.modelo,
     respuesta: texto_(res.respuesta || '', 1500),
@@ -2178,7 +2187,7 @@ function medirAgente() {
       var partes = agentePartes_(d, {}, hoy), antes = agenteUsoMes_().usd || 0, t0 = Date.now();
       var r = agenteClaude_(cfg, partes, [{ rol: 'yo', texto: f }]);
       var gasto = (agenteUsoMes_().usd || 0) - antes; tot += gasto;
-      var n = agenteNormalizar_(r || {}, d, hoy);
+      var n = agenteNormalizar_(r || {}, d, hoy); agenteFechas_(n.items, f, hoy);
       Logger.log((ahorro ? 'AHORRO' : 'NORMAL') + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s · ' + (gasto * 100).toFixed(4) + ' céntimos $ · «' + f + '» → ' +
         n.items.map(function (x) { return x.f + ' ' + x.tipo + ' ' + x.imp + ' ' + x.cat + ' (' + (x.origen || '') + '→' + (x.destino || '') + ')'; }).join(' | ') +
         (r.preguntas && r.preguntas.length ? ' · pregunta: ' + r.preguntas.join(' / ') : '') + ' · «' + String(r.respuesta || '').slice(0, 90) + '»');
