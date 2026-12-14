@@ -1678,6 +1678,12 @@ function agentePartes_(d, ctx, hoy) {
   var ctas = d.saldos.map(function (x) { return '- ' + x.n + (x.uso ? ': ' + x.uso : ''); }).join('\n');
   var fijos = (d.casa.fijos || []).filter(function (f) { return f.activo; })
     .map(function (f) { return '- ' + f.n + ': Raúl ' + num2_(f.debeR) + ' · Paula ' + num2_(f.debeP); }).join('\n');
+  var H = agenteHabituales_(d), nomCats = d.cats.map(function (x) { return x.n; });
+  var ctasOk = d.saldos.map(function (x) { return x.n; }).concat(d.cuentas || []);
+  var hab = nomCats.map(function (n) {
+    var t = Object.keys(H[n] || {}).filter(function (k) { return ctasOk.indexOf(H[n][k]) >= 0; });
+    return t.length ? '- ' + n + ': ' + t.map(function (k) { return k + ' ' + H[n][k]; }).join(' · ') : '';
+  }).filter(String).join('\n');
   var fijo = [
     'Eres el agente de finanzas de Raúl en su app «Mis Finanzas». Español de España, de tú, breve.',
     'Conviertes lo que cuenta (gastos, ingresos, traspasos, aportaciones a la casa, devoluciones de Paula) en apuntes exactos para que todo cuadre al céntimo, y respondes dudas sobre sus números con los datos dados.',
@@ -1689,8 +1695,8 @@ function agentePartes_(d, ctx, hoy) {
     '4. Traspaso entre cuentas suyas que no es gasto ni ahorro (ocio de la Nómina a la NoCuenta, mover dinero): libro «traspaso» con origen y destino. No cuenta en presupuesto.',
     '5. Dinero que solo pasa por su cuenta (paga algo de Paula y se lo devuelve, compras con efectivo que ingresará): categoría «Adelantos que se compensan 🔁» (Gasto al pagar, Ingreso al volver). Compra compartida: su parte a su categoría real, la de Paula a Adelantos.',
     '6. Casa: aportaciones = Ingreso por concepto (Hipoteca, Seguro de Hogar, Comunidad…), quien Raúl o Paula, cuenta Cuenta NoCuenta ING Conjunta; la de Raúl sale de la Nómina salvo que diga otra. «He pagado mi parte de la casa» = desglosa con la tabla CASA (importes de Raúl). Recibos cobrados en la conjunta = Gasto, quien Ambos. Categorías casa: «Gasto Casa» o «Fondo de Emergencia».',
-    '7. Ocio: desde Cuenta NoCuenta ING, categoría «Ocio Personal 💲». Cenas con amigos → «Cenas 🎁 ».',
-    '8. Nunca inventes importes, cuentas ni categorías. Si falta algo imprescindible o hay dos lecturas, no propongas ese apunte: pregúntalo en «preguntas».',
+    '7. Ocio: desde Cuenta NoCuenta ING, categoría «Ocio Personal 💲». Cenas con amigos → categoría de cenas.',
+    '8. Si no dice la cuenta, usa la CUENTA HABITUAL de esa categoría (tabla de abajo) y NO preguntes: Raúl ve la propuesta y la corrige si hace falta. Las categorías de ahorro no son cuentas: su dinero va a su cuenta habitual. Nunca inventes importes ni categorías; pregunta solo si falta el importe o hay dos lecturas de verdad distintas.',
     '9. Importe positivo en euros con punto (31.05). Categorías EXACTAS de la lista, con emojis y espacios.',
     '10. «respuesta»: 1-2 frases con lo entendido o la respuesta. No repitas los apuntes ni digas que has guardado (Raúl confirma con un botón).',
     '',
@@ -1701,7 +1707,10 @@ function agentePartes_(d, ctx, hoy) {
     ctas,
     '',
     'CASA · aportación mensual por concepto (€)',
-    fijos || '(sin datos)'
+    fijos || '(sin datos)',
+    '',
+    'CUENTA HABITUAL POR CATEGORÍA (tipo: cuenta)',
+    hab || '(sin historial)'
   ].join('\n');
   var sit = [];
   [['periodo', 'Periodo'], ['ingresos', 'Ingresos'], ['gastos', 'Gastos'], ['ahorro', 'Ahorro'], ['ocioDisponible', 'Ocio del periodo'],
@@ -1727,6 +1736,22 @@ function agentePartes_(d, ctx, hoy) {
     ultCasa || '(ninguno)'
   ].join('\n');
   return { fijo: fijo, vivo: vivo };
+}
+
+/** Cuenta habitual de cada categoría según tu historial (la más usada en los últimos 300 apuntes).
+ *  Para Gasto es con qué pagas; para Ingreso, dónde entra; para Ahorro/Inversión, dónde se guarda. */
+function agenteHabituales_(d) {
+  var cnt = {};
+  (d.movs || []).slice(0, 300).forEach(function (m) {
+    if (!m.cat || !m.cta) return;
+    var k = m.cat + '\u0001' + m.tipo; cnt[k] = cnt[k] || {}; cnt[k][m.cta] = (cnt[k][m.cta] || 0) + 1;
+  });
+  var out = {};
+  Object.keys(cnt).forEach(function (k) {
+    var best = Object.keys(cnt[k]).sort(function (a, b) { return cnt[k][b] - cnt[k][a]; })[0];
+    var p = k.split('\u0001'); out[p[0]] = out[p[0]] || {}; out[p[0]][p[1]] = best;
+  });
+  return out;
 }
 
 function num2_(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, ''); }
@@ -1855,6 +1880,7 @@ function agenteNormalizar_(res, d, hoy) {
   var catsP = d.cats.map(function (c) { return c.n; });
   var ctas = d.saldos.map(function (s) { return s.n; }).concat(d.cuentas || []);
   var catsCasa = (d.casa.categorias || ['Gasto Casa', 'Fondo de Emergencia']);
+  var H = agenteHabituales_(d);
   var busca = function (lista, v) {
     v = txt_(v); if (!v) return '';
     if (lista.indexOf(v) >= 0) return v;
@@ -1866,6 +1892,17 @@ function agenteNormalizar_(res, d, hoy) {
     var n = i + 1, imp = importe_(a.importe), f = fechaValida_(a.fecha) ? String(a.fecha) : (a.fecha ? null : hoy);
     var libro = ['personal', 'casa', 'traspaso'].indexOf(a.libro) >= 0 ? a.libro : 'personal';
     var org = busca(ctas, a.origen), dst = busca(ctas, a.destino);
+    // «Fondo Emergencia» es una categoría, no una cuenta: si pone una categoría o deja la cuenta vacía, usa la habitual.
+    // Un nombre de cuenta inventado («Banco Falso») se sigue rechazando.
+    var esCat = function (v) { return !!busca(catsP, v); };
+    var orgMal = org === null && esCat(a.origen), dstMal = dst === null && esCat(a.destino);
+    if (libro === 'personal' && (orgMal || dstMal || (!org && !dst && org !== null && dst !== null))) {
+      var hcat = busca(catsP, a.categoria), hab = hcat && H[hcat] && (H[hcat][a.tipo] || H[hcat][Object.keys(H[hcat])[0]]);
+      if (hab && ctas.indexOf(hab) >= 0) {
+        if (a.tipo === 'Gasto') { if (orgMal || !org) org = hab; if (dstMal) dst = ''; }
+        else { if (dstMal || !dst) dst = hab; if (orgMal) org = ''; }
+      } else { if (orgMal) org = ''; if (dstMal) dst = ''; }
+    }
     if (!imp) return avisos.push('Apunte ' + n + ': importe no válido, no lo incluyo.');
     if (!f) return avisos.push('Apunte ' + n + ': fecha no válida, no lo incluyo.');
     if (org === null || dst === null) return avisos.push('Apunte ' + n + ': la cuenta «' + texto_(org === null ? a.origen : a.destino, 40) + '» no existe, no lo incluyo.');
