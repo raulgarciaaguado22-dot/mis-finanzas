@@ -534,6 +534,8 @@ function apiFunciones_() {
     revocarAtajo: revocarAtajo,
     atajoTexto: atajoTexto,
     atajoConfirmar: atajoConfirmar,
+    atajoPago: atajoPago,
+    walletQuitar: walletQuitar,
     cambiarPassword: cambiarPassword,
     prepararDosPasos: prepararDosPasos,
     activarDosPasos: activarDosPasos,
@@ -562,7 +564,10 @@ function doPost(e) {
     // Formato sencillo para Siri / Atajos: {"fn":"atajoTexto","clave":"…","texto":"…"}
     if (b.fn === 'atajoTexto' && !args.length) args = [b.clave, b.texto];
     if (b.fn === 'atajoConfirmar' && !args.length) args = [b.clave, b.id];
+    var pagoAtajo = b.fn === 'atajoPago' && !args.length;           // pago del Wallet: el atajo solo enseña el texto
+    if (pagoAtajo) args = [b.clave, { importe: b.importe, comercio: b.comercio, tarjeta: b.tarjeta, nombre: b.nombre }];
     var r = fns[b.fn].apply(null, args);
+    if (pagoAtajo) return ContentService.createTextOutput(String((r && r.texto) || 'No se ha podido apuntar.'));
     return json_(r === undefined ? { ok: true } : r);
   } catch (err) {
     console.error('doPost: ' + (err && err.stack || err));
@@ -659,6 +664,7 @@ function leerTodo_() {
     patrimonio: leerPatrimonio_(),
     bancos: agruparBancos_(saldos),
     agenteClave: agenteClave_(aj),
+    walletPend: walletPend_(),
     hoy: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')
   };
 }
@@ -1532,6 +1538,140 @@ function atajoConfirmar(clave, id) {
   if (!r.ok) return { ok: false, texto: 'No se ha podido apuntar: ' + (r.error || '') };
   registrar_('Apuntado con Siri', p.items.length + ' movimiento(s)', a.nombre);
   return { ok: true, texto: '✓ Apuntado' + (p.items.length > 1 ? ' (' + p.items.length + ' movimientos)' : '') + '.' };
+}
+
+/* ─────────────────────────────────────────────────────────
+   10b. PAGOS CON APPLE PAY (automatización «Transacción» de Atajos)
+   Cada pago con una tarjeta del Wallet llama aquí con la clave de
+   Atajos: importe, comercio y tarjeta. Se apunta solo (sin IA, gratis):
+   · Cuenta: hoja TARJETAS (nombre en el Wallet → cuenta y libro). Una
+     tarjeta nueva se añade sola a esa hoja para que pongas su cuenta.
+   · Categoría: la de tus apuntes anteriores en ese comercio; si no, las
+     reglas del asistente; si no, la más usada con esa cuenta.
+   · Si algo no es seguro, la nota lleva «(revisar)» y la app te lo pide.
+   · Mismo pago dos veces en 3 minutos: se apunta una sola vez.
+   · Si Apple no pasa el importe, queda pendiente en la app.
+   ───────────────────────────────────────────────────────── */
+var HOJA_TARJETAS = 'TARJETAS';
+
+function tarjetasHoja_() {
+  var ss = ss_(), h = ss.getSheetByName(HOJA_TARJETAS);
+  if (!h) {
+    h = ss.insertSheet(HOJA_TARJETAS);
+    h.getRange(1, 1, 1, 4).setValues([['Tarjeta en el Wallet', 'Cuenta', 'Libro (personal / casa)', 'Notas']]).setFontWeight('bold');
+    h.setFrozenRows(1);
+    try { h.setColumnWidths(1, 4, 230); } catch (e) {}
+  }
+  return h;
+}
+
+/** Nombre de la tarjeta → { cuenta, libro, segura }. Las nuevas se apuntan en TARJETAS. */
+function walletTarjeta_(nombre, d) {
+  var n = celda_(txt_(nombre) || 'Tarjeta sin nombre', 80), h = tarjetasHoja_();
+  var ctas = d.saldos.map(function (s) { return s.n; }).concat(d.cuentas || []).filter(function (c, i, a) { return c && a.indexOf(c) === i; });
+  var u = h.getLastRow(), filas = u < 2 ? [] : h.getRange(2, 1, u - 1, 3).getValues();
+  for (var i = 0; i < filas.length; i++) {
+    if (norm_(filas[i][0]) !== norm_(n)) continue;
+    var c = txt_(filas[i][1]);
+    var lib = /casa/i.test(txt_(filas[i][2])) ? 'casa' : 'personal';
+    return { cuenta: ctas.indexOf(c) >= 0 ? c : '', libro: lib, segura: ctas.indexOf(c) >= 0 };
+  }
+  // Tarjeta nueva: se intenta adivinar por el nombre (solo si una cuenta encaja claramente)
+  var tn = norm_(n).split(' ').filter(function (w) { return w.length > 2; });
+  var punt = ctas.map(function (c) {                       // cuántas palabras de la tarjeta tiene cada cuenta
+    var cw = norm_(c).split(' '); return { c: c, p: tn.filter(function (w) { return cw.indexOf(w) >= 0; }).length, extra: cw.length };
+  }).filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p || a.extra - b.extra; });
+  var g = '';
+  if (punt.length === 1) g = punt[0].c;
+  else if (punt.length > 1 && (punt[0].p > punt[1].p || punt[0].extra < punt[1].extra) &&
+           (/conj/i.test(n) === /conjunta/i.test(punt[0].c))) g = punt[0].c;
+  var libro = /conjunta/i.test(g) ? 'casa' : 'personal';
+  h.appendRow([n, g, libro, 'Añadida sola el ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy') + (g ? '. Comprueba la cuenta.' : '. Escribe aquí su cuenta.')]);
+  return { cuenta: g, libro: libro, segura: false };
+}
+
+/** Categoría para un pago en un comercio: { cat, segura }. */
+function walletCategoria_(comercio, cuenta, imp, d, hoy) {
+  var c = norm_(comercio), w = c.split(' ').filter(function (x) { return x.length >= 4; })[0] || '';
+  var cnt = {}, especial = {};                     // Adelantos y traspasos son excepciones: no se aprenden
+  (d.cats || []).forEach(function (x) { if (x.b === 'traspaso' || x.b === 'ingreso') especial[x.n] = 1; });
+  if (c) (d.movs || []).slice(0, 500).forEach(function (m) {
+    if (m.tipo !== 'Gasto' || !m.nota || especial[m.cat]) return;
+    var nn = norm_(m.nota);
+    if (nn.indexOf(c) >= 0 || (w && nn.indexOf(w) >= 0)) cnt[m.cat] = (cnt[m.cat] || 0) + 1;
+  });
+  var mejor = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0];
+  if (mejor) return { cat: mejor, segura: true };
+  try {
+    var r = interpretarTexto_(num2_(imp) + ' en ' + comercio, d, hoy);
+    var it = r.items[0];
+    if (it && it.libro !== 'casa' && it.tipo === 'Gasto' && it.cat && !especial[it.cat] && it.confianza === 'alta') return { cat: it.cat, segura: true };
+  } catch (e) {}
+  var porCta = {};
+  (d.movs || []).slice(0, 300).forEach(function (m) { if (m.tipo === 'Gasto' && m.cta === cuenta) porCta[m.cat] = (porCta[m.cat] || 0) + 1; });
+  var hab = Object.keys(porCta).sort(function (a, b) { return porCta[b] - porCta[a]; })[0];
+  var ocio = (d.cats.filter(function (x) { return /^ocio personal/i.test(x.n); })[0] || d.cats[0] || {}).n;
+  return { cat: hab || ocio, segura: false };
+}
+
+function walletPend_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('wallet_pend') || '[]'); } catch (e) { return []; } }
+function walletGuardarPend_(l) { PropertiesService.getScriptProperties().setProperty('wallet_pend', JSON.stringify(l.slice(-20))); }
+
+/** La app quita un pago pendiente cuando lo has completado o descartado. */
+function walletQuitar(token, id) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  walletGuardarPend_(walletPend_().filter(function (x) { return x.id !== id; }));
+  return { ok: true, pend: walletPend_() };
+}
+
+/** Lo llama la automatización «Transacción» de Atajos. Devuelve un texto para la notificación. */
+function atajoPago(clave, p) {
+  var a = atajoValido_(clave);
+  if (!a) { Utilities.sleep(600); return { ok: false, texto: '⚠️ La clave del atajo ya no vale. Crea otra en la app: ⋯ → Seguridad.' }; }
+  p = p || {};
+  var bruto = String(p.importe === undefined || p.importe === null ? '' : p.importe);
+  var devolucion = /-\s*\d|\d\s*-|^\s*\(/.test(bruto);                      // importe negativo = devolución del comercio
+  var imp = importe_(bruto.replace(/[^\d,.]/g, ''));
+  var comercio = celda_(txt_(p.comercio) || txt_(p.nombre) || 'Pago con tarjeta', 80);
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) {}
+  try {
+    var d = leerTodo_(), hoy = d.hoy;
+    var t = walletTarjeta_(p.tarjeta, d);
+    var cuenta = t.cuenta || txt_(d.ajustes.wallet_cuenta_defecto) || txt_(d.ajustes.nomina_cuenta) || 'Cuenta Nomina ING';
+    if (!(imp > 0)) {                                                  // Apple a veces no manda el importe
+      var l = walletPend_();
+      l.push({ id: Utilities.getUuid().slice(0, 8), f: hoy, hora: Utilities.formatDate(new Date(), TZ, 'HH:mm'), comercio: comercio, cuenta: cuenta, libro: t.libro });
+      walletGuardarPend_(l);
+      registrar_('Wallet: pago sin importe', comercio, a.nombre);
+      return { ok: false, texto: '⚠️ Apple no ha pasado el importe del pago en ' + comercio + '. Lo tienes en la app para completarlo.' };
+    }
+    var ck = 'wp_' + hash_(norm_(p.tarjeta) + '|' + norm_(comercio) + '|' + imp.toFixed(2), 'wallet').slice(0, 40), cache = CacheService.getScriptCache();
+    if (cache.get(ck)) return { ok: true, repetido: true, texto: '✓ Ya estaba apuntado: ' + eur_(imp) + ' en ' + comercio + '.' };
+    var item, revisar = !t.segura, cat;
+    if (devolucion) {
+      revisar = true;
+      cat = t.libro === 'casa' ? 'Gasto Casa' : ((d.cats.filter(function (x) { return x.n === 'Ingreso Otros'; })[0] || {}).n || 'Ingreso Otros');
+      item = t.libro === 'casa'
+        ? { libro: 'casa', f: hoy, tipo: 'Ingreso', cat: cat, concepto: 'Devolución ' + comercio + ' 📲', imp: imp, destino: cuenta, quien: 'Ambos' }
+        : { libro: 'personal', f: hoy, tipo: 'Ingreso', cat: cat, imp: imp, origen: '', destino: cuenta, nota: 'Devolución ' + comercio + ' 📲 (revisar)' };
+    } else if (t.libro === 'casa') {
+      item = { libro: 'casa', f: hoy, tipo: 'Gasto', cat: 'Gasto Casa', concepto: comercio + ' 📲', imp: imp, origen: cuenta, quien: 'Ambos' };
+      cat = 'Gasto Casa';
+    } else {
+      var k = walletCategoria_(comercio, cuenta, imp, d, hoy);
+      cat = k.cat; revisar = revisar || !k.segura;
+      item = { libro: 'personal', f: hoy, tipo: 'Gasto', cat: cat, imp: imp, origen: cuenta, destino: '',
+               nota: comercio + ' 📲' + (revisar ? ' (revisar)' : '') };
+    }
+    var tk = nuevaSesion_(), r;
+    try { r = agenteConfirmar(tk, [item]); } finally { salir(tk); }
+    if (!r || !r.ok) return { ok: false, texto: '⚠️ No se ha podido apuntar ' + eur_(imp) + ' en ' + comercio + ': ' + ((r && r.error) || 'error') + '. Apúntalo en la app.' };
+    cache.put(ck, '1', 180);
+    registrar_('Wallet: pago apuntado', eur_(imp) + ' · ' + comercio + ' · ' + cuenta, a.nombre);
+    return { ok: true, texto: (devolucion ? '↩️ Devolución de ' : '✓ ') + eur_(imp) + ' en ' + comercio + ' → ' + cat.replace(/\s+$/, '') + ' · ' + cuenta.replace(/^Cuenta /, '') +
+             (t.libro === 'casa' ? ' (casa)' : '') + (revisar ? '\nRevísalo en la app: ' + (!t.segura ? 'tarjeta nueva, pon su cuenta en la hoja TARJETAS.' : 'no estoy seguro de la categoría.') : '') };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
 /* ─────────────────────────────────────────────────────────

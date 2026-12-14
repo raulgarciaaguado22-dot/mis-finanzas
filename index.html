@@ -939,6 +939,7 @@ function vInicio(){
   var h='<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
     '<button class="asis2" id="as_libre">✍️ Apuntar sin IA <small>· gratis, como antes</small></button>'+
     ((D.agenteClave&&D.agenteClave.quedan<=7)?tarjetaClave():'')+
+    tarjetaWallet()+
     '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio personal · te queda</span><span class="chip '+est+'">'+
       (R.ocioQueda<0?'Te has pasado':R.ocioQueda<R.resto*0.25?'Ojo':'Vas bien')+'</span></div>'+
@@ -1277,6 +1278,17 @@ function grafBarras(series, etiquetas, alto){
 
 /* ── PANEL ── */
 /* Recordatorio de la clave de la IA (iPhone): discreto si falta mucho; en color la última semana. */
+/* Pagos del Wallet (Apple Pay): los que hay que revisar y los que llegaron sin importe. */
+function walletRevisar(){ return (D.movs||[]).filter(function(m){ return /\(revisar\)/i.test(m.nota||''); }); }
+function tarjetaWallet(){
+  var R=walletRevisar(), P=D.walletPend||[]; if(!R.length&&!P.length) return '';
+  return '<div class="card" style="border-color:var(--warn)"><div class="lbl" style="margin:0 0 6px">📲 Pagos con Apple Pay por revisar</div>'+
+    P.map(function(x){ return '<div class="line" data-wpend="'+esc(x.id)+'" style="cursor:pointer"><div class="n"><b>⚠️ '+esc(x.comercio)+'</b>'+
+      '<small>'+dcorta(x.f)+' '+esc(x.hora||'')+' · Apple no pasó el importe · toca para completarlo</small></div>'+
+      '<button class="nav" data-wquitar="'+esc(x.id)+'" aria-label="Descartar" style="width:30px;height:30px;font-size:13px">✕</button></div>'; }).join('')+
+    R.slice(0,6).map(movLine).join('')+
+    (R.length?'<p class="lbl" style="margin:6px 0 0">Toca uno para corregir categoría o cuenta; al guardarlo deja de salir aquí.</p>':'')+'</div>';
+}
 function tarjetaClave(){
   var k=D.agenteClave; if(!k||!k.caduca) return '';
   var q=k.quedan, col=q<=0?'var(--bad)':q<=7?'var(--warn)':'';
@@ -1333,6 +1345,8 @@ function vInicioPC(){
       kq<=0?dmy(KC.caduca):kq<=7?'en '+kq+(kq===1?' día':' días'):'el '+dmy(KC.caduca),'__clave'];
     if(kq<=7) avisos.unshift(kav); else avisos.push(kav);
   }
+  var nWR=walletRevisar().length+(D.walletPend||[]).length;
+  if(nWR) avisos.unshift(['warn','📲','Pagos con Apple Pay por revisar',nWR+'','__wallet']);
   if((S.asisItems||[]).length) avisos.unshift(['warn','📝','Apuntes en la lista sin guardar',S.asisItems.length+'','__lista']);
   h+='<div class="pc-g3">'+
     '<div class="card"><div class="row"><b>🧾 Presupuesto del mes</b><button class="linkb" data-tab="sobres">Ver detalle</button></div>'+
@@ -1345,7 +1359,7 @@ function vInicioPC(){
     '<div class="card"><b>📊 En qué se va el dinero</b>'+(porCat.length?porCat.slice(0,8).map(function(c){
         return '<div class="hbar"><span title="'+esc(c.n)+'">'+esc(limpia(c.n))+'</span><i><em style="width:'+Math.max(2,c.v/maxC*100)+'%"></em></i><b>'+eur(c.v)+'</b></div>'; }).join(''):'<p class="mut">Sin gastos este mes</p>')+'</div>'+
     '<div class="card"><b>🔔 Para revisar</b>'+(avisos.length?avisos.map(function(a){
-        return '<div class="aviso '+a[0]+'" '+(a[4]==='__lista'?'id="as_lista"':a[4]==='__clave'?'id="ag_clave"':'data-tab="'+a[4]+'"')+'><span>'+a[1]+'</span><div>'+a[2]+'</div><b>'+a[3]+'</b></div>'; }).join(''):'<p class="mut">Todo en orden 👌</p>')+'</div>'+
+        return '<div class="aviso '+a[0]+'" '+(a[4]==='__lista'?'id="as_lista"':a[4]==='__clave'?'id="ag_clave"':a[4]==='__wallet'?'id="wl_ver"':'data-tab="'+a[4]+'"')+'><span>'+a[1]+'</span><div>'+a[2]+'</div><b>'+a[3]+'</b></div>'; }).join(''):'<p class="mut">Todo en orden 👌</p>')+'</div>'+
   '</div>';
 
   // movimientos del periodo
@@ -1478,7 +1492,7 @@ function guardarEdicion(){
   var m={f:$('#em_f').value,tipo:$('#em_tipo').value,cat:$('#em_cat').value,cta:$('#em_cta').value,imp:num($('#em_imp').value)};
   if(!(m.imp>0)) return errModal('Revisa el importe');
   if(casa){ m.concepto=$('#em_con').value; m.quien=$('#em_quien').value; if(!m.concepto.trim()) return errModal('Falta el concepto'); }
-  else { m.nota=$('#em_nota').value; m.per=x.per||'Raúl'; }
+  else { m.nota=$('#em_nota').value.replace(/\s*\(revisar\)/ig,''); m.per=x.per||'Raúl'; }
   boton('#em_ok','Guardando…');
   google.script.run.withSuccessHandler(function(r){
     boton('#em_ok');
@@ -1541,6 +1555,10 @@ function modal(){
       '<button class="btn sec" id="as_manual">＋ Añadir uno a mano</button>'+
       '<button class="btn sec" id="as_ia" style="margin-top:8px">✨ Que lo entienda el agente IA</button>'+
       '<p class="lbl" style="text-align:center;margin:6px 0 0">Si no lo pilla sin IA, pásaselo al agente con lo que hayas escrito.</p></div></div>';
+  }
+  if(S.modal==='wallet'){
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">📲 Pagos con Apple Pay por revisar</b><button class="nav" data-close>✕</button></div>'+
+      (tarjetaWallet()||'<p class="mut">Todo revisado 👌</p>')+'</div></div>';
   }
   if(S.modal==='asisOk'){
     var IT=S.asisItems||[];
@@ -2374,6 +2392,11 @@ function enviarAsis(){
   }).withFailureHandler(function(e){ boton('#as_go'); errModal('Error: '+e.message); })
     .interpretar(S.token, S.asisCasa&&!/conjunta|casa/i.test(txt) ? txt+' (cuenta conjunta)' : txt);
 }
+function walletQuitar(id,avisar){
+  D.walletPend=(D.walletPend||[]).filter(function(x){ return x.id!==id; }); render();
+  google.script.run.withSuccessHandler(function(r){ if(r&&r.ok){ D.walletPend=r.pend||[]; render(); if(avisar) aviso('Pago descartado'); } })
+    .withFailureHandler(function(){}).walletQuitar(S.token,id);
+}
 function pasarAlAgente(txt){
   S.modal=null; render(); agAbrir();
   setTimeout(function(){ var ta=$('#ag_txt'); if(!ta) return; if(txt){ ta.value=txt; agEnviar(); } else ta.focus(); },260);
@@ -2425,6 +2448,7 @@ function confirmarAsis(){
     var tot=IT.reduce(function(s,x){ return s+x.imp; },0);
     var nc=IT.filter(function(x){return x.libro==='casa';}).length;
     S.modal=null; S.asisItems=[]; S.ultimoN=0; guardarLote();
+    if(S.wpend){ walletQuitar(S.wpend,false); S.wpend=null; }
     aviso('✓ Apuntado'+(IT.length>1?' '+IT.length+' movimientos':'')+' · '+eur(tot)+(nc&&nc<IT.length?' (personal y casa)':''));
   }).withFailureHandler(function(e){ boton('#as_ok'); errModal('Error: '+e.message); })
     .apuntar(S.token, IT);
@@ -2457,7 +2481,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,[data-repon],#rp_ok,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -2493,6 +2517,14 @@ document.addEventListener('click', function(e){
     return;
   }
   if(t.id==='as_lista'){ S.modal='asisOk'; return render(); }
+  if(t.id==='wl_ver'){ S.modal='wallet'; return render(); }
+  if(t.dataset&&t.dataset.wquitar){ e.stopPropagation(); return walletQuitar(t.dataset.wquitar,true); }
+  if(t.dataset&&t.dataset.wpend){
+    var wp=(D.walletPend||[]).filter(function(x){ return x.id===t.dataset.wpend; })[0]; if(!wp) return;
+    S.wpend=wp.id; abrirAsistente(wp.libro==='casa');
+    var ta=$('#as_txt'); if(ta){ ta.value=' € en '+wp.comercio+' con '+wp.cuenta; setTimeout(function(){ try{ ta.setSelectionRange(0,0); }catch(x){} },80); }
+    return;
+  }
   if(t.id==='ag_clave'){ var kc=D.agenteClave||{}; return aviso('🔑 La clave de '+(kc.nombre||'Claude')+(kc.quedan<=0?' caducó el ':' caduca el ')+dmy(kc.caduca)+'. Abre un chat con Claude y dile: «renueva la clave del agente de mis finanzas». Si caduca, el agente sigue apuntando con reglas.',false,7000); }
   if(t.id==='as_mas'){ leerPropuesta(); guardarLote(); return abrirAsistente(S.asisCasa); }
   if(t.id==='as_vaciar'){ S.asisItems=[]; S.ultimoN=0; guardarLote(); S.modal=null; render(); return aviso('Lista vaciada'); }
