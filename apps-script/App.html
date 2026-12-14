@@ -23,6 +23,16 @@ html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-s
 #app{max-width:var(--max);margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));min-height:100vh;min-height:100dvh}
 h1{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:22px 0 10px;font-weight:600}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+/* iPhone instalado: iOS difumina la franja de la barra de estado; la cabecera empieza claramente por debajo */
+@media (max-width:899px) and (pointer:coarse){
+  .top{padding-top:calc(max(env(safe-area-inset-top),44px) + 32px);padding-bottom:12px;
+       box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(0 -100vmax)}
+  .top::after{content:"";position:absolute;left:-100vmax;right:-100vmax;bottom:0;height:1px;background:var(--line)}
+  .top .t b{font-size:19px;line-height:1.2}
+  .top .t small{display:block;margin-top:2px}
+  .acceso .ac-tema{top:calc(max(env(safe-area-inset-top),44px) + 30px)}
+  .acceso .ac-escena{padding-top:calc(max(env(safe-area-inset-top),44px) + 36px)}
+}
 .top .t{text-align:center;flex:1;min-width:0}
 .top .t b{display:block;font-size:18px}.top .t small{color:var(--mut);font-size:12px}
 .nav{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:18px;flex:none;cursor:pointer}
