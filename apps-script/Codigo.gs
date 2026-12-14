@@ -2016,3 +2016,10 @@ function probarAgente() {
     : agenteGemini_(cfg, 'Responde con apuntes vacíos y respuesta «ok».', [{ rol: 'yo', texto: 'prueba' }]);
   Logger.log('Motor ' + cfg.motor + ' (' + cfg.modelo + ') responde: ' + JSON.stringify(r).slice(0, 200));
 }
+
+/** Ejecútala una vez desde el editor: solo pide el permiso de «conectar con un servicio externo»
+ *  (necesario para hablar con Claude o Gemini). No envía ningún dato tuyo. */
+function permitirAgente() {
+  var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/models', { method: 'get', muteHttpExceptions: true });
+  Logger.log('Permiso de conexión externa concedido (respuesta ' + r.getResponseCode() + ', 401 es normal sin clave).');
+}
