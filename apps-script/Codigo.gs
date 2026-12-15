@@ -646,7 +646,7 @@ function leerTodo_() {
   datos_('SALDOS').forEach(function (r) {
     if (!txt_(r[0])) return;
     saldos.push({ n: txt_(r[0]), banco: txt_(r[1]), uso: txt_(r[2]), imp: num_(r[3]),
-                  fecha: iso_(r[4]), conjunta: txt_(r[5]).toUpperCase() === 'SI' });
+                  fecha: iso_(r[4]), conjunta: txt_(r[5]).toUpperCase() === 'SI', app: iso_(r[6]) });
   });
 
   var movs = [];
@@ -860,9 +860,12 @@ function leerAjuste_(clave) {
    6b. ESCRIBIR
    ───────────────────────────────────────────────────────── */
 
-/** Movimientos personales. Entran SIEMPRE arriba del todo. */
+/** Movimientos personales. Entran SIEMPRE arriba del todo y mueven el saldo de su cuenta. */
 function guardarMovimientos(token, lista) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
+  return guardarMovimientos_(lista, true);
+}
+function guardarMovimientos_(lista, moverSaldo) {
   if (!Array.isArray(lista) || !lista.length) return { ok: false, error: 'Nada que guardar' };
   if (lista.length > 50) return { ok: false, error: 'Demasiados movimientos de golpe (máximo 50)' };
 
@@ -889,8 +892,11 @@ function guardarMovimientos(token, lista) {
     h.getRange(2, 9, n, 1).setNumberFormat('#,##0.00" €"');
     rellenarFormulas_(h, n);
     SpreadsheetApp.flush();
-    return { ok: true, n: n, d: leerTodo_() };
   } finally { try { lock.releaseLock(); } catch (e) {} }
+  var mov = moverSaldo ? saldosAplicar_([].concat.apply([], filas.map(function (r) {
+    return efectosMov_({ f: iso_(r[0]), tipo: r[5], cta: r[7], imp: r[8] });
+  }))) : [];
+  return { ok: true, n: filas.length, saldos: mov, d: leerTodo_() };
 }
 
 /* ── Editar y borrar apuntes desde la app ────────────────────
@@ -937,6 +943,8 @@ function editarMovimiento(token, fila, huella, m) {
     h.getRange(fila, 9).setNumberFormat('#,##0.00" €"');
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
+  saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]) }, -1)
+    .concat(efectosMov_({ f: iso_(f), tipo: m.tipo, cta: txt_(m.cta), imp: imp })));
   registrar_('Movimiento editado', 'fila ' + fila + ' · ' + m.tipo + ' ' + eur_(imp) + ' ' + txt_(m.cat), '');
   return { ok: true, d: leerTodo_() };
 }
@@ -954,6 +962,7 @@ function borrarMovimiento(token, fila, huella) {
     h.deleteRow(fila);
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
+  saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]) }, -1));
   registrar_('Movimiento borrado', iso_(r[0]) + ' · ' + txt_(r[5]) + ' ' + eur_(num_(r[8])) + ' · ' + txt_(r[6]) + ' · ' + txt_(r[10]), '');
   return { ok: true, d: leerTodo_() };
 }
@@ -1063,6 +1072,52 @@ function guardarPresupuesto(token, categoria, importe, bloque) {
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
+/* ── Saldos vivos ────────────────────────────────────────────
+   Cada apunte mueve el saldo de su cuenta en SALDOS, venga de donde venga (formulario,
+   asistente sin IA, agente, Apple Pay, editar o borrar). Solo cuentan los apuntes con fecha
+   igual o posterior a la del saldo que diste del banco (columna E): lo anterior ya está
+   dentro de ese saldo. La fecha del banco no se toca; la columna G dice hasta cuándo lo
+   ha puesto al día la app. AJUSTES agente_saldos_auto = NO lo apaga. */
+var AJ_SALDOS_ = null;   // AJUSTES leídos una vez por ejecución
+function efectosMov_(m, signo) {
+  if (!AJ_SALDOS_) { AJ_SALDOS_ = {}; try { datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) AJ_SALDOS_[txt_(r[0])] = r[1]; }); } catch (e) {} }
+  var aj = AJ_SALDOS_;
+  var nom = txt_(aj.nomina_cuenta) || 'Cuenta Nomina ING', ocio = txt_(aj.ocio_cuenta) || 'Cuenta NoCuenta ING';
+  var imp = Math.abs(num_(m.imp)) * (signo || 1), c = txt_(m.cta), f = iso_(m.f), out = [];
+  if (!c || !imp || !f) return out;
+  if (m.tipo === 'Gasto') out.push({ c: c, v: -imp, f: f });
+  else if (m.tipo === 'Ingreso') out.push({ c: c, v: imp, f: f });
+  else if (c === nom || c === ocio) out.push({ c: c, v: -imp, f: f });   // «ahorro» que es una compra (Muebles Casa)
+  else { out.push({ c: c, v: imp, f: f }); out.push({ c: nom, v: -imp, f: f }); }   // ahorro que entra en su hucha desde la Nómina
+  return out;
+}
+function saldosAutoActivo_() {
+  var on = true;
+  try { datos_('AJUSTES').forEach(function (r) { if (txt_(r[0]) === 'agente_saldos_auto') on = txt_(r[1] || 'SI').toUpperCase() !== 'NO'; }); } catch (e) {}
+  return on;
+}
+/** Aplica [{c, v, f}] a SALDOS. Devuelve [{cuenta, antes, despues}]. */
+function saldosAplicar_(efs) {
+  if (!efs || !efs.length || !saldosAutoActivo_()) return [];
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return []; }
+  try {
+    var h = hoja_('SALDOS'), v = datos_('SALDOS'), hoyF = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), out = [];
+    for (var i = 0; i < v.length; i++) {
+      var n = txt_(v[i][0]), desde = iso_(v[i][4]), delta = 0, ult = iso_(v[i][6]);
+      efs.forEach(function (e) { if (e.c === n && (!desde || e.f >= desde)) { delta += e.v; if (e.f > ult) ult = e.f; } });
+      delta = Math.round(delta * 100) / 100;
+      if (!delta) continue;
+      var antes = num_(v[i][3]), nuevo = Math.round((antes + delta) * 100) / 100;
+      h.getRange(i + 2, 4).setValue(nuevo).setNumberFormat('#,##0.00" €"');
+      h.getRange(i + 2, 7).setValue(ult > hoyF ? ult : hoyF);
+      out.push({ cuenta: n, antes: antes, despues: nuevo });
+    }
+    SpreadsheetApp.flush();
+    return out;
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
 /** Saldo real de una cuenta. */
 function guardarSaldo(token, cuenta, importe, fechaIso) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
@@ -1077,6 +1132,7 @@ function guardarSaldo(token, cuenta, importe, fechaIso) {
       if (txt_(v[i][0]) === txt_(cuenta)) {
         h.getRange(i + 2, 4, 1, 2).setValues([[imp, f]]);
         h.getRange(i + 2, 5).setNumberFormat('dd/mm/yyyy');
+        h.getRange(i + 2, 7).setValue('');            // saldo nuevo del banco: la app empieza a contar desde aquí
         SpreadsheetApp.flush();
         return { ok: true, d: leerTodo_() };
       }
@@ -2100,16 +2156,18 @@ function agenteNormalizar_(res, d, hoy) {
 /** Cómo quedan los saldos si confirmas: dinero que sale del origen y entra en el destino. */
 function agenteSaldos_(items, d) {
   var mapa = {}, orden = [];
-  d.saldos.forEach(function (s) { mapa[s.n] = { cuenta: s.n, antes: s.imp, despues: s.imp }; });
-  var mueve = function (c, v) { if (!c || !mapa[c]) return; mapa[c].despues = Math.round((mapa[c].despues + v) * 100) / 100; if (orden.indexOf(c) < 0) orden.push(c); };
+  d.saldos.forEach(function (s) { mapa[s.n] = { cuenta: s.n, antes: s.imp, despues: s.imp, desde: s.fecha }; });
+  var fx = '';
+  var mueve = function (c, v) { if (!c || !mapa[c] || (mapa[c].desde && fx < mapa[c].desde)) return; mapa[c].despues = Math.round((mapa[c].despues + v) * 100) / 100; if (orden.indexOf(c) < 0) orden.push(c); };
   items.forEach(function (x) {
+    fx = x.f || '';
     if (x.libro === 'traspaso') { mueve(x.origen, -x.imp); mueve(x.destino, x.imp); return; }
     if (x.tipo === 'Gasto') { mueve(x.origen, -x.imp); return; }
     if (x.tipo === 'Ingreso' && x.libro === 'personal') { mueve(x.destino, x.imp); return; }
     // Ahorro, Inversión, Devolución y aportaciones a la casa: sale del origen (si es suyo) y entra en el destino
     mueve(x.origen, -x.imp); mueve(x.destino, x.imp);
   });
-  return orden.map(function (c) { return mapa[c]; });
+  return orden.map(function (c) { return { cuenta: mapa[c].cuenta, antes: mapa[c].antes, despues: mapa[c].despues }; });
 }
 
 function agenteResumen_(items) {
@@ -2203,7 +2261,7 @@ function agenteConfirmar(token, items) {
     if (!r1.ok) return r1; hecho = hecho.concat(casa);
   }
   if (pers.length) {
-    var r2 = guardarMovimientos(token, pers.map(function (x) { return { f: x.f, tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, per: 'Raúl', nota: x.nota }; }));
+    var r2 = guardarMovimientos_(pers.map(function (x) { return { f: x.f, tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, per: 'Raúl', nota: x.nota }; }), false);
     if (!r2.ok) return agenteParcial_(token, hecho, cfg, 'Lo personal no se ha guardado: ' + r2.error);
     hecho = hecho.concat(pers);
   }
@@ -2242,24 +2300,16 @@ function agenteGuardarTraspasos_(tras) {
 }
 
 function agenteMoverSaldos_(items, d) {
-  var cambios = agenteSaldos_(items, d);
-  if (!cambios.length) return [];
-  var lock = LockService.getScriptLock();
-  try { lock.waitLock(20000); } catch (e) { return []; }
-  try {
-    var h = hoja_('SALDOS'), v = datos_('SALDOS'), hoyF = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-    cambios.forEach(function (c) {
-      for (var i = 0; i < v.length; i++) if (txt_(v[i][0]) === c.cuenta) {
-        // se suma la diferencia al valor de AHORA (por si cambió mientras confirmabas)
-        var nuevo = Math.round((num_(v[i][3]) + (c.despues - c.antes)) * 100) / 100;
-        h.getRange(i + 2, 4, 1, 2).setValues([[nuevo, hoyF]]);
-        h.getRange(i + 2, 5).setNumberFormat('dd/mm/yyyy');
-        c.despues = nuevo; break;
-      }
-    });
-    SpreadsheetApp.flush();
-    return cambios;
-  } finally { try { lock.releaseLock(); } catch (e) {} }
+  var efs = [];
+  items.forEach(function (x) {
+    var f = x.f || '';
+    var e = function (c, v) { if (c) efs.push({ c: c, v: v, f: f }); };
+    if (x.libro === 'traspaso') { e(x.origen, -x.imp); e(x.destino, x.imp); return; }
+    if (x.tipo === 'Gasto') { e(x.origen, -x.imp); return; }
+    if (x.tipo === 'Ingreso' && x.libro === 'personal') { e(x.destino, x.imp); return; }
+    e(x.origen, -x.imp); e(x.destino, x.imp);
+  });
+  return saldosAplicar_(efs);
 }
 
 /** Para la app: qué motor hay conectado. */
