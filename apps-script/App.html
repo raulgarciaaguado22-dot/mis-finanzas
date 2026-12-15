@@ -125,6 +125,8 @@ table.pt tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 table.pt tr.hoy td{color:var(--acc);font-weight:600}
 .ocio1 .big{font-size:44px;margin:4px 0 6px}
 .ocio1 .big.ok{color:var(--ok)}
+.ocio-pasar{margin:8px 0 4px;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.4;background:color-mix(in srgb,var(--acc) 12%,transparent);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent)}
+.ocio-pasar.neg{background:var(--card2);border-color:var(--line)}
 .ocio-sem{margin:10px 0 4px;padding:10px 12px;background:var(--card2);border-radius:12px;font-size:15px}
 details.cuadre{margin:10px 0 6px;border:1px solid var(--line);border-radius:12px;padding:0 12px}
 details.cuadre summary{cursor:pointer;padding:12px 0;font-weight:600;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px}
@@ -649,11 +651,24 @@ function marcarConflictos(){
 }
 
 /* ═══════════════ cálculos ═══════════════ */
+/** Presupuesto solo para un mes: AJUSTES «presupuesto_AAAA-MM» = «Cenas 🎁 = 89,39 ; Otra = 10».
+ *  El presupuesto mensual de siempre (PRESUPUESTOS) no cambia para los demás meses. */
+function presMes(p){
+  var k='presupuesto_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes, o={};
+  String(A[k]||'').split(';').forEach(function(x){
+    var i=x.lastIndexOf('='); if(i<0) return;
+    var n=x.slice(0,i).trim(), v=parseFloat(x.slice(i+1).trim().replace(/\./g,'').replace(',','.'));
+    if(n&&isFinite(v)) o[n]=v;
+  });
+  return o;
+}
 function calc(p){
+  var PM=presMes(p);
+  function pr(n){ return PM[n]!==undefined?PM[n]:((CAT[n]||{}).p||0); }
   var ms=D.movs.filter(function(m){ return m.f>=p.ini&&m.f<=p.fin&&m.amb!=='Casa'; });
   var R={ms:ms,ingresos:0,fijo:0,variable:0,otros:0,ahorro:0,ocio:0,retiradas:0,devol:0,sem:[0,0,0,0,0],cat:{}};
-  function add(n,v,b){ if(!R.cat[n]) R.cat[n]={n:n,b:b,act:0,pres:(CAT[n]||{}).p||0}; R.cat[n].act+=v; }
-  D.cats.forEach(function(c){ if(['fijo','variable','ahorro'].indexOf(c.b)>=0 && c.p>0) add(c.n,0,c.b); });
+  function add(n,v,b){ if(!R.cat[n]) R.cat[n]={n:n,b:b,act:0,pres:pr(n),mes:PM[n]!==undefined}; R.cat[n].act+=v; }
+  D.cats.forEach(function(c){ if(['fijo','variable','ahorro'].indexOf(c.b)>=0 && (c.p>0||PM[c.n]>0)) add(c.n,0,c.b); });
   ms.forEach(function(m){
     var c=CAT[m.cat], b=c&&c.b;
     if(m.tipo==='Ingreso'){ if(b==='ingreso') R.ingresos+=m.imp; return; }
@@ -667,7 +682,7 @@ function calc(p){
     else if(b==='ahorro'){ R.retiradas+=m.imp; }
     else { R.otros+=m.imp; add(m.cat,m.imp,'otros'); }
   });
-  function sum(b){ return D.cats.filter(function(c){return c.b===b;}).reduce(function(s,c){return s+c.p;},0); }
+  function sum(b){ return D.cats.filter(function(c){return c.b===b;}).reduce(function(s,c){return s+pr(c.n);},0); }
   R.presFijo=sum('fijo'); R.presVar=sum('variable'); R.presAhorro=sum('ahorro');
   R.resto    = R.ingresos-R.presFijo-R.presVar-R.ahorro-R.devol;
   R.semPres  = R.resto/5;
@@ -697,6 +712,8 @@ function ocioBanco(p,R){
   K.inicio=Math.round((K.saldo+K.ocio+K.tOtros-K.entradas)*100)/100;
   K.semRest=Math.max(1,5-semana(hoy,p)+1);
   K.porSemana=K.saldo/K.semRest;
+  K.plan=Math.round((R.resto-R.ocio)*100)/100;          // lo que el presupuesto deja para ocio
+  K.pasar=Math.round((K.plan-K.saldo)*100)/100;         // > 0: falta pasarlo de la Nómina; < 0: sobra en la cuenta
   R.nc=K; R.ocioQueda=K.saldo;
 }
 
@@ -889,8 +906,8 @@ function vSobres(){
     var h='<div class="card" style="padding:6px 14px"><table class="pt"><tr><th>Categoría</th>'+(modo==='ing'?'':'<th>Presup.</th>')+'<th>'+(modo==='ing'?'Importe':modo==='aho'?'Aportado':'Gastado')+'</th>'+(modo==='ing'?'':'<th>'+(modo==='aho'?'Falta':'Queda')+'</th>')+'</tr>';
     lista.forEach(function(c){
       var q=c.pres-c.act, mal=modo!=='aho'&&c.pres>0&&q<-0.005;
-      h+='<tr'+(modo==='ing'?'':' data-edit="'+esc(c.n)+'"')+'><td>'+esc(limpia(c.n))+'</td>'+
-        (modo==='ing'?'':'<td class="mut">'+(esPC()?'<input class="inl" data-pres="'+esc(c.n)+'" inputmode="decimal" value="'+String(c.pres||0).replace('.',',')+'" title="Escribe el presupuesto y pulsa Intro">':(c.pres?eur(c.pres):'—'))+'</td>')+
+      h+='<tr'+(modo==='ing'||c.mes?'':' data-edit="'+esc(c.n)+'"')+'><td>'+esc(limpia(c.n))+(c.mes?'<small class="mut" style="display:block;font-size:11px">fijado solo este mes</small>':'')+'</td>'+
+        (modo==='ing'?'':'<td class="mut">'+(esPC()&&!c.mes?'<input class="inl" data-pres="'+esc(c.n)+'" inputmode="decimal" value="'+String(c.pres||0).replace('.',',')+'" title="Escribe el presupuesto y pulsa Intro">':(c.pres?eur(c.pres):'—'))+'</td>')+
         '<td>'+eur(c.act)+'</td>'+
         (modo==='ing'?'':'<td class="'+(mal?'bad':modo==='aho'?(q<=0.005?'ok':'warn'):'')+'">'+(c.pres?(modo==='aho'?(q<=0.005?'✓':eur(q)):eur(q)):'—')+'</td>')+'</tr>';
     });
@@ -930,12 +947,18 @@ function ocioCuadre(R,sNow){
     '<div class="big '+(mal?'bad':'ok')+'" id="ocio_x">'+eur(K.saldo)+'</div>'+
     '<div class="lbl">Es lo que hay ahora en tu '+esc(K.cta.replace(/^Cuenta /,''))+' · banco a '+fechaCorta(K.fecha)+(K.app&&K.app>K.fecha?' + tus apuntes hasta el '+fechaCorta(K.app):'')+'</div>'+
     '<div class="ocio-sem">'+(mal?'Te has pasado: la cuenta está en negativo':'≈ <b>'+eur(K.porSemana)+'</b> por semana · '+(K.semRest===1?'última semana':'quedan '+K.semRest+' semanas')+' hasta la nómina')+'</div>'+
+    (Math.abs(K.pasar)>=0.5?'<div class="ocio-pasar '+(K.pasar>0?'':'neg')+'">'+(K.pasar>0
+        ?'🔁 Pasa <b>'+eur(K.pasar)+'</b> de la Nómina a la '+esc(K.cta.replace(/^Cuenta /,''))+' y tu ocio quedará cuadrado con el presupuesto. Apúntalo como traspaso y esta cifra se pondrá al día sola.'+
+          (function(){ var n=saldoDe(aj('nomina_cuenta','Cuenta Nomina ING')); return n&&n.imp<K.pasar?' <small style="display:block;margin-top:4px">Ahora en la Nómina hay '+eur(n.imp)+': hazlo cuando entre el dinero que te falta (el efectivo de los adelantos o la nómina).</small>':''; })()
+        :'Hay <b>'+eur(-K.pasar)+'</b> más en la '+esc(K.cta.replace(/^Cuenta /,''))+' de lo que te deja el presupuesto.')+'</div>':'')+
     '<details class="cuadre"><summary>🔎 Cómo cuadra con el banco '+(cuadra?'<span class="chip ok">✓ cuadra</span>':'')+'</summary>'+
       '<div class="line"><div class="n"><b>Al empezar el periodo</b><small>lo que traías + lo que pasaste a la cuenta</small></div><div class="v">'+eur(K.inicio)+'</div></div>'+
       '<div class="line"><div class="n"><b>− Ocio pagado desde aquí</b></div><div class="v">'+eur(K.ocio)+'</div></div>'+
       (K.otros.length?'<div class="line"><div class="n"><b>− Otros pagos desde aquí</b><small>no son ocio: van a su categoría · '+K.otros.map(function(m){ return nom(m)+' '+eur(m.imp); }).join(' · ')+'</small></div><div class="v">'+eur(K.tOtros)+'</div></div>':'')+
       (K.entradas>0.005?'<div class="line"><div class="n"><b>+ Entradas apuntadas</b></div><div class="v">'+eur(K.entradas)+'</div></div>':'')+
       '<div class="line tot"><div class="n"><b>= En tu '+esc(K.cta.replace(/^Cuenta /,''))+'</b></div><div class="v"><b>'+eur(K.saldo)+'</b></div></div>'+
+      (Math.abs(K.pasar)>=0.5?'<div class="line"><div class="n"><b>Tu presupuesto de ocio que queda</b><small>resto para mí '+eur(R.resto)+' − gastado en ocio '+eur(R.ocio)+'</small></div><div class="v">'+eur(K.plan)+'</div></div>'+
+        '<div class="line tot"><div class="n"><b>'+(K.pasar>0?'Falta pasar desde la Nómina':'Sobra en la cuenta')+'</b></div><div class="v"><b>'+eur(Math.abs(K.pasar))+'</b></div></div>':'')+
       (K.fuera.length?'<div class="note">Ocio pagado con otra cuenta: '+K.fuera.map(function(m){ return nom(m)+' '+eur(m.imp)+' ('+esc(m.cta.replace(/^Cuenta /,''))+')'; }).join(' · ')+'. Cuenta como gasto de ocio, pero no sale de la '+esc(K.cta.replace(/^Cuenta /,''))+'.</div>':'')+
     '</details>'+
     '<table class="pt"><tr><th>Semana</th><th>Gastado</th><th>Para gastar</th></tr>'+
