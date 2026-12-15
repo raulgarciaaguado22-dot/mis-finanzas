@@ -1786,6 +1786,79 @@ function atajoPago(clave, p) {
    7. COMPROBAR QUE TODO ESTÁ EN SU SITIO
    Ejecuta esto una vez después de pegar el código.
    ───────────────────────────────────────────────────────── */
+/** Revisión de los datos de la hoja. Ejecútala desde el editor: escribe el informe en el registro
+ *  de ejecución y no devuelve nada (no sirve de nada llamarla desde la web). */
+function auditarDatos() {
+  var L = [], aviso = function (t) { L.push('⚠️ ' + t); }, bien = function (t) { L.push('✓ ' + t); };
+  var hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var d = leerTodo_(), cats = {}, ctas = {};
+  d.cats.forEach(function (c) { cats[c.n] = c; });
+  datos_('PRESUPUESTOS').forEach(function (r) { if (txt_(r[0])) cats[txt_(r[0])] = cats[txt_(r[0])] || { n: txt_(r[0]), b: txt_(r[2]) }; });
+  d.saldos.forEach(function (x) { ctas[x.n] = 1; });
+  (d.cuentas || []).forEach(function (c) { ctas[c] = 1; });
+  try { hoja_('LISTAS').getRange('D5:D60').getValues().forEach(function (r) { if (txt_(r[0])) ctas[txt_(r[0])] = 1; }); } catch (e) {}
+
+  // CONFIG: periodos seguidos, sin huecos ni solapes, y con margen hacia delante
+  var P = d.periodos, hu = 0;
+  for (var i = 1; i < P.length; i++) {
+    var esp = Utilities.formatDate(new Date(fecha_(P[i - 1].fin).getTime() + 864e5), TZ, 'yyyy-MM-dd');
+    if (P[i].ini !== esp) { hu++; aviso('CONFIG: entre ' + P[i - 1].nombre + ' ' + P[i - 1].anio + ' (acaba ' + P[i - 1].fin + ') y ' + P[i].nombre + ' ' + P[i].anio + ' (empieza ' + P[i].ini + ') hay hueco o solape'); }
+    if (P[i].ini > P[i].fin) aviso('CONFIG: ' + P[i].nombre + ' ' + P[i].anio + ' acaba antes de empezar');
+  }
+  if (!hu) bien('CONFIG: ' + P.length + ' periodos seguidos, del ' + P[0].ini + ' al ' + P[P.length - 1].fin);
+  var finUlt = P[P.length - 1].fin;
+  if (finUlt < Utilities.formatDate(new Date(Date.now() + 120 * 864e5), TZ, 'yyyy-MM-dd')) aviso('CONFIG: los periodos se acaban el ' + finUlt + ' (añade más)');
+
+  // MOVIMIENTOS
+  var h = hoja_('MOVIMIENTOS'), n = h.getLastRow() - 1, v = n > 0 ? h.getRange(2, 1, n, 11).getValues() : [];
+  var fo = n > 0 ? h.getRange(2, 2, n, 3).getFormulas() : [], vis = {}, prob = { fecha: [], tipo: [], cat: [], cta: [], imp: [], form: [], per: [], dup: [], fut: [], esp: [] };
+  var tipos = { 'Gasto': 1, 'Ingreso': 1, 'Ahorro': 1, 'Inversión': 1, 'Devolución': 1 }, filas = 0;
+  v.forEach(function (r, k) {
+    var fila = k + 2;
+    if (!txt_(r[0]) && !txt_(r[6]) && !txt_(r[8])) return;
+    filas++;
+    var f = iso_(r[0]);
+    if (!f) { prob.fecha.push(fila); return; }
+    if (f > hoy) prob.fut.push(fila + ' (' + f + ')');
+    if (!tipos[txt_(r[5])]) prob.tipo.push(fila + ' «' + txt_(r[5]) + '»');
+    if (!cats[txt_(r[6])]) prob.cat.push(fila + ' «' + txt_(r[6]) + '»');
+    if (String(r[6]) !== txt_(r[6])) prob.esp.push(fila);
+    if (!ctas[txt_(r[7])]) prob.cta.push(fila + ' «' + txt_(r[7]) + '»');
+    if (!(num_(r[8]) > 0)) prob.imp.push(fila + ' (' + r[8] + ')');
+    if (!fo[k][0] || !fo[k][1] || !fo[k][2]) prob.form.push(fila);
+    if (!d.periodos.some(function (p) { return f >= p.ini && f <= p.fin; })) prob.per.push(fila + ' (' + f + ')');
+    var key = [f, txt_(r[5]), txt_(r[6]), txt_(r[7]), num_(r[8]).toFixed(2), txt_(r[10])].join('|');
+    if (vis[key]) prob.dup.push(vis[key] + '=' + fila); else vis[key] = fila;
+  });
+  var nombres = { fecha: 'sin fecha válida', fut: 'con fecha futura', tipo: 'con tipo raro', cat: 'con categoría que no está en PRESUPUESTOS', esp: 'con espacios de más en la categoría',
+                  cta: 'con cuenta desconocida', imp: 'con importe 0 o no numérico', form: 'sin fórmulas de Año/Periodo/Semana', per: 'fuera de los periodos de CONFIG', dup: 'repetidos (misma fecha, tipo, categoría, cuenta, importe y nota)' };
+  Object.keys(prob).forEach(function (k) { if (prob[k].length) aviso('MOVIMIENTOS: ' + prob[k].length + ' ' + nombres[k] + ': ' + prob[k].slice(0, 12).join(', ') + (prob[k].length > 12 ? '…' : '')); });
+  bien('MOVIMIENTOS: ' + filas + ' apuntes revisados');
+
+  // CASA (registro)
+  var cprob = [];
+  d.casa.registro.forEach(function (r) {
+    if (!(r.imp > 0)) cprob.push(r.fila + ' importe ' + r.imp);
+    if (['Gasto', 'Ingreso', 'Ahorro'].indexOf(r.tipo) < 0) cprob.push(r.fila + ' tipo «' + r.tipo + '»');
+    if (r.f > hoy) cprob.push(r.fila + ' fecha futura ' + r.f);
+  });
+  if (cprob.length) aviso('CASA: ' + cprob.slice(0, 15).join(' · ')); else bien('CASA: ' + d.casa.registro.length + ' apuntes del registro sin problemas');
+
+  // SALDOS, AJUSTES, PRESUPUESTOS
+  var sv = {}; d.saldos.forEach(function (x) { if (sv[x.n]) aviso('SALDOS: «' + x.n + '» está repetida'); sv[x.n] = 1; if (x.n !== 'Efectivo' && !x.fecha) aviso('SALDOS: «' + x.n + '» sin fecha'); });
+  bien('SALDOS: ' + d.saldos.length + ' cuentas');
+  var ak = {}; datos_('AJUSTES').forEach(function (r) { var k = txt_(r[0]); if (!k) return; if (ak[k]) aviso('AJUSTES: «' + k + '» está repetida (se usa la última)'); ak[k] = 1; });
+  var pk = {}; datos_('PRESUPUESTOS').forEach(function (r) { var k = txt_(r[0]); if (!k) return; if (pk[k]) aviso('PRESUPUESTOS: «' + k + '» está repetida'); pk[k] = 1;
+    if (['ocio', 'ingreso', 'fijo', 'variable', 'ahorro', 'traspaso'].indexOf(txt_(r[2])) < 0) aviso('PRESUPUESTOS: «' + k + '» con bloque raro «' + txt_(r[2]) + '»'); });
+  // Propiedades del script (sesiones, claves…)
+  var props = PropertiesService.getScriptProperties().getProperties(), tam = 0, nk = 0;
+  Object.keys(props).forEach(function (k) { nk++; tam += k.length + String(props[k]).length; });
+  (tam > 400000 ? aviso : bien)('Propiedades del script: ' + nk + ' claves, ' + Math.round(tam / 1024) + ' KB (límite 500 KB)');
+  var celdas = 0; ss_().getSheets().forEach(function (s) { celdas += s.getMaxRows() * s.getMaxColumns(); });
+  (celdas > 8e6 ? aviso : bien)('Celdas de la hoja: ' + celdas + ' (límite 10 millones)');
+  Logger.log('INFORME\n' + L.join('\n'));
+}
+
 function comprobarTodo() {
   try { var yo = Session.getEffectiveUser().getEmail(); if (yo) PropertiesService.getScriptProperties().setProperty('correo_dueno', yo); } catch (e) {}
   var permisos = '';
