@@ -1094,8 +1094,7 @@ function ocioCuadre(R,sNow){
     '<div class="lbl">Es lo que hay ahora en tu '+esc(K.cta.replace(/^Cuenta /,''))+' · banco a '+fechaCorta(K.fecha)+(K.app&&K.app>K.fecha?' + tus apuntes hasta el '+fechaCorta(K.app):'')+'</div>'+
     '<div class="ocio-sem">'+(mal?'Te has pasado: la cuenta está en negativo':'≈ <b>'+eur(K.porSemana)+'</b> por semana · '+(K.semRest===1?'última semana':'quedan '+K.semRest+' semanas')+' hasta la nómina')+'</div>'+
     (Math.abs(K.pasar)>=0.5?'<div class="ocio-pasar '+(K.pasar>0?'':'neg')+'">'+(K.pasar>0
-        ?'🔁 Pasa <b>'+eur(K.pasar)+'</b> de la Nómina a la '+esc(K.cta.replace(/^Cuenta /,''))+' y tu ocio quedará cuadrado con el presupuesto. Apúntalo como traspaso y esta cifra se pondrá al día sola.'+
-          (function(){ var n=saldoDe(aj('nomina_cuenta','Cuenta Nomina ING')); return n&&n.imp<K.pasar?' <small style="display:block;margin-top:4px">Ahora en la Nómina hay '+eur(n.imp)+': hazlo cuando entre el dinero que te falta (el efectivo de los adelantos o la nómina).</small>':''; })()
+        ?'🔁 Faltan <b>'+eur(K.pasar)+'</b> por meter en la '+esc(K.cta.replace(/^Cuenta /,''))+' para tener todo tu ocio ('+eur(K.plan)+'). Arriba, en «Tu dinero ahora», tienes de dónde sale.'
         :'Hay <b>'+eur(-K.pasar)+'</b> más en la '+esc(K.cta.replace(/^Cuenta /,''))+' de lo que te deja el presupuesto.')+'</div>':'')+
     '<details class="cuadre"><summary>🔎 Cómo cuadra con el banco '+(cuadra?'<span class="chip ok">✓ cuadra</span>':'')+'</summary>'+
       '<div class="line"><div class="n"><b>Al empezar el periodo</b><small>lo que traías + lo que pasaste a la cuenta</small></div><div class="v">'+eur(K.inicio)+'</div></div>'+
@@ -1115,84 +1114,71 @@ function ocioCuadre(R,sNow){
     '<div class="note">Cada apunte (a mano, con el asistente, el agente o Apple Pay) mueve el saldo de su cuenta, así que esta cifra se mantiene igual que el banco. Si algún día no coincide, toca la cuenta en Patrimonio y pon el saldo real.</div></div>';
   return h;
 }
-/* ═══ Tu dinero ahora: Nómina + NoCuenta + efectivo, y qué mover para que todo cuadre ═══
-   Real:   N (Nómina, banco) + O (NoCuenta, banco) + E (efectivo en mano) = T
-   Debería: P en la Nómina (lo que queda de fijos y variables) + Q para ocio (resto − ocio gastado)
-   Sin asignar U = T − P − Q  → 0 = cuadra; > 0 te sobra dinero que no está apuntado; < 0 falta algo por apuntar.
-   Pasos: 1) el efectivo que cubre adelantos vuelve a la Nómina  2) Nómina ↔ NoCuenta hasta que la NoCuenta = Q. */
+/* ═══ Tu dinero ahora: Nómina + NoCuenta + efectivo, calculado solo con tus cuentas ═══
+   Real:    N (Nómina) + O (NoCuenta) + E (efectivo) = T
+   Debería: Nómina = P (lo que queda de fijos y variables) + M (margen fijo, AJUSTES nomina_margen)
+            NoCuenta = Q (tu ocio: resto para mí − ocio gastado)
+   Sin asignar U = T − (P+M) − Q   → 0 cuadra · > 0 sobra dinero sin apuntar · < 0 falta algo por apuntar
+   Pasos: el efectivo va primero a la Nómina hasta P+M, lo que quede a la NoCuenta; luego Nómina ↔ NoCuenta. */
 function dineroPlan(R){
   var K=R.nc, nomN=aj('nomina_cuenta','Cuenta Nomina ING'), sN=saldoDe(nomN), sE=saldoDe('Efectivo'), AD=adelantos();
-  var X={nomN:nomN, ocioN:K.cta, N:sN?sN.imp:0, fN:sN?sN.fecha:'', O:K.saldo, fO:K.fecha,
+  var M=parseFloat(String(aj('nomina_margen','10')).replace(',','.'))||0;
+  var X={nomN:nomN, ocioN:K.cta, N:sN?sN.imp:0, fN:sN?sN.fecha:'', O:K.saldo, fO:K.fecha, M:M,
          hayE:!!sE, E:sE?sE.imp:0, fE:sE?sE.fecha:'', P:Math.round(R.nomina*100)/100, Q:K.plan, AD:AD.pend, pasos:[]};
   X.eConocido=X.hayE&&!!X.fE;
-  X.T=Math.round((X.N+X.O+(X.eConocido?X.E:0))*100)/100;
-  X.U=Math.round((X.T-X.P-X.Q)*100)/100;
+  var E=X.eConocido?X.E:0;
+  X.T=Math.round((X.N+X.O+E)*100)/100;
+  X.U=Math.round((X.T-X.P-X.M-X.Q)*100)/100;
   X.quedan=Object.keys(R.cat).map(function(k){return R.cat[k];}).filter(function(c){ return (c.b==='fijo'||c.b==='variable')&&c.pres-c.act>0.005; });
-  // 1) efectivo → Nómina para los adelantos
-  var d=0;
-  if(X.AD>0.005&&X.hayE&&(!X.eConocido||X.E>0.005)){ d=X.eConocido?Math.min(X.E,X.AD):X.AD; d=Math.round(d*100)/100;
-    X.pasos.push({n:1,tipo:'efectivo',imp:d,t:'💵 → 🏦 Ingresa <b>'+eur(d)+'</b> de efectivo en la Nómina',
-      s:'Devuelve a la Nómina lo que pagaste por adelantado y aún no ha vuelto (está en tu efectivo). No es ingreso ni gasto tuyo.'}); }
-  // 2) Nómina ↔ NoCuenta
-  var x=Math.round((X.Q-X.O)*100)/100, nTras=X.N+d;
-  if(x>=0.5){
-    var falta=Math.round((X.P-(nTras-x))*100)/100;
-    X.pasos.push({n:X.pasos.length+1,tipo:'aOcio',imp:x,t:'🏦 → 🍿 Pasa <b>'+eur(x)+'</b> de la Nómina a la NoCuenta',
-      s:'Para que tu ocio en el banco sea el que te deja el presupuesto ('+eur(X.Q)+').'+(d>0?' Hazlo después del paso 1.':'')+
-        (falta>0.5?' <b class="bad">Ojo: después a la Nómina le faltarían '+eur(falta)+' para los gastos que quedan.</b>':'')});
-  } else if(x<=-0.5){
-    X.pasos.push({n:X.pasos.length+1,tipo:'aNomina',imp:-x,t:'🍿 → 🏦 Pasa <b>'+eur(-x)+'</b> de la NoCuenta a la Nómina',
-      s:'En la NoCuenta hay más de lo que te deja el presupuesto para ocio.'});
-  }
-  X.nomFin=Math.round((nTras-x)*100)/100;
+  var r2=function(v){ return Math.round(v*100)/100; };
+  var needN=r2(X.P+X.M-X.N), needO=r2(X.Q-X.O), oN=X.ocioN.replace(/^Cuenta /,'');
+  function paso(tipo,de,a,imp,t,sub){ X.pasos.push({tipo:tipo,de:de,a:a,imp:r2(imp),t:t,s:sub}); }
+  if(needN>=0.01&&E>=0.01){ var d1=Math.min(E,needN); paso('eN','Efectivo',nomN,d1,'💵 → 🏦 Ingresa <b>'+eur(d1)+'</b> de efectivo en la Nómina','Para que tenga lo que queda de gasolina y demás ('+eur(X.P)+') más tu margen de '+eur(X.M)+'.'); needN=r2(needN-d1); E=r2(E-d1); }
+  if(needO>=0.01&&E>=0.01){ var d2=Math.min(E,needO); paso('eO','Efectivo',X.ocioN,d2,'💵 → 🍿 Ingresa <b>'+eur(d2)+'</b> de efectivo en la '+esc(oN),'Es tu dinero para ocio hasta la nómina. Si el cajero solo deja ingresar en la Nómina, mételo ahí y pásalo después.'); needO=r2(needO-d2); E=r2(E-d2); }
+  if(needO>=0.01&&needN<=-0.01){ var x=Math.min(needO,-needN); paso('NO',nomN,X.ocioN,x,'🏦 → 🍿 Pasa <b>'+eur(x)+'</b> de la Nómina a la '+esc(oN),'Lo que sobra en la Nómina es de tu ocio.'); needO=r2(needO-x); needN=r2(needN+x); }
+  if(needN>=0.01&&needO<=-0.01){ var y=Math.min(needN,-needO); paso('ON',X.ocioN,nomN,y,'🍿 → 🏦 Pasa <b>'+eur(y)+'</b> de la '+esc(oN)+' a la Nómina','A la Nómina le falta para los gastos que quedan y tu margen.'); needN=r2(needN-y); needO=r2(needO+y); }
+  X.sobraE=E;
   return X;
 }
 function dineroAhora(R){
-  var X=dineroPlan(R), sinE=X.hayE&&!X.eConocido, est=sinE?'warn':Math.abs(X.U)<0.5?'ok':X.U>0?'warn':'bad';
-  function tile(ico,n,v,sub,attr,cls){ return '<div class="din-t'+(cls?' '+cls:'')+'"'+(attr||'')+'><span>'+ico+' '+n+'</span><b>'+v+'</b><small>'+sub+'</small></div>'; }
+  var X=dineroPlan(R), sinE=X.hayE&&!X.eConocido, n=X.pasos.length;
+  var est=sinE?'warn':Math.abs(X.U)>=0.5?(X.U>0?'warn':'bad'):n?'warn':'ok';
+  function tile(ico,nm,v,sub,cls){ return '<div class="din-t'+(cls?' '+cls:'')+'"><span>'+ico+' '+nm+'</span><b>'+v+'</b><small>'+sub+'</small></div>'; }
   var h='<div class="card hero dinero"><div class="row"><div class="lbl">💶 Tu dinero ahora</div><span class="chip '+est+'">'+
-      (sinE?'Pon tu efectivo':est==='ok'?'✓ Todo cuadra':est==='warn'?'Sobran '+eur(X.U):'Faltan '+eur(-X.U))+'</span></div>'+
+      (sinE?'Falta el efectivo':Math.abs(X.U)>=0.5?(X.U>0?'Sobran '+eur(X.U):'Faltan '+eur(-X.U)):n?(n===1?'1 paso pendiente':n+' pasos pendientes'):'✓ Todo cuadra')+'</span></div>'+
     '<div class="din-g">'+
-      tile('🏦','Nómina',eur(X.N),'banco a '+fechaCorta(X.fN),' data-saldo="'+esc(X.nomN)+'"')+
-      tile('🍿','NoCuenta',eur(X.O),'banco a '+fechaCorta(X.fO),' data-saldo="'+esc(X.ocioN)+'"')+
-      (X.hayE?tile('💵','Efectivo',X.eConocido?eur(X.E):'¿Cuánto?',X.eConocido?'contado el '+fechaCorta(X.fE)+' · toca para cambiar':'toca para ponerlo',' data-saldo="Efectivo"',X.eConocido?'':'pide'):'')+
-      '<div class="din-t tot"><span>Total</span><b>'+eur(X.T)+'</b><small>'+(X.hayE&&!X.eConocido?'sin el efectivo':'banco + efectivo')+'</small></div>'+
+      tile('🏦','Nómina',eur(X.N),'banco a '+fechaCorta(X.fN))+
+      tile('🍿','NoCuenta',eur(X.O),'banco a '+fechaCorta(X.fO))+
+      (X.hayE?tile('💵','Efectivo',X.eConocido?eur(X.E):'—',X.eConocido?'a '+fechaCorta(X.fE):'sin contar','' ):'')+
+      '<div class="din-t tot"><span>Total</span><b>'+eur(X.T)+'</b><small>'+(sinE?'sin el efectivo':'banco + efectivo')+'</small></div>'+
     '</div>'+
     '<div class="din-sec">Para qué es cada euro</div>'+
-    '<div class="line"><div class="n"><b>🏦 Gastos que quedan del mes</b><small>se quedan en la Nómina'+(X.quedan.length?' · '+X.quedan.map(function(c){ return esc(limpia(c.n))+' '+eur(c.pres-c.act); }).join(' · '):'')+'</small></div><div class="v">'+eur(X.P)+'</div></div>'+
-    '<div class="line"><div class="n"><b>🍿 Tu ocio hasta la nómina</b><small>tiene que estar en la NoCuenta</small></div><div class="v">'+eur(X.Q)+'</div></div>'+
-    (sinE?'<div class="line tot"><div class="n"><b>Falta contar tu efectivo</b><small>toca «Efectivo» y pon cuánto llevas encima y en casa para cerrar las cuentas</small></div><div class="v"><b class="warn">?</b></div></div>':
-    '<div class="line tot"><div class="n"><b>'+(est==='ok'?'✓ Sin asignar':est==='warn'?'Te sobran (no están apuntados)':'Faltan (algo sin apuntar)')+'</b>'+
-      (est==='warn'?'<small>dinero tuyo que tu contabilidad no tiene: si es para gastar, dímelo y lo apunto como ingreso</small>':est==='bad'?'<small>hay menos dinero del que dicen tus cuentas: revisa si falta algún pago por apuntar</small>':'')+
-      '</div><div class="v"><b class="'+est+'">'+eur(Math.abs(X.U))+'</b></div></div>')+
-    (X.AD>0.005?'<div class="note">🔁 Adelantos por volver a la Nómina: '+eur(X.AD)+(X.hayE?' (los cubre tu efectivo)':'')+'.</div>':'')+
+    '<div class="line"><div class="n"><b>🏦 Gastos que quedan del mes</b><small>en la Nómina'+(X.quedan.length?' · '+X.quedan.map(function(c){ return esc(limpia(c.n))+' '+eur(c.pres-c.act); }).join(' · '):'')+'</small></div><div class="v">'+eur(X.P)+'</div></div>'+
+    (X.M>0?'<div class="line"><div class="n"><b>🛟 Margen de la Nómina</b><small>se queda siempre para que la cuenta no llegue a 0</small></div><div class="v">'+eur(X.M)+'</div></div>':'')+
+    '<div class="line"><div class="n"><b>🍿 Tu ocio hasta la nómina</b><small>en la '+esc(X.ocioN.replace(/^Cuenta /,''))+' · resto para mí '+eur(R.resto)+' − gastado '+eur(R.ocio)+'</small></div><div class="v">'+eur(X.Q)+'</div></div>'+
+    '<div class="line tot"><div class="n"><b>'+(sinE?'Falta contar el efectivo':Math.abs(X.U)<0.5?'✓ Sin asignar':X.U>0?'Sobran (no están apuntados)':'Faltan (algo sin apuntar)')+'</b>'+
+      (sinE?'<small>ponlo en Patrimonio › Efectivo</small>':X.U>=0.5?'<small>dinero tuyo que tus cuentas no tienen apuntado</small>':X.U<=-0.5?'<small>hay menos dinero del que dicen tus cuentas: falta algún gasto por apuntar</small>':'')+
+      '</div><div class="v"><b class="'+(Math.abs(X.U)<0.5&&!sinE?'ok':X.U>0||sinE?'warn':'bad')+'">'+(sinE?'?':eur(Math.abs(X.U)))+'</b></div></div>'+
+    (X.AD>0.005?'<div class="note">🔁 Adelantos por volver: '+eur(X.AD)+'.</div>':'')+
     '<div class="din-sec">Qué tienes que hacer</div>'+
-    (X.pasos.length?X.pasos.map(function(q,i){
+    (n?X.pasos.map(function(q,i){
       return '<div class="paso"><div class="paso-n">'+(i+1)+'</div><div class="paso-c"><div>'+q.t+'</div><small>'+q.s+'</small>'+
-        '<div class="paso-a"><input class="inl" id="pz_'+i+'" inputmode="decimal" value="'+String(q.imp.toFixed(2)).replace('.',',')+'"><button class="btn sm" data-paso="'+i+'">✓ Hecho, apúntalo</button></div></div></div>';
-    }).join(''):'<div class="ok" style="padding:6px 0 2px">✓ Todo está en su sitio: no tienes que sacar, meter ni mover nada.</div>')+
-    '<div class="note" style="margin-top:8px">Cuando hagas un paso en el banco, pulsa «Hecho»: lo apunto y muevo los saldos. Si el importe real es otro, cámbialo antes.'+(X.pasos.length?' Después quedarán '+eur(X.nomFin)+' en la Nómina para los gastos que quedan ('+eur(X.P)+').':'')+'</div>'+
+        '<div class="paso-a"><button class="btn sm" data-paso="'+i+'">✓ Ya lo he hecho</button></div></div></div>';
+    }).join('')+'<div class="note" style="margin-top:8px">Al pulsar «Ya lo he hecho» se apunta el movimiento y se ponen al día los saldos. Todo lo demás se calcula solo con tus ingresos y gastos.</div>'
+    :'<div class="ok" style="padding:6px 0 2px">✓ Todo está en su sitio: no tienes que sacar, meter ni mover nada.</div>')+
   '</div>';
   S.dinero=X;
   return h;
 }
 function hacerPaso(i){
   var X=S.dinero, q=X&&X.pasos[i]; if(!q) return;
-  var imp=num(($('#pz_'+i)||{}).value); if(!(imp>0)) return aviso('Pon un importe válido',true);
-  var it;
-  if(q.tipo==='efectivo') it=[{libro:'personal',f:hoy,tipo:'Ingreso',cat:'Adelantos que se compensan 🔁',origen:'Efectivo',destino:X.nomN,imp:imp,nota:'Efectivo ingresado en la Nómina (devuelve los adelantos)'}];
-  else if(q.tipo==='aOcio') it=[{libro:'traspaso',f:hoy,origen:X.nomN,destino:X.ocioN,imp:imp,nota:'Cuadre del ocio con el presupuesto'}];
-  else it=[{libro:'traspaso',f:hoy,origen:X.ocioN,destino:X.nomN,imp:imp,nota:'Sobrante de ocio que vuelve a la Nómina'}];
+  var nota={eN:'Efectivo ingresado en la Nómina',eO:'Efectivo ingresado en la NoCuenta',NO:'Ocio: de la Nómina a la NoCuenta',ON:'De la NoCuenta a la Nómina'}[q.tipo];
+  var it=[{libro:'traspaso',f:hoy,origen:q.de,destino:q.a,imp:q.imp,nota:nota+' (cuadre)'}];
   S.cargando=true; render();
   google.script.run.withSuccessHandler(function(r){
     S.cargando=false;
     if(!r||!r.ok){ if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); } if(r&&r.d) preparar(r.d); render(); return aviso((r&&r.error)||'No se ha podido guardar',true); }
-    if(r.d) preparar(r.d);
-    var movioE=(r.saldos||[]).some(function(c){ return c.cuenta==='Efectivo'; });
-    if(q.tipo==='efectivo'&&X.eConocido&&!movioE){   // servidor antiguo: el efectivo se baja aquí
-      var sE=saldoDe('Efectivo'); return enviar('guardarSaldo',['Efectivo',Math.round(((sE?sE.imp:X.E)-imp)*100)/100,hoy],'✓ Apuntado y saldos al día');
-    }
-    render(); aviso('✓ Apuntado y saldos al día');
+    if(r.d) preparar(r.d); render(); aviso('✓ Apuntado y saldos al día');
   }).withFailureHandler(function(e){ S.cargando=false; render(); aviso('Error: '+e.message,true); }).agenteConfirmar(S.token,it);
 }
 
