@@ -547,6 +547,7 @@ function apiFunciones_() {
     atajoConfirmar: atajoConfirmar,
     atajoPago: atajoPago,
     walletQuitar: walletQuitar,
+    cambiarPeriodo: cambiarPeriodo,
     cambiarPassword: cambiarPassword,
     prepararDosPasos: prepararDosPasos,
     activarDosPasos: activarDosPasos,
@@ -1116,6 +1117,45 @@ function saldosAplicar_(efs) {
     SpreadsheetApp.flush();
     return out;
   } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/* ── Fechas de un mes de nómina ──────────────────────────────
+   Cambia cuándo empieza y acaba un periodo de CONFIG. El de antes acaba el día anterior
+   al nuevo inicio y el de después empieza el día siguiente al nuevo final, así que nunca
+   quedan huecos ni días repetidos. Cada periodo afectado debe quedar con 7 días o más.
+   Los apuntes no se tocan: su periodo y su semana salen de la fecha, así que se recolocan solos. */
+function cambiarPeriodo(token, anio, mes, iniIso, finIso) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var ini = fechaValida_(iniIso), fin = fechaValida_(finIso);
+  if (!ini || !fin) return { ok: false, error: 'Fecha no válida' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'Ocupado, prueba otra vez' }; }
+  try {
+    var h = hoja_('CONFIG'), n = h.getLastRow(), v = h.getRange(1, 1, n, 5).getValues(), P = [];
+    for (var i = 0; i < n; i++) {
+      var a = num_(v[i][0]), m = num_(v[i][1]), d0 = iso_(v[i][3]), d1 = iso_(v[i][4]);
+      if (a >= 2000 && m >= 1 && m <= 12 && d0 && d1) P.push({ fila: i + 1, anio: a, mes: m, nombre: txt_(v[i][2]), ini: d0, fin: d1 });
+    }
+    P.sort(function (x, y) { return x.ini < y.ini ? -1 : 1; });
+    var k = -1;
+    P.forEach(function (x, j) { if (x.anio === num_(anio) && x.mes === num_(mes)) k = j; });
+    if (k < 0) return { ok: false, error: 'No encuentro ese mes en CONFIG' };
+    var I = iso_(ini), F = iso_(fin), ant = P[k - 1], sig = P[k + 1];
+    var dias = function (a, b) { return Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 864e5) + 1; };
+    var mas = function (iso, n) { var t = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) + n * 864e5); return t.toISOString().slice(0, 10); };
+    if (dias(I, F) < 7) return { ok: false, error: P[k].nombre + ' tiene que durar al menos 7 días' };
+    if (ant && dias(ant.ini, mas(I, -1)) < 7) return { ok: false, error: ant.nombre + ' se quedaría con menos de 7 días' };
+    if (sig && dias(mas(F, 1), sig.fin) < 7) return { ok: false, error: sig.nombre + ' se quedaría con menos de 7 días' };
+    var serie = function (iso) { return (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5; };
+    var pon = function (fila, col, iso) { h.getRange(fila, col).setValue(serie(iso)).setNumberFormat('dd/mm/yyyy'); };
+    var antes = P[k].ini + ' → ' + P[k].fin;
+    if (I === P[k].ini && F === P[k].fin) return { ok: true, sinCambios: true, d: leerTodo_() };
+    if (I !== P[k].ini) { pon(P[k].fila, 4, I); if (ant) pon(ant.fila, 5, mas(I, -1)); }
+    if (F !== P[k].fin) { pon(P[k].fila, 5, F); if (sig) pon(sig.fila, 4, mas(F, 1)); }
+    SpreadsheetApp.flush();
+    registrar_('Fechas de mes cambiadas', P[k].nombre + ' ' + P[k].anio + ': ' + antes + ' ahora ' + I + ' → ' + F);
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  return { ok: true, d: leerTodo_() };
 }
 
 /** Saldo real de una cuenta. */

@@ -125,6 +125,11 @@ table.pt tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 table.pt tr.hoy td{color:var(--acc);font-weight:600}
 .ocio1 .big{font-size:44px;margin:4px 0 6px}
 .ocio1 .big.ok{color:var(--ok)}
+.per-ed{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.per-ed .lapiz{font-size:11px;opacity:.8;margin-left:4px;padding:1px 6px;border-radius:8px;background:var(--card2);white-space:nowrap}
+.per-ed:active{opacity:.6}
+.card.cobro{border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 9%,var(--card))}
+.card.cobro .btn.sm{flex:0 1 auto}
 .din-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px}
 .din-t{background:var(--card2);border-radius:12px;padding:10px 12px;cursor:pointer}
 .din-t span{display:block;font-size:12px;color:var(--mut)}
@@ -931,7 +936,7 @@ function vInicio(){
   var est=R.semQueda!==undefined?(R.semQueda<0?'bad':R.semQueda<R.semA[R.semNow-1]*0.25?'warn':'ok'):R.ocioQueda<0?'bad':R.ocioQueda<R.resto*0.25?'warn':'ok';
   var DA=deudasAh();
   var nLote=(S.asisItems||[]).length;
-  var h='<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
+  var h=avisoCobro()+'<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
     '<button class="asis2" id="as_libre">✍️ Apuntar sin IA <small>· gratis, como antes</small></button>'+
     ((D.agenteClave&&D.agenteClave.quedan<=7)?tarjetaClave():'')+
     tarjetaWallet()+
@@ -991,7 +996,7 @@ function vSobres(){
     h+='<tr class="tot"><td>Total</td>'+(modo==='ing'?'':'<td>'+eur(tp)+'</td>')+'<td>'+eur(ta)+'</td>'+(modo==='ing'?'':'<td>'+(modo==='aho'?(tp-ta<=0.005?'✓':eur(tp-ta)):eur(tp-ta))+'</td>')+'</tr></table></div>';
     return h;
   }
-  var h=R.nc?dineroAhora(R):'<div class="card hero"><div class="lbl">Resumen del periodo · de nómina a nómina</div>'+
+  var h=(R.nc?avisoCobro():'')+(R.nc?dineroAhora(R):'')+(R.nc?'':'<div class="card hero"><div class="lbl">Resumen del periodo · de nómina a nómina</div>'+
     '<div class="pres-res">'+
       '<div><span>Ingresos</span><b class="ok">'+eur(R.ingresos)+'</b></div>'+
       '<div><span>Gastos fijos</span><b>'+eur(tot(F,'act'))+'</b><small>de '+eur(tot(F,'pres'))+'</small></div>'+
@@ -1000,7 +1005,7 @@ function vSobres(){
     '</div>'+
     (R.devol>0?'<div class="line"><div class="n"><b>Repuesto a tus ahorros</b><small>sale de este mes</small></div><div class="v">'+eur(R.devol)+'</div></div>':'')+
     '<div class="line"><div class="n"><b>🧾 Presupuesto sin gastar</b><small>lo que aún te queda de fijos y variables (gasolina, cenas…)</small></div><div class="v"><b>'+eur(R.nomina)+'</b></div></div>'+
-    bancoReal()+'</div>';
+    bancoReal()+'</div>');
   h+='<div class="cols"><div>';
   h+='<h1>💶 Ingresos</h1>'+tabla(I,'ing');
   h+='<h1>🏠 Gastos fijos</h1>'+tabla(F,'gas');
@@ -1053,6 +1058,55 @@ function ocioCuadre(R,sNow){
     '</details></div>';
   return h;
 }
+/* ═══ Fechas del mes de nómina ═══
+   Cambiar cuándo empieza o acaba un mes mueve el borde con el mes de al lado (sin huecos).
+   Los apuntes no se tocan: su mes y su semana salen de su fecha. */
+function masDias(iso,n){ return new Date(U(iso)+n*864e5).toISOString().slice(0,10); }
+function diasEntre(a,b){ return Math.round((U(b)-U(a))/864e5)+1; }
+function perDe(f,L){ for(var i=0;i<L.length;i++) if(f>=L[i].ini&&f<=L[i].fin) return L[i]; return null; }
+function pePrev(){
+  var k=S.pe.k, p=PER[k], a=PER[k-1], b=PER[k+1], I=S.pe.ini, F=S.pe.fin, err='';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(I)||!/^\d{4}-\d{2}-\d{2}$/.test(F)) return {ok:false,html:'<p class="bad">Pon las dos fechas.</p>'};
+  var N=PER.map(function(x){ return {nombre:x.nombre,anio:x.anio,ini:x.ini,fin:x.fin}; });
+  N[k].ini=I; N[k].fin=F; if(a) N[k-1].fin=masDias(I,-1); if(b) N[k+1].ini=masDias(F,1);
+  if(I>F||diasEntre(I,F)<7) err=p.nombre+' tiene que durar al menos 7 días.';
+  else if(a&&diasEntre(N[k-1].ini,N[k-1].fin)<7) err=a.nombre+' se quedaría con menos de 7 días.';
+  else if(b&&diasEntre(N[k+1].ini,N[k+1].fin)<7) err=b.nombre+' se quedaría con menos de 7 días.';
+  var cambia=I!==p.ini||F!==p.fin;
+  function fila(x,y,o){ return '<div class="line"><div class="n"><b>'+esc(x.nombre+' '+x.anio)+'</b><small>'+(o?'antes '+fechaCorta(o.ini)+' → '+fechaCorta(o.fin):'')+'</small></div><div class="v">'+fechaCorta(x.ini)+' → '+fechaCorta(x.fin)+' · '+diasEntre(x.ini,x.fin)+' días</div></div>'; }
+  var mov={};
+  D.movs.concat((D.casa&&D.casa.registro)||[]).forEach(function(m){
+    var o=perDe(m.f,PER), n=perDe(m.f,N); if(!o||!n||o.nombre+o.anio===n.nombre+n.anio) return;
+    var key=o.nombre+' '+o.anio+' → '+n.nombre+' '+n.anio; mov[key]=(mov[key]||0)+1;
+  });
+  var mv=Object.keys(mov).map(function(k2){ var c=mov[k2]; return c+' apunte'+(c>1?'s':'')+' pasa'+(c>1?'n':'')+' de '+k2.replace(' → ',' a '); });
+  var h=(cambia?'<div class="din-sec">Así quedará</div>'+(a?fila(N[k-1],0,a):'')+fila(N[k],0,p)+(b?fila(N[k+1],0,b):'')+
+      (mv.length?'<div class="note">🔁 '+esc(mv.join(' · '))+'.</div>':'<div class="note">Ningún apunte cambia de mes.</div>')
+      :'<div class="note">Cambia una fecha para ver cómo quedará.</div>')+
+    (err?'<p class="bad" style="margin:8px 0 0">'+esc(err)+'</p>':'');
+  return {ok:cambia&&!err, html:h};
+}
+function abrirFechas(k){ S.pe={k:k,ini:PER[k].ini,fin:PER[k].fin}; S.modal='periodo'; render(); }
+/** La nómina ha entrado otro día: propone mover el comienzo del mes. */
+function cobroSugerido(){
+  var i=perIdx(hoy); if(i<0) return null;
+  var p=PER[i], cat=aj('nomina_categoria','Ingreso 1 (Trabajo) 🤑');
+  var n=D.movs.filter(function(m){ return m.tipo==='Ingreso'&&m.cat===cat&&m.f>=p.ini&&m.f<=p.fin; }).sort(function(x,y){ return x.f<y.f?1:-1; })[0];
+  if(!n||semana(n.f,p)<2) return null;
+  var tarde=diasEntre(p.ini,n.f)<=10, k=tarde?i:i+1, q=PER[k];
+  if(!q||q.ini===n.f) return null;
+  var ant=PER[k-1];
+  if(diasEntre(n.f,q.fin)<7||(ant&&diasEntre(ant.ini,masDias(n.f,-1))<7)) return null;
+  try{ if(localStorage.getItem('cobroNo_'+n.f)) return null; }catch(e){}
+  return {k:k, q:q, ant:ant, f:n.f, imp:n.imp};
+}
+function avisoCobro(){
+  var c=cobroSugerido(); if(!c) return '';
+  return '<div class="card cobro"><div class="row"><b>💶 Has cobrado la nómina el '+fechaCorta(c.f)+'</b></div>'+
+    '<p class="lbl" style="margin:6px 0 10px">¿Empieza '+esc(c.q.nombre)+' ese día? '+(c.ant?esc(c.ant.nombre)+' acabaría el '+fechaCorta(masDias(c.f,-1))+' y ':'')+'lo que apuntes desde el '+fechaCorta(c.f)+' contará para '+esc(c.q.nombre)+'.</p>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" data-cobrosi="1">Sí, empezar '+esc(c.q.nombre)+' el '+fechaCorta(c.f)+'</button><button class="btn sm sec" data-cobrono="'+c.f+'">No</button></div></div>';
+}
+
 /* ═══ Tu dinero ahora: Nómina + NoCuenta + efectivo, calculado solo con tus cuentas ═══
    Real:    N (Nómina) + O (NoCuenta) + E (efectivo) = T
    Debería: Nómina = P (lo que queda de fijos y variables) + M (margen fijo, AJUSTES nomina_margen)
@@ -1420,7 +1474,7 @@ function vInicioPC(){
   var p=PER[S.p], R=calc(p), DA=deudasAh(), F=fondoPanel(), X=patrimonio();
   var esActual=hoy>=p.ini&&hoy<=p.fin, sNow=esActual?semana(hoy,p):0;
   function kpi(t,v,sub,cl,tab){ return '<div class="kpi-c"'+(tab?' data-tab="'+tab+'"':'')+'><span>'+t+'</span><b class="'+(cl||'')+'">'+v+'</b><small>'+(sub||'&nbsp;')+'</small></div>'; }
-  var h='<div class="kpis">'+
+  var h=avisoCobro()+'<div class="kpis">'+
     kpi('Ingresos',eur(R.ingresos),'nómina y otros','ok')+
     kpi('Gastos',eur(R.gastos),R.retiradas>0?eur(R.retiradas)+' de ahorros':'fijos, variables y ocio')+
     kpi('Ahorro + inversión',eur(R.ahorro),pc(R.tasa)+' de tus ingresos','pur','ahorro')+
@@ -1798,6 +1852,16 @@ function modal(){
       '<label>Presupuesto mensual (€)</label><input id="n_p" class="amt" inputmode="decimal" placeholder="0,00 €">'+
       '<button class="btn" id="crearS"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Asignar')+'</button></div></div>';
   }
+  if(S.modal==='periodo'){
+    var pp=PER[S.pe.k], pv=pePrev(), esHoy=hoy>=pp.ini&&hoy<=pp.fin&&PER[S.pe.k+1]&&diasEntre(pp.ini,hoy)>=8;
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">📅 Fechas de '+esc(pp.nombre+' '+pp.anio)+'</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note">Tu mes va de un cobro de nómina al siguiente. Si cobras otro día, cámbialo aquí: el mes de al lado se ajusta solo y cada apunte se recoloca por su fecha. No se borra ni se cambia ningún apunte.</div>'+
+      '<div class="g2"><div><label>Empieza (día que cobras)</label><input id="pe_ini" type="date" value="'+S.pe.ini+'"></div>'+
+      '<div><label>Acaba (día antes del siguiente cobro)</label><input id="pe_fin" type="date" value="'+S.pe.fin+'"></div></div>'+
+      (esHoy?'<button class="btn sec" id="pe_hoy" style="margin-top:10px">💶 He cobrado hoy: '+esc(PER[S.pe.k+1].nombre)+' empieza hoy</button>':'')+
+      '<div id="pe_prev">'+pv.html+'</div>'+
+      '<button class="btn" id="pe_ok"'+(S.cargando||!pv.ok?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar fechas')+'</button></div></div>';
+  }
   if(S.modal==='saldo'){
     var s=S.saldoEd;
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">'+esc(s.n)+'</b><button class="nav" data-close>✕</button></div>'+
@@ -1900,7 +1964,7 @@ function render(){
   var p=PER[S.p], conPeriodo=['inicio','sobres'].indexOf(S.tab)>=0;
   var top = conPeriodo
     ? '<div class="top"><button class="nav" data-p="-1" aria-label="Periodo anterior">‹</button>'+
-      '<div class="t"><b>'+p.nombre+' '+p.anio+'</b><small>'+dcorta(p.ini)+' → '+dcorta(p.fin)+' · de nómina a nómina</small></div>'+
+      '<div class="t"><b>'+p.nombre+' '+p.anio+'</b><small class="per-ed" data-perfechas="1" role="button" aria-label="Cambiar las fechas de este mes">'+dcorta(p.ini)+' → '+dcorta(p.fin)+' <span class="lapiz">✏️ cambiar</span></small></div>'+
       '<button class="nav" data-p="1" aria-label="Periodo siguiente">›</button>'+
       '<button class="nav" id="btnCuenta" aria-label="Tu cuenta">⋯</button></div>'
     : '<div class="top"><div class="t" style="text-align:left"><b>'+(TITULOS[S.tab]||'')+'</b></div><button class="nav" id="btnCuenta" aria-label="Tu cuenta">⋯</button></div>';
@@ -2598,6 +2662,13 @@ function errModal(msg){ var e=$('#m_err'); if(e) e.textContent=msg||''; }
 function boton(id, texto){ var b=$(id); if(b){ b.disabled=!!texto; if(texto) { b.dataset.t=b.dataset.t||b.textContent; b.textContent=texto; } else if(b.dataset.t) b.textContent=b.dataset.t; } }
 /* indicador de fuerza de la contraseña nueva */
 document.addEventListener('input', function(e){
+  if(e.target.id!=='pe_ini'&&e.target.id!=='pe_fin') return;
+  if(!S.pe) return;
+  S.pe[e.target.id==='pe_ini'?'ini':'fin']=e.target.value;
+  var pv=pePrev(), box=$('#pe_prev'), b=$('#pe_ok');
+  if(box) box.innerHTML=pv.html; if(b) b.disabled=!pv.ok||S.cargando;
+});
+document.addEventListener('input', function(e){
   if(e.target.id!=='cp_n') return;
   var v=e.target.value, f=fuerzaPw(v), txt=['Muy débil','Débil','Aceptable','Buena','Muy buena'][f];
   $('#cp_f').innerHTML=v?'Fuerza: <b class="'+(f<2?'bad':f<3?'':'ok')+'">'+txt+'</b>':'&nbsp;';
@@ -2620,7 +2691,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -2714,6 +2785,11 @@ document.addEventListener('click', function(e){
   if(t.id==='nuevoSobre'){ S.modal='nuevoSobre'; return render(); }
   if(t.id==='crearS'){ return enviar('guardarPresupuesto',[$('#n_cat').value,num($('#n_p').value),null],'✓ Presupuesto asignado'); }
   if(d.paso!==undefined){ return hacerPaso(+d.paso); }
+  if(d.perfechas){ return abrirFechas(S.p); }
+  if(t.id==='pe_hoy'){ S.pe.fin=masDias(hoy,-1); return render(); }
+  if(t.id==='pe_ok'){ var pq=PER[S.pe.k]; if(!pePrev().ok) return; return enviar('cambiarPeriodo',[pq.anio,pq.mes,S.pe.ini,S.pe.fin],'✓ Fechas de '+pq.nombre+' cambiadas'); }
+  if(d.cobrosi){ var c=cobroSugerido(); if(!c) return; S.cm=''; return enviar('cambiarPeriodo',[c.q.anio,c.q.mes,c.f,c.q.fin],'✓ '+c.q.nombre+' empieza el '+fechaCorta(c.f)); }
+  if(d.cobrono){ try{ localStorage.setItem('cobroNo_'+d.cobrono,'1'); }catch(e){} return render(); }
   if(d.saldo){ D.saldos.forEach(function(x){ if(x.n===d.saldo) S.saldoEd={n:x.n,imp:x.imp,fecha:x.fecha}; }); S.modal='saldo'; return render(); }
   if(t.id==='guardarS'){ return enviar('guardarSaldo',[S.saldoEd.n,num($('#s_imp').value),$('#s_fecha').value],'✓ Saldo actualizado'); }
   if(d.fijo!==undefined&&d.fijo!==''){ var f=D.casa.fijos[+d.fijo]; S.fijoEd={fila:f.fila,n:f.n,per:f.per,anual:f.anual,activo:f.activo}; S.modal='fijo'; return render(); }
