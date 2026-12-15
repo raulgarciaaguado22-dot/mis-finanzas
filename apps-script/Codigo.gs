@@ -2163,7 +2163,7 @@ function agenteSaldos_(items, d) {
     fx = x.f || '';
     if (x.libro === 'traspaso') { mueve(x.origen, -x.imp); mueve(x.destino, x.imp); return; }
     if (x.tipo === 'Gasto') { mueve(x.origen, -x.imp); return; }
-    if (x.tipo === 'Ingreso' && x.libro === 'personal') { mueve(x.destino, x.imp); return; }
+    if (x.tipo === 'Ingreso' && x.libro === 'personal') { mueve(x.destino, x.imp); if (vuelveDe_(x)) mueve(x.origen, -x.imp); return; }
     // Ahorro, Inversión, Devolución y aportaciones a la casa: sale del origen (si es suyo) y entra en el destino
     mueve(x.origen, -x.imp); mueve(x.destino, x.imp);
   });
@@ -2299,6 +2299,10 @@ function agenteGuardarTraspasos_(tras) {
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
+/** Un adelanto que vuelve desde otra cuenta tuya (p. ej. efectivo que ingresas en la Nómina): sale de esa cuenta. */
+function vuelveDe_(x) {
+  return !!(x.origen && x.origen !== x.destino && /Adelantos que se compensan/i.test(x.cat || ''));
+}
 function agenteMoverSaldos_(items, d) {
   var efs = [];
   items.forEach(function (x) {
@@ -2306,7 +2310,7 @@ function agenteMoverSaldos_(items, d) {
     var e = function (c, v) { if (c) efs.push({ c: c, v: v, f: f }); };
     if (x.libro === 'traspaso') { e(x.origen, -x.imp); e(x.destino, x.imp); return; }
     if (x.tipo === 'Gasto') { e(x.origen, -x.imp); return; }
-    if (x.tipo === 'Ingreso' && x.libro === 'personal') { e(x.destino, x.imp); return; }
+    if (x.tipo === 'Ingreso' && x.libro === 'personal') { e(x.destino, x.imp); if (vuelveDe_(x)) e(x.origen, -x.imp); return; }
     e(x.origen, -x.imp); e(x.destino, x.imp);
   });
   return saldosAplicar_(efs);
