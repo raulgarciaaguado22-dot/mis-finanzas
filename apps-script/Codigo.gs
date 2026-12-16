@@ -1413,6 +1413,12 @@ function recalcularWidget_(d) {
   }
   catch (e) { console.error('widget (recalcular): ' + e.message); }
 }
+/** Mantenimiento (solo desde el editor): compara lo que calcula la app ahora mismo con lo que tiene la
+ *  pestaña WIDGET. No escribe nada. */
+function revisarWidget() {
+  var d = leerTodo_(), w = CALC_.cifras(d), h = leerWidget_(hojaWidget_());
+  console.log('Hoy: ' + d.hoy + '\nAPP (cálculo de la app):\n' + JSON.stringify(w, null, 1) + '\nPESTAÑA WIDGET:\n' + JSON.stringify(h, null, 1));
+}
 function normalizarWidget_(w) {
   var c = {};
   ['semana_queda', 'semana_toca', 'semana_llevas', 'mes_queda', 'mes_total', 'mes_gastado', 'nocuenta'].forEach(function (k) { if (isFinite(+w[k])) c[k] = r2_(w[k]); });
