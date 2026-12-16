@@ -546,6 +546,7 @@ function apiFunciones_() {
     revocarAtajo: revocarAtajo,
     atajoTexto: atajoTexto,
     atajoConfirmar: atajoConfirmar,
+    atajoVoz: atajoVoz,
     atajoPago: atajoPago,
     walletQuitar: walletQuitar,
     cambiarPeriodo: cambiarPeriodo,
@@ -575,7 +576,8 @@ function doPost(e) {
     if (typeof b.fn !== 'string' || !Object.prototype.hasOwnProperty.call(fns, b.fn)) return json_({ ok: false, error: 'Acción no permitida' });
     var args = Array.isArray(b.args) ? b.args.slice(0, 6) : [];
     // Formato sencillo para Siri / Atajos: {"fn":"atajoTexto","clave":"…","texto":"…"}
-    var plano = !args.length && (b.fn === 'atajoTexto' || b.fn === 'atajoConfirmar');   // atajo «Apuntar»: responde con texto para enseñarlo tal cual
+    var plano = !args.length && (b.fn === 'atajoTexto' || b.fn === 'atajoConfirmar' || b.fn === 'atajoVoz');   // atajo «Apuntar»: responde con texto para enseñarlo tal cual
+    if (b.fn === 'atajoVoz' && !args.length) { args = [b.clave, b.texto]; b.voz = true; }
     if (b.fn === 'atajoTexto' && !args.length) args = [b.clave, b.texto];
     if (b.fn === 'atajoConfirmar' && !args.length) args = [b.clave, b.id];
     var pagoAtajo = b.fn === 'atajoPago' && !args.length;           // pago del Wallet: el atajo solo enseña el texto
@@ -1650,11 +1652,50 @@ function notaDelTrozo_(s, NX) {
   return { nota: m ? NX.notas[+m[1]] : null, s: s.replace(/\s*zznota\d\s*/g, ' ') };
 }
 
+/** El dictado del iPhone escribe los números con letras («un euro», «doce con cincuenta», «ciento veinte»).
+ *  Se pasan a cifras solo cuando son un importe o una fecha: delante de euros/con/coma/en/de…,
+ *  o cuando el número tiene más de una palabra. «Los dos», «entre los dos» o «una vez» no se tocan. */
+var NUM_PAL_ = { cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
+  diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veinte: 20, veintiun: 21, veintiuno: 21, veintiuna: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25,
+  veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60,
+  setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, doscientas: 200, trescientos: 300, trescientas: 300,
+  cuatrocientos: 400, cuatrocientas: 400, quinientos: 500, quinientas: 500, seiscientos: 600, seiscientas: 600,
+  setecientos: 700, setecientas: 700, ochocientos: 800, ochocientas: 800, novecientos: 900, novecientas: 900, mil: 1000 };
+function numerosEnLetras_(t) {
+  var w = String(t || '').split(' '), out = [], i = 0;
+  var esNum = function (x) { return Object.prototype.hasOwnProperty.call(NUM_PAL_, x); };
+  while (i < w.length) {
+    if (!esNum(w[i])) { out.push(w[i]); i++; continue; }
+    var j = i, palabras = [];
+    while (j < w.length) {
+      if (esNum(w[j])) { palabras.push(w[j]); j++; continue; }
+      // «treinta y cinco»: la y solo une decenas con unidades
+      if (w[j] === 'y' && palabras.length && /^(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)$/.test(palabras[palabras.length - 1]) &&
+          j + 1 < w.length && NUM_PAL_[w[j + 1]] >= 1 && NUM_PAL_[w[j + 1]] <= 9) { j++; continue; }
+      break;
+    }
+    var sig = w[j] || '', ant = out.length ? out[out.length - 1] : '';
+    var soloUno = palabras.length === 1 && /^(un|uno|una)$/.test(palabras[0]);
+    var importe = /^(euros?|eur|€|pavos|con|coma|centimos?)$/.test(sig) || ant === 'con' || ant === 'coma';
+    var vale = !/^(los|las|entre|ingreso|nomina|mis|sus|tus)$/.test(ant) &&
+               (importe || (!soloUno && (palabras.length > 1 || /^(en|de|del|al|a|para|por|y|,)?$/.test(sig))));
+    if (!vale) { out = out.concat(palabras); i = j; continue; }
+    var total = 0, cur = 0;
+    palabras.forEach(function (p) { var v = NUM_PAL_[p]; if (v === 1000) { total += (cur || 1) * 1000; cur = 0; } else cur += v; });
+    out.push(String(total + cur)); i = j;
+  }
+  return out.join(' ')
+    .replace(/\b(\d+) coma (\d{1,2})\b/g, '$1,$2')
+    .replace(/\b(\d+) (euros?|eur|€) con (\d{1,2})( centimos?)?\b/g, '$1,$3 euros')
+    .replace(/\b(\d+) con (\d{1,2}) centimos?\b/g, '$1 con $2');
+}
+
 /** El corazón del asistente: texto libre → lista de apuntes propuestos. */
 function interpretarTexto_(texto, d, hoy) {
   var NX = notasExplicitas_(texto); texto = NX.texto;
   var original = String(texto || '').slice(0, 500);
-  var t = norm_(original);
+  var t = numerosEnLetras_(norm_(original));
   if (!t) return { items: [], dudas: ['No he recibido ningún texto'] };
   var cats = (d.cats || []).filter(function (c) { return c.n; });
   var saber = d._saber || aprender_(d);
@@ -2000,7 +2041,7 @@ function nombreCorto_(c) { return String(c || '').replace(/^Cuenta /, '').replac
  *  «pasé 50 de la nómina a la nocuenta», «saqué 40 del cajero», «ingresé 150 en la nómina». */
 function traspasoDelTexto_(texto, d, hoy) {
   var NX = notasExplicitas_(texto), notaDicha = NX.notas[0] || null;
-  var t = norm_(NX.texto).replace(/\s*zznota\d\s*/g, ' ');
+  var t = numerosEnLetras_(norm_(NX.texto).replace(/\s*zznota\d\s*/g, ' '));
   if (!/\b(pase|pasado|paso|pasar|transferi|transferido|transfiero|traspaso|traspasado|traspase|movido|muevo|movi|ingrese|ingresado|ingreso|meto|metido|meti|saco|sacado|saque)\b/.test(t)) return null;
   var A = d.ajustes || {}, NOM = txt_(A.nomina_cuenta) || 'Cuenta Nomina ING', OCIO = txt_(A.ocio_cuenta) || 'Cuenta NoCuenta ING';
   var hayEf = (d.saldos || []).some(function (x) { return x.n === 'Efectivo'; });
@@ -2015,6 +2056,31 @@ function traspasoDelTexto_(texto, d, hoy) {
   var imps = buscarImportes_(t); if (imps.length !== 1) return null;
   var f = buscarFecha_(t, hoy).iso || hoy;
   return { libro: 'traspaso', f: f, tipo: 'Traspaso', imp: imps[0].v, origen: o, destino: de, nota: notaDicha || ('Traspaso ' + nombreCorto_(o) + ' → ' + nombreCorto_(de)), nx: notaDicha ? 1 : 0 };
+}
+
+/** Modo voz del atajo: una conversación. El atajo solo escucha, manda lo que ha oído y lee la respuesta;
+ *  aquí se decide todo. Con algo pendiente, «sí» lo apunta, «no» lo descarta y una frase con importe
+ *  («no, son 12 euros») se vuelve a entender. Mientras la conversación sigue, la respuesta termina en
+ *  pregunta («?»): el atajo vuelve a escuchar. Sin «?» al final, el atajo termina. */
+var SI_VOZ_RE_ = /^(si|sip|vale|ok|okey|okay|claro|correcto|apunta|apuntalo|apuntala|apuntado|dale|perfecto|eso es|venga|adelante|confirmo|confirma|de acuerdo|hecho|bien)\b/;
+var NO_VOZ_RE_ = /^(no|nop|cancela|cancelalo|cancelar|nada|dejalo|olvidalo|para|borra|borralo|mejor no)\b/;
+function atajoVoz(clave, texto) {
+  var a = atajoValido_(clave);
+  if (!a) { Utilities.sleep(600); return { ok: false, voz: 'Esta clave ya no vale. Crea otra en la app, en Seguridad.' }; }
+  texto = String(texto || '').trim().slice(0, 1500);
+  var t = norm_(texto).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return { ok: false, voz: 'No te he oído. ¿Me lo repites?' };
+  var c = CacheService.getScriptCache(), pend = c.get('pa_ult_' + a.id);
+  var conImporte = buscarImportes_(numerosEnLetras_(norm_(notasExplicitas_(texto).texto))).length > 0;
+  if (pend && !conImporte) {
+    if (SI_VOZ_RE_.test(t)) { var rc = atajoConfirmar(clave); return { ok: rc.ok, voz: rc.voz || sinEmoji_(rc.texto || 'No se ha podido apuntar.') }; }
+    if (NO_VOZ_RE_.test(t)) { c.remove('pa_' + pend); c.remove('pa_ult_' + a.id); return { ok: true, voz: 'Vale, no apunto nada.' }; }
+    return { ok: false, voz: 'No te he entendido. Di sí para apuntarlo, o no para dejarlo. ¿Lo apunto?' };
+  }
+  if (!conImporte && NO_VOZ_RE_.test(t)) return { ok: true, voz: 'Vale, no apunto nada.' };
+  var r = atajoTexto(clave, texto);
+  if (r.ok) return { ok: true, voz: String(r.voz || '').replace(/¿Lo apunto\?\s*$/, '¿Lo apunto? Di sí o no.') };
+  return { ok: false, voz: sinEmoji_(String(r.voz || r.texto || 'No lo he entendido.')).replace(/\s*D[ií]melo otra vez[^.]*\.?\s*$/, '') + ' ¿Me lo repites?' };
 }
 
 /** Paso 2 del atajo: lo apunta (el último resumen de esa clave si no llega el id). */
