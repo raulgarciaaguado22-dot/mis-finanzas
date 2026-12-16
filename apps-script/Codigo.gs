@@ -574,9 +574,11 @@ function doPost(e) {
     if (typeof b.fn !== 'string' || !Object.prototype.hasOwnProperty.call(fns, b.fn)) return json_({ ok: false, error: 'Acción no permitida' });
     var args = Array.isArray(b.args) ? b.args.slice(0, 6) : [];
     // Formato sencillo para Siri / Atajos: {"fn":"atajoTexto","clave":"…","texto":"…"}
+    var plano = !args.length && (b.fn === 'atajoTexto' || b.fn === 'atajoConfirmar');   // atajo «Apuntar»: responde con texto para enseñarlo tal cual
     if (b.fn === 'atajoTexto' && !args.length) args = [b.clave, b.texto];
     if (b.fn === 'atajoConfirmar' && !args.length) args = [b.clave, b.id];
     var pagoAtajo = b.fn === 'atajoPago' && !args.length;           // pago del Wallet: el atajo solo enseña el texto
+    if (plano && b.formato !== 'json') { var rt = fns[b.fn].apply(null, args); return ContentService.createTextOutput(String((rt && rt.texto) || 'No se ha podido completar.')); }
     if (pagoAtajo) args = [b.clave, { importe: b.importe, comercio: b.comercio, tarjeta: b.tarjeta, nombre: b.nombre, prueba: b.prueba }];
     var r = fns[b.fn].apply(null, args);
     if (pagoAtajo) return ContentService.createTextOutput(String((r && r.texto) || 'No se ha podido apuntar.'));
@@ -632,6 +634,12 @@ function datosTodo(token) {
     return { ok: true, d: leerTodo_() };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
+
+/* Velocidad: leer la hoja entera cuesta. Cuando una función llama a otras que también devolverían
+   los datos (apuntar, agente, Siri), solo se leen una vez, al final. */
+var ANIDADO_ = 0;
+function datosFinal_() { return ANIDADO_ > 0 ? null : leerTodo_(); }
+function anidado_(fn) { ANIDADO_++; try { return fn(); } finally { ANIDADO_--; } }
 
 function leerTodo_() {
   var aj = {};
@@ -897,7 +905,7 @@ function guardarMovimientos_(lista, moverSaldo) {
   var mov = moverSaldo ? saldosAplicar_([].concat.apply([], filas.map(function (r) {
     return efectosMov_({ f: iso_(r[0]), tipo: r[5], cta: r[7], imp: r[8] });
   }))) : [];
-  return { ok: true, n: filas.length, saldos: mov, d: leerTodo_() };
+  return { ok: true, n: filas.length, saldos: mov, d: datosFinal_() };
 }
 
 /* ── Editar y borrar apuntes desde la app ────────────────────
@@ -1047,7 +1055,7 @@ function guardarCasa(token, lista) {
     h.getRange(fila, 2, filas.length, 1).setNumberFormat('dd/mm/yyyy');
     h.getRange(fila, 6, filas.length, 1).setNumberFormat('#,##0.00" €"');
     SpreadsheetApp.flush();
-    return { ok: true, n: filas.length, d: leerTodo_() };
+    return { ok: true, n: filas.length, d: datosFinal_() };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
@@ -1553,17 +1561,17 @@ function apuntar(token, items) {
   if (items.length > 50) return { ok: false, error: 'Demasiados apuntes de golpe (máximo 50)' };
   var casa = items.filter(function (x) { return x && x.libro === 'casa'; });
   var pers = items.filter(function (x) { return x && x.libro !== 'casa'; });
-  var r = { ok: true, n: 0 };
+  var r = { ok: true, n: 0 }, sal = [];
   if (casa.length) {
-    r = guardarCasa(token, casa.map(function (x) { return { f: x.f, concepto: x.concepto, cat: x.cat, tipo: x.tipo, imp: x.imp, cta: x.cta, quien: x.quien }; }));
-    if (!r.ok) return r;
+    r = anidado_(function () { return guardarCasa(token, casa.map(function (x) { return { f: x.f, concepto: x.concepto, cat: x.cat, tipo: x.tipo, imp: x.imp, cta: x.cta, quien: x.quien }; })); });
+    if (!r.ok) return { ok: false, error: r.error, d: datosFinal_() };
   }
   if (pers.length) {
-    var r2 = guardarMovimientos(token, pers.map(function (x) { return { f: x.f, tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, per: 'Raúl', nota: x.nota }; }));
-    if (!r2.ok) return casa.length ? { ok: false, error: 'Lo de la casa se ha guardado, pero lo personal no: ' + r2.error, d: r.d } : r2;
-    r = r2;
+    var r2 = anidado_(function () { return guardarMovimientos(token, pers.map(function (x) { return { f: x.f, tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, per: 'Raúl', nota: x.nota }; })); });
+    if (!r2.ok) return { ok: false, error: casa.length ? 'Lo de la casa se ha guardado, pero lo personal no: ' + r2.error : r2.error, d: datosFinal_() };
+    sal = r2.saldos || [];
   }
-  return { ok: true, n: items.length, d: r.d };
+  return { ok: true, n: items.length, saldos: sal, d: datosFinal_() };
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -1618,33 +1626,46 @@ function atajoValido_(clave) {
 }
 
 /** Paso 1 del atajo: "esto es lo que he entendido, ¿lo apunto?". */
-function atajoTexto(clave, texto) {
+function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «Probar» en la app; no deja nada pendiente
   var a = atajoValido_(clave);
-  if (!a) { Utilities.sleep(600); return { ok: false, texto: 'Esta clave de Siri ya no vale. Crea otra en la app: ⋯ → Seguridad.' }; }
-  var d = leerTodo_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  var r = interpretarTexto_(texto, d, hoy);
-  if (!r.items.length) return { ok: false, texto: r.dudas[0] || 'No lo he entendido. Prueba con algo como: 12,50 en Mercadona.' };
-  var id = Utilities.getUuid().replace(/-/g, '');
-  CacheService.getScriptCache().put('pa_' + id, JSON.stringify({ at: a.id, items: r.items }), 600);
-  var dudas = r.items.some(function (x) { return x.confianza === 'baja'; }) ? '\n(No estoy seguro de la categoría: si no es así, corrígelo luego en la app.)' : '';
-  return { ok: true, id: id, n: r.items.length, texto: 'He entendido:\n' + resumenItems_(r.items, hoy) + dudas };
+  if (!a) { Utilities.sleep(600); return { ok: false, texto: '❌ Esta clave ya no vale. Crea otra en la app: ⋯ → Seguridad → «🎙️ Apuntar con Siri».' }; }
+  texto = String(texto || '').trim().slice(0, 1500);
+  if (!texto) return { ok: false, texto: '❌ No he oído nada. Vuelve a intentarlo.' };
+  // Lo entiende el agente (con IA si está configurada; si no, o si se acaba el tope, con reglas): mismas reglas que en la app
+  var tk = nuevaSesion_(), r;
+  try { r = agente(tk, [{ rol: 'yo', texto: texto }], {}); } finally { salir(tk); }
+  if (!r || !r.ok) return { ok: false, texto: '❌ ' + ((r && r.error) || 'No lo he entendido.') + '\n\nPulsa Cancelar y vuelve a decírmelo.' };
+  if (!r.items || !r.items.length) {
+    var q = (r.preguntas && r.preguntas.length ? r.preguntas.join('\n') : (r.respuesta || 'No lo he entendido.'));
+    return { ok: false, texto: '❓ ' + q + '\n\nPulsa Cancelar y dímelo otra vez con ese detalle.' };
+  }
+  var id = Utilities.getUuid().replace(/-/g, ''), c = CacheService.getScriptCache();
+  if (prueba === true) id = 'prueba';
+  else c.put('pa_' + id, JSON.stringify({ at: a.id, items: r.items }), 600);
+  if (prueba !== true) c.put('pa_ult_' + a.id, id, 600);  // el último resumen de esta clave: el atajo confirma sin pasar el id
+  var extra = (r.avisos && r.avisos.length ? '\n⚠️ ' + r.avisos.join('\n⚠️ ') : '') +
+              (r.preguntas && r.preguntas.length ? '\n❓ ' + r.preguntas.join('\n❓ ') : '');
+  return { ok: true, id: id, n: r.items.length,
+           texto: '¿Apunto esto?\n\n' + (r.resumen || '') + extra + '\n\nPulsa OK para apuntarlo o Cancelar si algo no está bien.' };
 }
 
-/** Paso 2 del atajo: lo apunta. */
+/** Paso 2 del atajo: lo apunta (el último resumen de esa clave si no llega el id). */
 function atajoConfirmar(clave, id) {
   var a = atajoValido_(clave);
-  if (!a) { Utilities.sleep(600); return { ok: false, texto: 'Esta clave de Siri ya no vale.' }; }
-  var c = CacheService.getScriptCache(), raw = c.get('pa_' + String(id || '').replace(/[^a-f0-9]/g, ''));
-  if (!raw) return { ok: false, texto: 'Ha pasado demasiado tiempo. Dímelo otra vez.' };
+  if (!a) { Utilities.sleep(600); return { ok: false, texto: '❌ Esta clave ya no vale.' }; }
+  var c = CacheService.getScriptCache();
+  id = String(id || c.get('pa_ult_' + a.id) || '').replace(/[^a-f0-9]/g, '');
+  var raw = id && c.get('pa_' + id);
+  if (!raw) return { ok: false, texto: 'No hay nada pendiente de apuntar (o han pasado más de 10 minutos). Dímelo otra vez.' };
   var p = JSON.parse(raw);
-  if (p.at !== a.id) return { ok: false, texto: 'No se ha podido apuntar.' };
-  c.remove('pa_' + id);
-  var tk = nuevaSesion_();                    // sesión interna de un solo uso
-  var r = apuntar(tk, p.items);
-  salir(tk);
-  if (!r.ok) return { ok: false, texto: 'No se ha podido apuntar: ' + (r.error || '') };
+  if (p.at !== a.id) return { ok: false, texto: '❌ No se ha podido apuntar.' };
+  c.remove('pa_' + id); c.remove('pa_ult_' + a.id);
+  var tk = nuevaSesion_(), r;                             // sesión interna de un solo uso
+  try { r = anidado_(function () { return agenteConfirmar(tk, p.items); }); } finally { salir(tk); }
+  if (!r || !r.ok) return { ok: false, texto: '❌ No se ha podido apuntar: ' + ((r && r.error) || '') };
   registrar_('Apuntado con Siri', p.items.length + ' movimiento(s)', a.nombre);
-  return { ok: true, texto: '✓ Apuntado' + (p.items.length > 1 ? ' (' + p.items.length + ' movimientos)' : '') + '.' };
+  var tot = p.items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
+  return { ok: true, texto: '✓ Apuntado' + (p.items.length > 1 ? ' (' + p.items.length + ' movimientos)' : '') + ' · ' + eur_(tot) + (r.saldos && r.saldos.length ? ' · saldos al día' : '') };
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -2370,8 +2391,8 @@ function agenteConfirmar(token, items) {
   var tras = L.filter(function (x) { return x.libro === 'traspaso'; });
   var hecho = [];
   if (casa.length) {
-    var r1 = guardarCasa(token, casa.map(function (x) { return { f: x.f, concepto: x.concepto, cat: x.cat, tipo: x.tipo, imp: x.imp, cta: x.cta, quien: x.quien }; }));
-    if (!r1.ok) return r1; hecho = hecho.concat(casa);
+    var r1 = anidado_(function () { return guardarCasa(token, casa.map(function (x) { return { f: x.f, concepto: x.concepto, cat: x.cat, tipo: x.tipo, imp: x.imp, cta: x.cta, quien: x.quien }; })); });
+    if (!r1.ok) return { ok: false, error: r1.error, d: datosFinal_() }; hecho = hecho.concat(casa);
   }
   if (pers.length) {
     var r2 = guardarMovimientos_(pers.map(function (x) { return { f: x.f, tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, per: 'Raúl', nota: x.nota }; }), false);
@@ -2383,13 +2404,13 @@ function agenteConfirmar(token, items) {
     if (!r3.ok) return agenteParcial_(token, hecho, cfg, r3.error);
     hecho = hecho.concat(tras);
   }
-  var mov = cfg.saldosAuto ? agenteMoverSaldos_(hecho, d) : [];
+  var mov = cfg.saldosAuto ? agenteMoverSaldos_(hecho) : [];
   registrar_('Agente: apuntes guardados', hecho.length + ' apuntes · ' + eur_(hecho.reduce(function (s, x) { return s + x.imp; }, 0)), '');
-  return { ok: true, n: hecho.length, saldos: mov, d: leerTodo_() };
+  return { ok: true, n: hecho.length, saldos: mov, d: datosFinal_() };
 }
 function agenteParcial_(token, hecho, cfg, error) {
-  var mov = cfg.saldosAuto && hecho.length ? agenteMoverSaldos_(hecho, leerTodo_()) : [];
-  return { ok: false, error: error + (hecho.length ? ' (los ' + hecho.length + ' anteriores sí se han guardado)' : ''), saldos: mov, d: leerTodo_() };
+  var mov = cfg.saldosAuto && hecho.length ? agenteMoverSaldos_(hecho) : [];
+  return { ok: false, error: error + (hecho.length ? ' (los ' + hecho.length + ' anteriores sí se han guardado)' : ''), saldos: mov, d: datosFinal_() };
 }
 
 function agenteGuardarTraspasos_(tras) {

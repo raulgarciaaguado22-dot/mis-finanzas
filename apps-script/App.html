@@ -130,6 +130,7 @@ table.pt tr.hoy td{color:var(--acc);font-weight:600}
 .per-ed:active{opacity:.6}
 .card.cobro{border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 9%,var(--card))}
 .card.cobro .btn.sm{flex:0 1 auto}
+.line.pend,tr.pend{opacity:.62}
 .din-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px}
 .din-t{background:var(--card2);border-radius:12px;padding:10px 12px;cursor:pointer}
 .din-t span{display:block;font-size:12px;color:var(--mut)}
@@ -925,7 +926,7 @@ function bar(v,max,inv){
 function movLine(m){
   var sg=m.tipo==='Ingreso'?'+':m.tipo==='Gasto'?'−':'→';
   var cl=m.tipo==='Ingreso'?'ok':m.tipo==='Gasto'?'':'mut';
-  return '<div class="line" data-mov="m'+m.fila+'" style="cursor:pointer"><div class="n"><b>'+(emoji(m.cat)||'•')+' '+esc(m.nota||limpia(m.cat))+'</b>'+
+  return '<div class="line'+(m.pend?' pend':'')+'" data-mov="m'+m.fila+'" style="cursor:pointer"><div class="n"><b>'+(m.pend?'⏳ ':'')+(emoji(m.cat)||'•')+' '+esc(m.nota||limpia(m.cat))+'</b>'+
     '<small>'+dcorta(m.f)+' · '+esc(limpia(m.cat))+' · '+esc(m.cta.replace('Cuenta ',''))+'</small></div>'+
     '<div class="v '+cl+'">'+sg+' '+eur(m.imp)+'</div></div>';
 }
@@ -936,7 +937,7 @@ function vInicio(){
   var est=R.semQueda!==undefined?(R.semQueda<0?'bad':R.semQueda<R.semA[R.semNow-1]*0.25?'warn':'ok'):R.ocioQueda<0?'bad':R.ocioQueda<R.resto*0.25?'warn':'ok';
   var DA=deudasAh();
   var nLote=(S.asisItems||[]).length;
-  var h=avisoCobro()+'<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
+  var h=avisoFallidos()+avisoCobro()+'<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
     '<button class="asis2" id="as_libre">✍️ Apuntar sin IA <small>· gratis, como antes</small></button>'+
     ((D.agenteClave&&D.agenteClave.quedan<=7)?tarjetaClave():'')+
     tarjetaWallet()+
@@ -1474,7 +1475,7 @@ function vInicioPC(){
   var p=PER[S.p], R=calc(p), DA=deudasAh(), F=fondoPanel(), X=patrimonio();
   var esActual=hoy>=p.ini&&hoy<=p.fin, sNow=esActual?semana(hoy,p):0;
   function kpi(t,v,sub,cl,tab){ return '<div class="kpi-c"'+(tab?' data-tab="'+tab+'"':'')+'><span>'+t+'</span><b class="'+(cl||'')+'">'+v+'</b><small>'+(sub||'&nbsp;')+'</small></div>'; }
-  var h=avisoCobro()+'<div class="kpis">'+
+  var h=avisoFallidos()+avisoCobro()+'<div class="kpis">'+
     kpi('Ingresos',eur(R.ingresos),'nómina y otros','ok')+
     kpi('Gastos',eur(R.gastos),R.retiradas>0?eur(R.retiradas)+' de ahorros':'fijos, variables y ocio')+
     kpi('Ahorro + inversión',eur(R.ahorro),pc(R.tasa)+' de tus ingresos','pur','ahorro')+
@@ -1551,9 +1552,9 @@ function tablaMovs(lista, ordenable){
       return '<th'+(ordenable?' data-ord="'+c[0]+'"':'')+(c[0]==='imp'?' class="num"':'')+'>'+c[1]+(ordenable&&o.k===c[0]?(o.d>0?' ▲':' ▼'):'')+'</th>'; }).join('')+'</tr></thead><tbody>'+
     lista.map(function(m){
       var casa=m.libro==='casa'||m.amb==='Casa';
-      return '<tr data-mov="'+(m.libro==='casa'?'c':'m')+m.fila+'" class="'+(m.amb==='Casa'&&m.libro!=='casa'?'rojo-f':'')+'">'+
+      return '<tr data-mov="'+(m.libro==='casa'?'c':'m')+m.fila+'" class="'+(m.amb==='Casa'&&m.libro!=='casa'?'rojo-f':'')+(m.pend?' pend':'')+'">'+
         '<td class="nw">'+dmy(m.f)+'</td>'+
-        '<td><b>'+(emoji(m.cat)||(casa?'🏡':'•'))+' '+esc(m.nota||m.concepto||limpia(m.cat))+'</b>'+(casa?' <span class="chip warn">casa</span>':'')+'</td>'+
+        '<td><b>'+(m.pend?'⏳ ':'')+(emoji(m.cat)||(casa?'🏡':'•'))+' '+esc(m.nota||m.concepto||limpia(m.cat))+'</b>'+(casa?' <span class="chip warn">casa</span>':'')+'</td>'+
         '<td>'+esc(limpia(m.cat))+'</td><td class="mut">'+esc(String(m.cta||'').replace(/^Cuenta /,''))+'</td>'+
         '<td><span class="chip '+claseTipo(m.tipo)+'">'+esc(m.tipo)+'</span></td>'+
         '<td class="num '+claseTipo(m.tipo)+'"><b>'+signo(m)+' '+eur(m.imp)+'</b></td></tr>';
@@ -1565,7 +1566,7 @@ function movsFiltrados(){
   var Fl=S.fil||(S.fil={q:'',per:'p'+S.p,tipo:'',cat:'',cta:'',libro:'todos'});
   var L=[];
   if(Fl.libro!=='casa') D.movs.forEach(function(m){ L.push(m); });
-  if(Fl.libro!=='personal') D.casa.registro.forEach(function(r){ L.push({fila:r.fila,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,quien:r.quien,nota:r.concepto+(r.quien?' · '+r.quien:'')}); });
+  if(Fl.libro!=='personal') D.casa.registro.forEach(function(r){ L.push({fila:r.fila,pend:r.pend,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,quien:r.quien,nota:r.concepto+(r.quien?' · '+r.quien:'')}); });
   var ini='0000', fin='9999';
   if(/^p\d+$/.test(Fl.per)){ var P=PER[+Fl.per.slice(1)]; if(P){ ini=P.ini; fin=P.fin; } }
   else if(/^a\d{4}$/.test(Fl.per)){ ini=Fl.per.slice(1)+'-01-01'; fin=Fl.per.slice(1)+'-12-31'; }
@@ -1632,6 +1633,7 @@ function descargarCSV(){
 
 /* ── editar un movimiento ── */
 function abrirEdicion(clave){
+  if(enVuelo()) return aviso('Un momento: se está guardando el último apunte en tu hoja…');
   var casa=clave[0]==='c', fila=+clave.slice(1), m=null;
   if(casa) D.casa.registro.forEach(function(r){ if(r.fila===fila) m={libro:'casa',fila:r.fila,f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,quien:r.quien}; });
   else D.movs.forEach(function(x){ if(x.fila===fila) m={libro:'personal',fila:x.fila,f:x.f,tipo:x.tipo,cat:x.cat,cta:x.cta,imp:x.imp,nota:x.nota,per:x.per,amb:x.amb}; });
@@ -1704,7 +1706,7 @@ document.addEventListener('change', function(e){
 var VIEWS={inicio:vInicio,movs:vMovs,sobres:vSobres,casa:vCasa,ahorro:vAhorro,anual:vAnual,patrimonio:vPatrimonio};
 var VIEWS_PC={inicio:vInicioPC,
   casa:function(){
-    var ini=ventanaIni(), L=D.casa.registro.filter(function(r){return r.f>=ini;}).map(function(r){return {fila:r.fila,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,nota:r.concepto+(r.quien?' · '+r.quien:'')};});
+    var ini=ventanaIni(), L=D.casa.registro.filter(function(r){return r.f>=ini;}).map(function(r){return {fila:r.fila,pend:r.pend,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,nota:r.concepto+(r.quien?' · '+r.quien:'')};});
     return vCasa()+'<div class="card"><div class="row" style="margin-bottom:6px"><b>🏡 Libro de la casa · últimos 6 meses · '+L.length+'</b><button class="linkb" id="ver_casa">Filtrar y ver todo →</button></div>'+tablaMovs(L.slice(0,60),false)+'</div>';
   }};
 var TABS=[['inicio','🏠','Inicio'],['movs','📋','Movimientos'],['sobres','🧾','Presupuesto'],['casa','🏡','Casa'],['ahorro','🐷','Ahorro'],['anual','📊','Año'],['patrimonio','💎','Patrimonio']];
@@ -1775,10 +1777,11 @@ function modal(){
       '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
       '<button class="btn" id="rp_ok">✓ Ya lo he repuesto</button></div></div>';
   }
-  if(S.modal==='applepay'){
-    var AP=S.ap||{}, url=AP.url||(typeof API_DEF!=='undefined'?API_DEF:''), paso=function(n,t){ return '<p style="margin:10px 0;line-height:1.5;font-size:14.5px"><b style="color:var(--acc)">'+n+'.</b> '+t+'</p>'; };
-    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">📲 Apple Pay → Mis Finanzas</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note" style="margin:8px 0 12px">Cada vez que pagues con una tarjeta del Wallet, el gasto se apunta solo, sin IA y gratis, y te llega una notificación. Lo que no esté claro te lo pido revisar aquí.</div>'+
+  if(S.modal==='applepay'||S.modal==='siriAp'){
+    var AP=S.ap||{}, siri=S.modal==='siriAp', url=AP.url||(typeof API_DEF!=='undefined'?API_DEF:''), paso=function(n,t){ return '<p style="margin:10px 0;line-height:1.5;font-size:14.5px"><b style="color:var(--acc)">'+n+'.</b> '+t+'</p>'; };
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">'+(siri?'🎙️ «Apuntar» con Siri':'📲 Apple Pay → Mis Finanzas')+'</b><button class="nav" data-close>✕</button></div>'+
+      (siri?'<div class="note" style="margin:8px 0 12px">Di <b>«Oye Siri, apuntar»</b> o toca el icono del atajo, cuenta lo que ha pasado («Bizum de 20 a Pedro por la cena», «45 de gasolina») y te enseño un <b>resumen</b>. Si está bien, pulsas OK y queda apuntado en la app y en tu hoja, con los saldos al día. Sin abrir la app.</div>'
+           :'<div class="note" style="margin:8px 0 12px">Cada vez que pagues con una tarjeta del Wallet, el gasto se apunta solo, sin IA y gratis, y te llega una notificación. Lo que no esté claro te lo pido revisar aquí.</div>')+
       '<h1 style="margin-top:4px">1 · Clave y dirección</h1>'+
       (AP.clave
         ? '<label>Clave (solo se muestra ahora)</label><input id="ap_k" class="sel" readonly value="'+esc(AP.clave)+'" style="font-family:ui-monospace,monospace;font-size:13px">'+
@@ -1786,12 +1789,20 @@ function modal(){
         : '<button class="btn" id="ap_clave">🔑 Crear clave y copiarla</button>')+
       '<label>Dirección del servidor</label><input id="ap_u" class="sel" readonly value="'+esc(url)+'" style="font-size:12px">'+
       '<button class="btn sec" id="ap_copu">Copiar dirección</button>'+
+      (siri?'<h1>2 · En la app Atajos del iPhone (una sola vez)</h1><div class="card" style="padding:4px 14px">'+
+        paso(1,'Atajos → <u>+</u> (nuevo atajo). Arriba, ponle de nombre <b>Apuntar</b>.')+
+        paso(2,'Añade «<u>Solicitar entrada</u>» (Texto). Pregunta: <code>¿Qué apunto?</code>. Con Siri te lo pregunta en voz alta; en la pantalla puedes escribir o pulsar el micro del teclado.')+
+        paso(3,'Añade «<u>Obtener contenido de URL</u>». URL: pega la dirección. Despliega: Método <u>POST</u>, Cuerpo <u>JSON</u> y 3 campos de texto: <code>fn</code> = <code>atajoTexto</code> · <code>clave</code> = pega la clave · <code>texto</code> = «Entrada proporcionada».')+
+        paso(4,'Añade «<u>Mostrar alerta</u>» con «Contenido de la URL» y deja activado «Mostrar Cancelar». Es el resumen: si algo no está bien, Cancelar y no se apunta nada.')+
+        paso(5,'Añade otro «<u>Obtener contenido de URL</u>»: la misma dirección, POST, JSON y 2 campos: <code>fn</code> = <code>atajoConfirmar</code> · <code>clave</code> = pega la clave.')+
+        paso(6,'Añade «<u>Mostrar notificación</u>» con «Contenido de la URL». Listo.')+
+      '</div><div class="note" style="margin-top:10px">Para tenerlo a un toque: en el atajo, ⓘ → «Añadir a pantalla de inicio». También puedes ponerlo en el botón de Acción, en el Centro de control o en Ajustes → Accesibilidad → Tocar → Tocar atrás. Entiende varios movimientos a la vez, personales y de la casa, igual que el agente de la app. Si cambias la contraseña, crea otra clave.</div></div></div>':
       '<h1>2 · En la app Atajos del iPhone</h1><div class="card" style="padding:4px 14px">'+
         paso(1,'Automatización → + → <u>Transacción</u>. Marca todas tus tarjetas, elige «Ejecutar inmediatamente» y quita «Notificar al ejecutar». Siguiente → «Nueva automatización en blanco».')+
         paso(2,'Añade «Obtener contenido de URL». URL: pega la dirección. Despliega: Método <u>POST</u>, Cuerpo <u>JSON</u>.')+
         paso(3,'Añade 5 campos de texto: <code>fn</code> = <code>atajoPago</code> · <code>clave</code> = pega la clave · <code>importe</code>, <code>comercio</code> y <code>tarjeta</code> = «Entrada del atajo» y, al tocarla, elige Importe, Comerciante y Tarjeta.')+
         paso(4,'Añade «Mostrar notificación» con «Contenido de la URL». OK.')+
-      '</div><div class="note" style="margin-top:10px">La primera vez que pagues con cada tarjeta, pon su cuenta en la hoja TARJETAS (o corrígela aquí en «por revisar»). Si cambias la contraseña, crea otra clave.</div></div></div>';
+      '</div><div class="note" style="margin-top:10px">La primera vez que pagues con cada tarjeta, pon su cuenta en la hoja TARJETAS (o corrígela aquí en «por revisar»). Si cambias la contraseña, crea otra clave.</div></div></div>');
   }
   if(S.modal==='siri'){
     var K=S.siri||{};
@@ -1888,10 +1899,10 @@ function modal(){
       '<div class="card" style="margin:0 0 12px"><div class="note">Al cambiarla se cierran las sesiones del resto de dispositivos, se quita Face ID en todos y te llega un correo'+(G.correo?' a <b>'+esc(G.correo)+'</b>':'')+'. Todo queda apuntado en la pesta\u00f1a REGISTRO SEGURIDAD de tu hoja.</div>'+
         '<button class="btn" id="seg_pw">\ud83d\udd11 Cambiar contrase\u00f1a</button></div>'+
       '<h1>Siri y Atajos</h1>'+
-      '<div class="card" style="margin:0 0 12px"><div class="note">Di \u00abOye Siri, apunta gasto\u00bb y dicta el movimiento sin abrir la app. Crea una clave para el atajo.</div>'+
+      '<div class="card" style="margin:0 0 12px"><div class="note">Di \u00abOye Siri, apuntar\u00bb, cuenta el movimiento y conf\u00edrmalo sin abrir la app. Tus claves de atajos:</div>'+
         (G.atajos&&G.atajos.length?G.atajos.map(function(a){ return '<div class="line"><div class="n"><b>'+esc(a.nombre)+'</b><small>desde '+dmy(a.creado.slice(0,10))+(a.ultimo?' \u00b7 usada '+dmy(a.ultimo.slice(0,10)):'')+'</small></div>'+
           '<div class="v"><button class="nav" data-atrev="'+esc(a.id)+'" style="width:34px;height:34px">\u2715</button></div></div>'; }).join(''):'')+
-        '<button class="btn sec" id="seg_siri">\ud83d\udde3\ufe0f Crear clave para Siri</button>'+
+        '<button class="btn" id="seg_siriap">\ud83c\udf99\ufe0f Configurar \u00abApuntar\u00bb con Siri (voz \u2192 resumen \u2192 OK)</button>'+
         '<button class="btn" id="seg_applepay" style="margin-top:8px">\ud83d\udcf2 Configurar Apple Pay (apuntar pagos solos)</button></div>'+
       '<h1>Verificaci\u00f3n en dos pasos</h1>'+
       '<div class="card" style="margin:0 0 12px"><div class="row"><b>'+(pasos?'Activada':'Sin activar')+'</b><span class="chip '+(pasos?'ok':'warn')+'">'+(pasos?'protegida':'solo contrase\u00f1a')+'</span></div>'+
@@ -2327,6 +2338,76 @@ function enviar(fn, args, okMsg){
   run[fn].apply(run,[S.token].concat(args));
 }
 
+/* ═══════════════ GUARDAR AL INSTANTE ═══════════════
+   El apunte aparece en la app en el momento y se guarda en tu hoja por detrás (el servidor
+   tarda unos segundos: Google tiene que abrir la hoja). Mientras, sale «⏳». Si falla, el
+   apunte se quita de la vista y queda en «Sin guardar» en Inicio para reintentarlo. */
+var VUELO={}, FALLIDOS=[];
+try{ FALLIDOS=JSON.parse(localStorage.getItem('mf_fallidos')||'[]'); }catch(e){ FALLIDOS=[]; }
+function fallidosGuardar(){ try{ localStorage.setItem('mf_fallidos',JSON.stringify(FALLIDOS.slice(-20))); }catch(e){} }
+function enVuelo(){ return Object.keys(VUELO).length; }
+function sumaSaldo(c,v,f,L){ var s=saldoDe(c); if(!s||!v||(s.fecha&&f<s.fecha)) return; L[c]=Math.round(((L[c]||0)+v)*100)/100; }
+/** Lo que moverá el servidor en los saldos (mismas reglas que efectosMov_ y agenteMoverSaldos_). */
+function saldosDePersonales(L0){
+  var L={}, nom=aj('nomina_cuenta','Cuenta Nomina ING'), oc=aj('ocio_cuenta','Cuenta NoCuenta ING');
+  L0.forEach(function(m){
+    if(m.tipo==='Gasto') sumaSaldo(m.cta,-m.imp,m.f,L);
+    else if(m.tipo==='Ingreso') sumaSaldo(m.cta,m.imp,m.f,L);
+    else if(m.cta===nom||m.cta===oc) sumaSaldo(m.cta,-m.imp,m.f,L);
+    else { sumaSaldo(m.cta,m.imp,m.f,L); sumaSaldo(nom,-m.imp,m.f,L); }
+  });
+  return L;
+}
+function saldosDeAgente(items){
+  var L={};
+  items.forEach(function(x){
+    if(x.libro==='traspaso'){ sumaSaldo(x.origen,-x.imp,x.f,L); sumaSaldo(x.destino,x.imp,x.f,L); return; }
+    if(x.tipo==='Gasto'){ sumaSaldo(x.origen,-x.imp,x.f,L); return; }
+    if(x.tipo==='Ingreso'&&x.libro==='personal'){ sumaSaldo(x.destino,x.imp,x.f,L); if(x.origen&&x.origen!==x.destino&&/Adelantos que se compensan/i.test(x.cat||'')) sumaSaldo(x.origen,-x.imp,x.f,L); return; }
+    sumaSaldo(x.origen,-x.imp,x.f,L); sumaSaldo(x.destino,x.imp,x.f,L);
+  });
+  return L;
+}
+function pintarVuelo(v,signo){
+  if(signo>0){ (v.movs||[]).forEach(function(m){ D.movs.unshift(m); }); (v.casa||[]).forEach(function(m){ D.casa.registro.unshift(m); }); }
+  else { D.movs=D.movs.filter(function(m){ return (v.movs||[]).indexOf(m)<0; }); D.casa.registro=D.casa.registro.filter(function(m){ return (v.casa||[]).indexOf(m)<0; }); }
+  Object.keys(v.saldos||{}).forEach(function(c){ var s=saldoDe(c); if(s) s.imp=Math.round((s.imp+signo*v.saldos[c])*100)/100; });
+}
+/** fn/args: la llamada al servidor · v: {movs, casa, saldos} para pintar ya · ok(r)/ko(msg): avisos extra. */
+function alInstante(fn,args,v,okMsg,ok,ko){
+  var id='v'+Date.now()+Math.random().toString(36).slice(2,6);
+  (v.movs||[]).forEach(function(m){ m.pend=id; m.fila=0; });
+  (v.casa||[]).forEach(function(m){ m.pend=id; m.fila=0; m.libro='casa'; });
+  VUELO[id]=v; pintarVuelo(v,1);
+  S.modal=null; aviso(okMsg);
+  try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){}
+  var fin=function(r,errTxt){
+    var vivo=!!VUELO[id]; delete VUELO[id];
+    if(r&&r.ok){
+      if(r.d){ preparar(r.d); Object.keys(VUELO).forEach(function(k){ pintarVuelo(VUELO[k],1); }); }
+      else { (v.movs||[]).concat(v.casa||[]).forEach(function(m){ m.pend=null; }); }
+      render(); if(ok) ok(r); return;
+    }
+    if(r&&r.caducada){ if(vivo) pintarVuelo(v,-1); FALLIDOS.push({fn:fn,args:args,txt:okMsg.replace(/^✓\s*/,''),f:hoy}); fallidosGuardar(); S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez: lo que no se ha guardado te espera en Inicio.'); }
+    if(r&&r.d){ preparar(r.d); Object.keys(VUELO).forEach(function(k){ pintarVuelo(VUELO[k],1); }); } else if(vivo) pintarVuelo(v,-1);
+    FALLIDOS.push({fn:fn,args:args,txt:okMsg.replace(/^✓\s*/,''),f:hoy,err:errTxt||(r&&r.error)||''}); fallidosGuardar();
+    render(); aviso('⚠️ No se ha guardado: '+(errTxt||(r&&r.error)||'sin conexión')+'. Lo tienes en Inicio para reintentarlo.',true,6000);
+    if(ko) ko(errTxt||(r&&r.error)||'');
+  };
+  var run=google.script.run.withSuccessHandler(function(r){ fin(r); }).withFailureHandler(function(e){ fin(null,e&&e.message); });
+  run[fn].apply(run,[S.token].concat(args));
+}
+function avisoFallidos(){
+  if(!FALLIDOS.length) return '';
+  return '<div class="card cobro"><div class="row"><b>⚠️ '+FALLIDOS.length+' apunte'+(FALLIDOS.length>1?'s':'')+' sin guardar</b></div>'+
+    '<p class="lbl" style="margin:6px 0 10px">'+FALLIDOS.map(function(x){ return esc(x.txt||'Apunte'); }).join(' · ')+'. No llegaron a tu hoja (sin conexión o error).</p>'+
+    '<div class="row" style="gap:8px"><button class="btn sm" id="fl_reint">Reintentar</button><button class="btn sm sec" id="fl_desc">Descartar</button></div></div>';
+}
+function reintentarFallidos(){
+  var L=FALLIDOS.slice(); FALLIDOS=[]; fallidosGuardar(); render();
+  L.forEach(function(x){ alInstante(x.fn,x.args,{},'✓ Reintentando: '+(x.txt||'apunte')); });
+}
+
 /* ═══════════════ asistente ═══════════════ */
 /* ═══════════════ AGENTE: chat de voz y texto ═══════════════
    Vive fuera de #app para que render() no lo borre. En el iPhone ocupa
@@ -2499,23 +2580,17 @@ function agEnviar(){
 function agConfirmar(i){
   var m=AG.conv[i]; if(!m||AG.ocupado) return;
   var sel=m.items.filter(function(x,k){ return !(m.fuera||{})[k]; }); if(!sel.length) return;
-  AG.ocupado=true; var b=$('#ag_ok_'+i); if(b){ b.disabled=true; b.textContent='Guardando…'; }
-  google.script.run.withSuccessHandler(function(r){
-    AG.ocupado=false;
-    if(!r||!r.ok){
-      if(r&&r.caducada){ agCerrar(); S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
-      if(r&&r.d){ preparar(r.d); render(); }
-      AG.conv.push({rol:'agente',texto:(r&&r.error)||'No se ha podido guardar',error:true}); agGuardar(); return agPintar();
-    }
-    m.estado='guardado'; m.items=sel; m.fuera={}; if(r.saldos&&r.saldos.length) m.saldosFinal=r.saldos;
-    AG.conv.push({rol:'agente',texto:'Hecho: '+r.n+' apunte'+(r.n>1?'s':'')+' guardado'+(r.n>1?'s':'')+' en tu hoja.'+(r.saldos&&r.saldos.length?' Saldos actualizados.':'')});
-    if(r.d){ preparar(r.d); render(); }
-    agGuardar(); agPintar();
-    try{ if(navigator.vibrate) navigator.vibrate(15); }catch(e){}
-  }).withFailureHandler(function(e){
-    AG.ocupado=false; agPintarBoton(i);
-    AG.conv.push({rol:'agente',texto:'No se ha podido guardar: '+e.message,error:true}); agGuardar(); agPintar();
-  })[m.antiguo?'apuntar':'agenteConfirmar'](S.token,m.antiguo?sel.map(function(x){ return x.orig; }):sel);
+  var n=sel.length, fn=m.antiguo?'apuntar':'agenteConfirmar', args=[m.antiguo?sel.map(function(x){ return x.orig; }):sel];
+  var per=sel.filter(function(x){ return x.libro==='personal'; }).map(function(x){ return {f:x.f,amb:'Personal',tipo:x.tipo,cat:x.cat,cta:x.cta||x.destino||x.origen,imp:x.imp,per:'Raúl',nota:x.nota||''}; });
+  var cas=sel.filter(function(x){ return x.libro==='casa'; }).map(function(x){ return {f:x.f,concepto:x.concepto,cat:x.cat,tipo:x.tipo,imp:x.imp,cta:x.cta||x.destino||x.origen,quien:x.quien}; });
+  var sal=m.antiguo?saldosDePersonales(per):saldosDeAgente(sel);
+  var cerrado=S.modal; m.estado='guardado'; m.items=sel; m.fuera={};
+  var nota={rol:'agente',texto:'Hecho: '+n+' apunte'+(n>1?'s':'')+' en la app. Guardando en tu hoja…'};
+  AG.conv.push(nota); agGuardar(); agPintar();
+  alInstante(fn,args,{movs:per,casa:cas,saldos:sal},'✓ Apuntado'+(n>1?' '+n+' movimientos':''),
+    function(r){ nota.texto='Hecho: '+n+' apunte'+(n>1?'s':'')+' guardado'+(n>1?'s':'')+' en tu hoja.'+(r.saldos&&r.saldos.length?' Saldos actualizados.':''); if(r.saldos&&r.saldos.length) m.saldosFinal=r.saldos; agGuardar(); agPintar(); },
+    function(err){ m.estado=null; nota.texto='No se ha podido guardar en tu hoja'+(err?': '+err:'')+'. Lo tienes en Inicio para reintentarlo.'; nota.error=true; agGuardar(); agPintar(); });
+  S.modal=cerrado;
 }
 /** Servidor sin el agente instalado: mismas pantallas, con el intérprete de reglas de siempre. */
 function agEnviarAntiguo(t){
@@ -2638,23 +2713,15 @@ function confirmarAsis(){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(IT[i].f)) return errModal('Revisa la fecha del apunte '+(i+1));
     if(IT[i].libro==='casa'&&!String(IT[i].concepto||'').trim()) return errModal('Ponle un concepto al apunte '+(i+1)+' de la casa');
   }
-  guardarLote();
-  errModal(''); boton('#as_ok','Apuntando…');
-  google.script.run.withSuccessHandler(function(r){
-    boton('#as_ok');
-    if(!r||!r.ok){
-      if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); }
-      if(r&&r.d) preparar(r.d);
-      return errModal((r&&r.error)||'No se ha podido apuntar');
-    }
-    if(r.d) preparar(r.d);
-    var tot=IT.reduce(function(s,x){ return s+x.imp; },0);
-    var nc=IT.filter(function(x){return x.libro==='casa';}).length;
-    S.modal=null; S.asisItems=[]; S.ultimoN=0; guardarLote();
-    if(S.wpend){ walletQuitar(S.wpend,false); S.wpend=null; }
-    aviso('✓ Apuntado'+(IT.length>1?' '+IT.length+' movimientos':'')+' · '+eur(tot)+(nc&&nc<IT.length?' (personal y casa)':''));
-  }).withFailureHandler(function(e){ boton('#as_ok'); errModal('Error: '+e.message); })
-    .apuntar(S.token, IT);
+  var tot=IT.reduce(function(s,x){ return s+x.imp; },0);
+  var nc=IT.filter(function(x){return x.libro==='casa';}).length;
+  var per=IT.filter(function(x){ return x.libro!=='casa'; }).map(function(x){ return {f:x.f,amb:'Personal',tipo:x.tipo,cat:x.cat,cta:x.cta,imp:x.imp,per:'Raúl',nota:x.nota||''}; });
+  var cas=IT.filter(function(x){ return x.libro==='casa'; }).map(function(x){ return {f:x.f,concepto:x.concepto,cat:x.cat,tipo:x.tipo,imp:x.imp,cta:x.cta,quien:x.quien}; });
+  S.asisItems=[]; S.ultimoN=0; guardarLote();
+  var wp=S.wpend; S.wpend=null;
+  alInstante('apuntar',[IT],{movs:per,casa:cas,saldos:saldosDePersonales(per)},
+    '✓ Apuntado'+(IT.length>1?' '+IT.length+' movimientos':'')+' · '+eur(tot)+(nc&&nc<IT.length?' (personal y casa)':''),
+    function(){ if(wp) walletQuitar(wp,false); });
 }
 
 /** Muestra un error en la ventana abierta sin redibujarla (no se borra lo escrito). */
@@ -2691,7 +2758,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -2770,21 +2837,23 @@ document.addEventListener('click', function(e){
 
   if(t.id==='guardar'){
     var imp=num($('#f_imp').value); if(imp<=0) return aviso('Pon un importe',true);
-    return enviar('guardarMovimientos',[[{f:$('#f_fecha').value,amb:'Personal',tipo:S.nuevo.tipo,
-      cat:$('#f_cat').value,cta:$('#f_cta').value,imp:imp,per:'Raúl',nota:$('#f_nota').value}]],'✓ Guardado');
+    var nm={f:$('#f_fecha').value||hoy,amb:'Personal',tipo:S.nuevo.tipo,cat:$('#f_cat').value,cta:$('#f_cta').value,imp:imp,per:'Raúl',nota:$('#f_nota').value};
+    return alInstante('guardarMovimientos',[[nm]],{movs:[Object.assign({},nm)],saldos:saldosDePersonales([nm])},'✓ Guardado · '+eur(imp));
   }
   if(t.id==='guardarCasa'){
     var ic=num($('#c_imp').value); if(ic<=0) return aviso('Pon un importe',true);
     var con=$('#c_con').value==='__otro'?($('#c_otro').value||'').trim():$('#c_con').value;
     if(!con) return aviso('Pon un concepto',true);
-    return enviar('guardarCasa',[[{f:$('#c_fecha').value,concepto:con,cat:$('#c_cat').value,
-      tipo:S.casaN.tipo,imp:ic,cta:$('#c_cta').value,quien:$('#c_quien').value}]],'✓ Guardado en Casa');
+    var nc={f:$('#c_fecha').value||hoy,concepto:con,cat:$('#c_cat').value,tipo:S.casaN.tipo,imp:ic,cta:$('#c_cta').value,quien:$('#c_quien').value};
+    return alInstante('guardarCasa',[[nc]],{casa:[Object.assign({},nc)]},'✓ Guardado en Casa · '+eur(ic));
   }
   if(d.edit){ S.edit={n:CAT[d.edit].n,p:CAT[d.edit].p,b:CAT[d.edit].b}; S.modal='edit'; return render(); }
   if(t.id==='guardarE'){ return enviar('guardarPresupuesto',[S.edit.n,num($('#e_p').value),$('#e_b').value],'✓ Presupuesto actualizado'); }
   if(t.id==='nuevoSobre'){ S.modal='nuevoSobre'; return render(); }
   if(t.id==='crearS'){ return enviar('guardarPresupuesto',[$('#n_cat').value,num($('#n_p').value),null],'✓ Presupuesto asignado'); }
   if(d.paso!==undefined){ return hacerPaso(+d.paso); }
+  if(t.id==='fl_reint'){ return reintentarFallidos(); }
+  if(t.id==='fl_desc'){ FALLIDOS=[]; fallidosGuardar(); return render(); }
   if(d.perfechas){ return abrirFechas(S.p); }
   if(t.id==='pe_hoy'){ S.pe.fin=masDias(hoy,-1); return render(); }
   if(t.id==='pe_ok'){ var pq=PER[S.pe.k]; if(!pePrev().ok) return; return enviar('cambiarPeriodo',[pq.anio,pq.mes,S.pe.ini,S.pe.fin],'✓ Fechas de '+pq.nombre+' cambiadas'); }
@@ -2819,11 +2888,12 @@ document.addEventListener('click', function(e){
     }).withFailureHandler(function(e){ boton('#seg_siri'); aviso('Error: '+e.message,true); }).crearClaveAtajo(S.token, 'Siri · '+infoDispositivo(), infoDispositivo());
   }
   if(t.id==='seg_applepay'){ S.ap=null; S.modal='applepay'; return render(); }
+  if(t.id==='seg_siriap'){ S.ap=null; S.modal='siriAp'; return render(); }
   if(t.id==='ap_clave'){
     boton('#ap_clave','Creando…');
     var pide=new Promise(function(ok,ko){
       google.script.run.withSuccessHandler(function(r){ if(!r||!r.ok) return ko(r); ok(r); }).withFailureHandler(ko)
-        .crearClaveAtajo(S.token, 'Apple Pay · '+infoDispositivo(), infoDispositivo());
+        .crearClaveAtajo(S.token, (S.modal==='siriAp'?'Siri · ':'Apple Pay · ')+infoDispositivo(), infoDispositivo());
     });
     var copiada=false;
     try{ if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){   // Safari: copia aunque la clave llegue después
@@ -2842,8 +2912,9 @@ document.addEventListener('click', function(e){
   }
   if(t.id==='ap_prueba'){
     boton('#ap_prueba','Probando…');
-    return google.script.run.withSuccessHandler(function(r){ boton('#ap_prueba'); aviso((r&&r.texto)||'No responde',!(r&&r.ok),5000); })
-      .withFailureHandler(function(e){ boton('#ap_prueba'); aviso('Error: '+e.message,true); }).atajoPago((S.ap||{}).clave,{prueba:true});
+    var rp=google.script.run.withSuccessHandler(function(r){ boton('#ap_prueba'); aviso(S.modal==='siriAp'&&r&&r.ok?'✓ Funciona. Así te lo enseñará: '+String(r.texto).replace(/\n+/g,' · ').replace(/ · Pulsa OK.*$/,'')+' (es una prueba: no se ha apuntado nada)':((r&&r.texto)||'No responde'),!(r&&r.ok),8000); })
+      .withFailureHandler(function(e){ boton('#ap_prueba'); aviso('Error: '+e.message,true); });
+    return S.modal==='siriAp'?rp.atajoTexto((S.ap||{}).clave,'1 euro en Mercadona',true):rp.atajoPago((S.ap||{}).clave,{prueba:true});
   }
   if(t.id==='siri_copiar'){
     var k=$('#siri_clave'); k.select();
