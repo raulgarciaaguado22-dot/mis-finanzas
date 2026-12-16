@@ -1008,8 +1008,9 @@ function vSobres(){
       '<div><span>Ahorro + inversión</span><b style="color:var(--pur)">'+eur(R.ahorro)+'</b><small>de '+eur(tot(A,'pres'))+'</small></div>'+
     '</div>'+
     (R.devol>0?'<div class="line"><div class="n"><b>Repuesto a tus ahorros</b><small>sale de este mes</small></div><div class="v">'+eur(R.devol)+'</div></div>':'')+
-    '<div class="line"><div class="n"><b>🧾 Presupuesto sin gastar</b><small>lo que aún te queda de fijos y variables (gasolina, cenas…)</small></div><div class="v"><b>'+eur(R.nomina)+'</b></div></div>'+
-    bancoReal()+'</div>');
+    (p.fin<hoy
+      ?'<div class="line"><div class="n"><b>📅 Mes cerrado</b><small>el saldo del banco y lo que queda por gastar se ven en el mes actual</small></div><div class="v '+(R.balance<0?'bad':'ok')+'"><b>'+eur(R.balance)+'</b></div></div>'
+      :'<div class="line"><div class="n"><b>🧾 Presupuesto sin gastar</b><small>lo que aún te queda de fijos y variables (gasolina, cenas…)</small></div><div class="v"><b>'+eur(R.nomina)+'</b></div></div>'+bancoReal())+'</div>');
   h+='<div class="cols"><div>';
   h+='<h1>💶 Ingresos</h1>'+tabla(I,'ing');
   h+='<h1>🏠 Gastos fijos</h1>'+tabla(F,'gas');
@@ -1017,7 +1018,7 @@ function vSobres(){
   h+='</div><div>';
   h+='<h1>🐷 Ahorro e inversión</h1>'+tabla(A,'aho');
   var acu=0;
-  h+='<h1>🍿 Ocio personal · reparto semanal</h1>'+(R.nc?ocioCuadre(R,sNow):ocioHistorico(R,sNow));
+  h+='<h1>🍿 Ocio personal · reparto semanal</h1>'+(R.nc?ocioCuadre(R,sNow):ocioHistorico(R,sNow,p));
   h+='<div class="note" style="margin:-4px 0 10px">Toca una categoría para cambiar su presupuesto.</div>'+
      '<button class="btn sec" id="nuevoSobre">＋ Asignar presupuesto a otra categoría</button>';
   return h+'</div></div>';
@@ -1180,8 +1181,23 @@ function hacerPaso(i){
 }
 
 /** Periodos pasados: el reparto tal y como se presupuestó. */
-function ocioHistorico(R,sNow){
+function ocioHistorico(R,sNow,p){
   var acu=0;
+  // Meses de antes de la app (sin presupuestos guardados de entonces): con los presupuestos de hoy
+  // el «resto» sale negativo y no significa nada. Se enseña lo que pasó de verdad.
+  if(p&&p.ini<String(aj('ocio_semanas_desde','2026-11-28'))){
+    return '<div class="card">'+
+      '<div class="pres-res" style="margin-top:0">'+
+        '<div><span>Entró</span><b class="ok">'+eur(R.ingresos)+'</b></div>'+
+        '<div><span>Gastado en ocio</span><b>'+eur(R.ocio)+'</b></div>'+
+        '<div><span>Resultado del mes</span><b class="'+(R.balance<0?'bad':'ok')+'">'+eur(R.balance)+'</b></div>'+
+      '</div>'+
+      '<table class="pt"><tr><th>Semana</th><th>Ocio gastado</th><th>Acumulado</th></tr>'+
+      R.sem.map(function(v,i){ acu+=v; return '<tr><td>Semana '+(i+1)+'</td><td>'+eur(v)+'</td><td>'+eur(acu)+'</td></tr>'; }).join('')+
+      '<tr class="tot"><td>Total</td><td>'+eur(R.ocio)+'</td><td></td></tr></table>'+
+      '<div class="note">Mes cerrado de antes de los presupuestos de la app: aquí ves lo que gastaste de verdad. '+
+      'Resultado del mes = lo que entró − gastos − ahorro'+(R.retiradas?' (incluye '+eur(R.retiradas)+' sacados de tus huchas)':'')+'.</div></div>';
+  }
   return '<div class="card">'+
     '<div class="pres-res" style="margin-top:0">'+
       '<div><span>Resto para mí</span><b>'+eur(R.resto)+'</b></div>'+
@@ -1483,8 +1499,9 @@ function vInicioPC(){
     kpi('Gastos',eur(R.gastos),R.retiradas>0?eur(R.retiradas)+' de ahorros':'fijos, variables y ocio')+
     kpi('Ahorro + inversión',eur(R.ahorro),pc(R.tasa)+' de tus ingresos','pur','ahorro')+
     (R.semQueda!==undefined?kpi('Ocio · esta semana',eur(R.semQueda),'te tocan '+eur(R.semA[R.semNow-1])+(R.nc?' · '+esc(R.nc.cta.replace(/^Cuenta /,''))+' '+eur(R.nc.saldo):''),R.semQueda<0?'bad':'ok','sobres')
+      :R.resto<0?kpi('Ocio gastado',eur(R.ocio),'mes cerrado',null,'sobres')
       :kpi('Ocio · te queda',eur(R.ocioQueda),'de '+eur(R.resto),R.ocioQueda<0?'bad':'ok','sobres'))+
-    kpi('Presupuesto sin gastar',eur(R.nomina),(function(){ var n=saldoDe(aj('nomina_cuenta','Cuenta Nomina ING')); return n?'banco: '+eur(n.imp)+' a '+fechaCorta(n.fecha):'fijos y variables'; })(),'', 'sobres')+
+    (p.fin<hoy?kpi('Resultado del mes',eur(R.balance),'mes cerrado',R.balance<0?'bad':'ok','sobres'):kpi('Presupuesto sin gastar',eur(R.nomina),(function(){ var n=saldoDe(aj('nomina_cuenta','Cuenta Nomina ING')); return n?'banco: '+eur(n.imp)+' a '+fechaCorta(n.fecha):'fijos y variables'; })(),'', 'sobres'))+
     kpi('Pendiente de reponer',eur(DA.pend),DA.abiertas.length+' apunte'+(DA.abiertas.length===1?'':'s'),DA.pend>0.005?'warn':'ok','ahorro')+
   '</div>';
 
@@ -1649,7 +1666,13 @@ function modalEdicion(){
   var cats=casa?D.casa.categorias:D.cats.map(function(c){return c.n;});
   if(cats.indexOf(x.cat)<0) cats=[x.cat].concat(cats);
   var ctas=casa?D.casa.cuentas:D.cuentas; if(ctas.indexOf(x.cta)<0) ctas=[x.cta].concat(ctas);
-  function sel(id,lista,val,et){ return '<select id="'+id+'">'+lista.map(function(o){ return '<option value="'+esc(o)+'"'+(o===val?' selected':'')+'>'+esc(et?et(o):o)+'</option>'; }).join('')+'</select>'; }
+  // Si en la hoja pone el valor con otra grafía («Fondo de emergencia», «Raul») se marca el de la lista;
+  // si no está en la lista, se añade tal cual para que corregir otra cosa no lo cambie sin querer.
+  function sel(id,lista,val,et){
+    var L=lista.slice(), k=L.indexOf(val);
+    if(k<0){ L.forEach(function(o,i){ if(k<0&&norm(o)===norm(val)) k=i; }); }
+    if(k<0&&val){ L.unshift(val); k=0; }
+    return '<select id="'+id+'">'+L.map(function(o,i){ return '<option value="'+esc(o)+'"'+(i===k?' selected':'')+'>'+esc(et?et(o):o)+'</option>'; }).join('')+'</select>'; }
   return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">✏️ Corregir '+(casa?'apunte de la casa':'movimiento')+'</b><button class="nav" data-close>✕</button></div>'+
     '<div class="note" style="margin:6px 0 0">'+(casa?'Libro de la casa':'Tu cuenta personal')+' · fila '+x.fila+' de la hoja '+(casa?'CASA':'MOVIMIENTOS')+'</div>'+
     '<div class="prop">'+
@@ -1748,7 +1771,13 @@ function modal(){
         var tipos=casa?['Gasto','Ingreso','Ahorro']:['Gasto','Ingreso','Ahorro','Inversión','Devolución'];
         var cats=casa?D.casa.categorias:D.cats.map(function(c){ return c.n; });
         var ctas=casa?D.casa.cuentas:D.cuentas;
-        function sel(id,lista,val,et){ return '<select id="'+id+'">'+lista.map(function(o){ return '<option value="'+esc(o)+'"'+(o===val?' selected':'')+'>'+esc(et?et(o):o)+'</option>'; }).join('')+'</select>'; }
+        // Si en la hoja pone el valor con otra grafía («Fondo de emergencia», «Raul») se marca el de la lista;
+  // si no está en la lista, se añade tal cual para que corregir otra cosa no lo cambie sin querer.
+  function sel(id,lista,val,et){
+    var L=lista.slice(), k=L.indexOf(val);
+    if(k<0){ L.forEach(function(o,i){ if(k<0&&norm(o)===norm(val)) k=i; }); }
+    if(k<0&&val){ L.unshift(val); k=0; }
+    return '<select id="'+id+'">'+L.map(function(o,i){ return '<option value="'+esc(o)+'"'+(i===k?' selected':'')+'>'+esc(et?et(o):o)+'</option>'; }).join('')+'</select>'; }
         return '<div class="prop'+(x.confianza==='baja'?' baja':'')+'">'+
           '<div class="row"><div class="seg" style="flex:1;grid-template-columns:1fr 1fr;max-width:260px">'+
             '<button data-alibro="'+i+'|personal" class="'+(casa?'':'on')+'">👤 Personal</button>'+
