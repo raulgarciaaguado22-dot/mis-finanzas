@@ -3133,7 +3133,7 @@ function cifrasWidget(){
   var fin=new Date(dom1+(k-1)*7*864e5).toISOString().slice(0,10); if(k>=W||fin>p.fin) fin=p.fin;
   return { semana_queda:R.semQueda, semana_toca:R.semA[k-1], semana_llevas:R.sem[k-1], semana_n:k, semanas:W, semana_fin:fin,
            mes_queda:R.resto-R.ocio, mes_total:R.resto, mes_gastado:R.ocio, periodo:p.nombre, cobro:masDias(p.fin,1),
-           nocuenta:R.nc?R.nc.saldo:'' };
+           nocuenta:R.nc?R.nc.saldo:'', sem_toca:R.semA.slice(0,W), sem_gastado:R.sem.slice(0,W) };
 }
 function enviarWidget(){
   clearTimeout(relojWidget);

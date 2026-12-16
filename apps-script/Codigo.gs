@@ -1350,7 +1350,7 @@ var CUENTAS_TXT_ = [
 var HOJA_WIDGET = 'WIDGET';
 var CLAVES_WIDGET_ = ['semana_queda', 'semana_toca', 'semana_llevas', 'semana_n', 'semanas', 'semana_fin',
   'mes_queda', 'mes_total', 'mes_gastado', 'periodo', 'cobro', 'nocuenta',
-  'ultimo_texto', 'ultimo_importe', 'ultimo_tipo', 'ultimo_cat', 'ultimo_fecha', 'actualizado'];
+  'ultimo_texto', 'ultimo_importe', 'ultimo_tipo', 'ultimo_cat', 'ultimo_fecha', 'actualizado', 'sem_toca', 'sem_gastado'];
 function hojaWidget_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), h = ss.getSheetByName(HOJA_WIDGET);
   if (!h) {
@@ -1385,6 +1385,7 @@ function guardarWidget(token, w) {
   ['semana_n', 'semanas'].forEach(function (k) { if (isFinite(+w[k])) c[k] = Math.max(0, Math.min(6, Math.floor(+w[k]))); });
   ['semana_fin', 'cobro'].forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(w[k] || ''))) c[k] = String(w[k]); });
   if (w.periodo) c.periodo = texto_(w.periodo, 30);
+  ['sem_toca', 'sem_gastado'].forEach(function (k) { if (Array.isArray(w[k])) c[k] = w[k].slice(0, 6).map(function (v) { return r2_(v); }).join(';'); });
   escribirWidget_(c);
   return { ok: true };
 }
@@ -1409,6 +1410,8 @@ function widgetTrasApunte_(lista, libro) {
         if (o.semana_llevas !== '') cambios.semana_llevas = r2_(+o.semana_llevas - d);
         if (o.mes_queda !== '') cambios.mes_queda = r2_(+o.mes_queda + d);
         if (o.mes_gastado !== '') cambios.mes_gastado = r2_(+o.mes_gastado - d);
+        var k = +o.semana_n, sg = String(o.sem_gastado || '').split(';');
+        if (k >= 1 && sg.length >= k && sg[k - 1] !== '') { sg[k - 1] = r2_(+sg[k - 1] - d); cambios.sem_gastado = sg.join(';'); }
       }
     }
     escribirWidget_(cambios);
