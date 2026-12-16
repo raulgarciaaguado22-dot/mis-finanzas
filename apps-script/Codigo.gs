@@ -1927,8 +1927,7 @@ function auditarDatos() {
   var props = PropertiesService.getScriptProperties().getProperties(), tam = 0, nk = 0;
   Object.keys(props).forEach(function (k) { nk++; tam += k.length + String(props[k]).length; });
   (tam > 400000 ? aviso : bien)('Propiedades del script: ' + nk + ' claves, ' + Math.round(tam / 1024) + ' KB (límite 500 KB)');
-  var act = []; try { act = ScriptApp.getProjectTriggers(); } catch (e) {}
-  bien('Activadores automáticos: ' + act.length + (act.length ? ' (' + act.map(function (t) { return t.getHandlerFunction(); }).join(', ') + ')' : ''));
+  // (Los activadores no se cuentan aquí: hacerlo pediría a Google un permiso nuevo solo para esto.)
   var celdas = 0; ss_().getSheets().forEach(function (s) { celdas += s.getMaxRows() * s.getMaxColumns(); });
   (celdas > 8e6 ? aviso : bien)('Celdas de la hoja: ' + celdas + ' (límite 10 millones)');
   Logger.log('INFORME\n' + L.join('\n'));
