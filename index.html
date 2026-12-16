@@ -777,7 +777,8 @@ function preparar(d){
   D.coche = { pendiente:ajn('coche_pendiente',0), cuota:ajn('coche_cuota',0), dia:ajn('coche_dia',1) };
   D.fnd   = { objetivo:ajn('fondo_objetivo',7000), meses:ajn('fondo_meses',48) };
   D.vivPct= ajn('vivienda_pct',50);
-  if (!S.cm){ var i=perIdx(hoy); S.p=Math.max(0,i); S.cm=hoy.slice(0,7); S.anio=+hoy.slice(0,4); S.anioF=+hoy.slice(0,4); }
+  if (!S.cm){ var i=perIdx(hoy); if(i<0) i=(PER.length&&hoy>PER[PER.length-1].fin)?PER.length-1:0; S.p=Math.max(0,i); S.cm=hoy.slice(0,7); S.anio=+hoy.slice(0,4); S.anioF=+hoy.slice(0,4); }
+  if (S.p>PER.length-1) S.p=Math.max(0,PER.length-1);
   marcarConflictos();
 }
 
@@ -841,7 +842,7 @@ function calc(p){
     R.resto=R.ingresos-R.presFijo-R.presVar-R.ahorro-R.devol; R.base=R.resto; R.extras=[]; R.extSem=[0,0,0,0,0];
     R.semA=[0,0,0,0,0].map(function(){ return R.resto/5; }); R.semNow=(hoy>=p.ini&&hoy<=p.fin)?semana(hoy,p):0;
   }
-  R.semPres  = R.base/5;
+  R.semPres  = R.base/(R.semW||5);
   R.gastos   = R.fijo+R.variable+R.otros+R.ocio+R.retiradas;
   R.balance  = R.ingresos-R.gastos-R.ahorro-R.devol;
   R.nomina   = R.ingresos-R.fijo-R.variable-R.otros-R.ahorro-R.devol-R.resto;
@@ -896,12 +897,14 @@ function ocioSemanas(p,R,PM){
   var r2=function(v){ return Math.round(v*100)/100; };
   R.base=r2(base); R.extras=X; R.extSem=ext.map(r2);
   R.resto=r2(base+ext.reduce(function(a,b){return a+b;},0));
+  var W=semana(p.fin,p);                                   // semanas que tiene de verdad este periodo (un mes corto puede tener 4)
   var now=(hoy>=p.ini&&hoy<=p.fin)?semana(hoy,p):(hoy>p.fin?6:0), pot=base, A=[];
   for(var k=1;k<=5;k++){
+    if(k>W){ A.push(0); continue; }
     if(now&&k>now){ A.push(A[now-1]); continue; }          // semanas que vienen: lo mismo que esta (si gastas lo que toca)
-    pot+=ext[k-1]; A.push(r2(pot/(6-k))); pot-=R.sem[k-1];
+    pot+=ext[k-1]; A.push(r2(pot/(W-k+1))); pot-=R.sem[k-1];
   }
-  R.semA=A; R.semNow=now;
+  R.semA=A; R.semNow=now; R.semW=W;
   if(now>=1&&now<=5){ R.semQueda=r2(A[now-1]-R.sem[now-1]); }
 }
 
@@ -1157,14 +1160,14 @@ function ocioCuadre(R,sNow){
   var h='<div class="card ocio1">'+
     '<div class="lbl">Esta semana te quedan</div>'+
     '<div class="big '+(mal?'bad':'ok')+'" id="ocio_sem">'+eur(q)+'</div>'+
-    '<div class="lbl">Semana '+k+' de 5 · te tocan <b>'+eur(A[k-1])+'</b> y llevas '+eur(R.sem[k-1])+' · al cobrar eran '+eur(R.semPres)+' por semana</div>'+
+    '<div class="lbl">Semana '+k+' de '+(R.semW||5)+' · te tocan <b>'+eur(A[k-1])+'</b> y llevas '+eur(R.sem[k-1])+' · al cobrar eran '+eur(R.semPres)+' por semana</div>'+
     '<div class="ocio-sem"><div class="row"><span>🍿 En tu '+oN+'</span><b id="ocio_x">'+eur(K.saldo)+'</b></div>'+
       '<small class="mut" style="display:block;margin-top:2px">Para lo que queda de mes te tocan '+eur(K.plan)+(Math.abs(K.pasar)<0.5?' · <span class="ok">✓ coincide con el banco</span>':'')+' · banco a '+fechaCorta(K.fecha)+(K.app&&K.app>K.fecha?' + apuntes hasta el '+fechaCorta(K.app):'')+'</small></div>'+
     (Math.abs(K.pasar)>=0.5?'<div class="ocio-pasar '+(K.pasar>0?'':'neg')+'">'+(K.pasar>0
         ?'🔁 Faltan <b>'+eur(K.pasar)+'</b> por meter en la '+oN+' para tener todo tu ocio ('+eur(K.plan)+'). Arriba, en «Tu dinero ahora», tienes de dónde sale.'
         :'Hay <b>'+eur(-K.pasar)+'</b> más en la '+oN+' de lo que te toca para ocio.')+'</div>':'')+
     '<table class="pt"><tr><th>Semana</th><th>Te toca</th><th>Gastado</th><th>Diferencia</th></tr>'+
-    R.sem.map(function(v,i){ var fut=i+1>k;
+    R.sem.slice(0,R.semW||5).map(function(v,i){ var fut=i+1>k;
       return '<tr class="'+(i+1===k?'hoy':'')+'"><td>Semana '+(i+1)+(i+1===k?' · ahora':'')+'</td>'+
         '<td class="mut">'+(fut?'≈ ':'')+eur(A[i])+'</td>'+
         '<td class="'+(v>A[i]+0.005?'bad':'')+'">'+(fut?'—':eur(v))+'</td>'+
@@ -1173,7 +1176,7 @@ function ocioCuadre(R,sNow){
     '<tr class="tot"><td>Mes</td><td>'+eur(R.resto)+'</td><td>'+eur(R.ocio)+'</td><td>'+dif(R.resto-R.ocio)+'</td></tr></table>'+
     '<div class="note">Lo que sobra o te pasas en una semana se reparte entre las que quedan. Las semanas que vienen («≈») salen igual que esta si gastas lo que te toca.</div>'+
     '<details class="cuadre"><summary>📅 Qué ha cambiado este mes'+(R.extras.length?' <span class="chip">'+R.extras.length+'</span>':'')+'</summary>'+
-      '<div class="line"><div class="n"><b>Al cobrar</b><small>lo que cobraste en la semana 1 − presupuestos de fijos, variables y ahorro · '+eur(R.semPres)+' por semana</small></div><div class="v">'+eur(R.base)+'</div></div>'+
+      '<div class="line"><div class="n"><b>Al cobrar</b><small>lo que cobraste en la semana 1 − presupuestos de fijos, variables y ahorro · '+eur(R.semPres)+' por semana ('+(R.semW||5)+' semanas)</small></div><div class="v">'+eur(R.base)+'</div></div>'+
       R.extras.map(function(x){ return '<div class="line"><div class="n"><b>'+esc(x.t)+'</b><small>semana '+x.w+' · '+fechaCorta(x.f)+' · cuenta desde la semana '+x.w+(x.w<5?' hasta la 5':'')+'</small></div><div class="v">'+dif(x.imp)+'</div></div>'; }).join('')+
       '<div class="line tot"><div class="n"><b>= Tu ocio de este mes</b></div><div class="v"><b>'+eur(R.resto)+'</b></div></div>'+
     '</details>'+
