@@ -1793,6 +1793,18 @@ function interpretarTexto_(texto, d, hoy) {
     for (var c in puntos) if (puntos[c] > mejor) { mejor = puntos[c]; cat = c; }
 
     var tipo = tipoDelTexto_(s) || tipoGlobal, retirada = false;
+    // «Traspaso de 200 a la cuenta de Trade Republic»: llevar dinero a una cuenta de ahorro o inversión es un
+    // ahorro (o inversión) que sale de la Nómina, aunque tu historial asocie la palabra «traspaso» a otra cosa.
+    var ctaDest = cuentaDelTexto_(s), aHucha = ctaDest && /Trade|Naranja|MyInvestor|Kraken/.test(ctaDest) &&
+        /\b(traspas\w*|transfer\w*|pase|paso|pasado|pasar|mand\w*|envi\w*|meto|metido|meti|aparto|apartado|ahorro|ahorrado)\b/.test(s) &&
+        !/\b(saco|sacado|saque|retiro|retirado|me ha (pagado|devuelto|hecho)|me han|devolucion|devuelve|prestamo)\b/.test(s);
+    if (aHucha && tipo !== 'Ingreso' && tipo !== 'Retirada' && tipo !== 'Devolución') {
+      tipo = /MyInvestor|Kraken/.test(ctaDest) ? 'Inversión' : 'Ahorro';
+      if (!cat || catBloque_(cats, cat) !== 'ahorro') {
+        var claveH = /Naranja/.test(ctaDest) ? 'ahorro ing' : /MyInvestor/.test(ctaDest) ? 'myinvestor' : /Kraken/.test(ctaDest) ? 'kraken' : 'ahorro trade republic';
+        cat = catPorClave_(cats, claveH) || cat; mejor = Math.max(mejor, 3);
+      }
+    }
     if (tipo === 'Retirada') { retirada = true; tipo = 'Gasto'; }
     // Pagar algo con el dinero de una hucha (p. ej. «he pagado el seguro del coche») también es retirada
     if (!retirada && tipo === 'Gasto' && cat && catBloque_(cats, cat) === 'ahorro' && !/muebles/i.test(cat) &&
@@ -1943,7 +1955,7 @@ function pantallaItems_(items, hoy) {
     var n = items.length > 1 ? (i + 1) + ') ' : '', l = [];
     if (x.libro === 'traspaso') {
       l.push(n + '🔁 Traspaso · ' + eur_(x.imp));
-      l.push('🏦 ' + nombreCorto_(x.origen) + ' → ' + nombreCorto_(x.destino));
+      l.push('🏦 ' + nombreCorto_(x.origen).replace(/^Nomina$/, 'Nómina') + ' → ' + nombreCorto_(x.destino).replace(/^Nomina$/, 'Nómina'));
     } else if (x.libro === 'casa') {
       l.push(n + '🏠 ' + x.tipo + ' de la casa · ' + eur_(x.imp));
       l.push('📂 ' + limpiaNombre_(x.concepto || x.cat));
@@ -2119,6 +2131,7 @@ function traspasoDelTexto_(texto, d, hoy) {
   var o = mo && cta(mo[5]), de = md && cta(md[5]);
   if (/\b(saco|sacado|saque)\b/.test(t) && /\bcajero\b/.test(t)) { o = o && o !== 'Efectivo' ? o : NOM; de = 'Efectivo'; }
   if (!o && de && /\b(ingrese|ingresado|ingreso|meto|metido|meti)\b/.test(t) && de !== 'Efectivo' && hayEf) o = 'Efectivo';
+  if (!o && de && de !== NOM && /\b(traspaso|traspasado|traspase|pase|pasado|paso|pasar|transferi|transferido|transfiero|movido|muevo|movi)\b/.test(t)) o = NOM;   // sin decir de dónde: de la Nómina
   if (!o || !de || o === de) return null;
   var imps = buscarImportes_(t); if (imps.length !== 1) return null;
   var f = buscarFecha_(t, hoy).iso || hoy;
@@ -2168,7 +2181,7 @@ function probarFrasesVoz() {
    'Netflix trece con noventa y nueve', 'ayer treinta euros en Zara', 'devolución de Amazon veinticinco con noventa y nueve',
    'veinte euros en la cena y diez en gasolina y cinco euros bizum a Domingo nota bingo',
    'un bizum de veinte euros a Paula y un traspaso de doscientos euros a cuenta Trade Republic',
-   'un traspaso de doscientos euros a la cuenta de Trade Republic', 'traspaso de cincuenta euros a la no cuenta'
+   'un traspaso de doscientos euros a la cuenta de Trade Republic', 'traspaso de cincuenta euros a la no cuenta', 'traspaso de cien euros a la naranja'
   ].forEach(function (t) {
     var tr = traspasoDelTexto_(t, d, hoy), it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(t, d, hoy);
     console.log('🎙 ' + t + '\n' + (it.items.length ? pantallaItems_(it.items, hoy) : '❌ ' + (it.dudas || [''])[0]) + '\n🔊 ' +
