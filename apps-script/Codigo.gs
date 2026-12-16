@@ -1295,10 +1295,16 @@ function norm_(s) {
 function limpiaNombre_(s) { return String(s || '').replace(/[^\wÀ-ÿ\s().-]/g, '').replace(/\s+/g, ' ').trim(); }
 
 /* Reglas de partida (el historial manda por encima cuando ya sabe algo). */
+/** Paula te devuelve el préstamo de la casa: «Paula me ha pagado lo de todos los meses», «…la cuota del préstamo». */
+var PRESTAMO_PAULA_RE_ = /\bpaula\b.{0,40}\b(pagado|paga|pago|devuelto|devuelve|pasado|ingresado|transferido|hecho un bizum)\b.{0,60}\b(prestamo|todos los meses|cada mes|lo del mes|la cuota|su cuota|mensualidad)\b|\b(prestamo|cuota) de paula\b|\bpaula\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\bpaula\b/;
+/** Tú le prestas dinero a Paula para la casa (así lo apuntas: Ahorro · Ahorro Para Casa). */
+var PRESTAR_PAULA_RE_ = /\b(le he prestado|he prestado|prestado|le presto|presto|le preste|preste|le he dejado|le dejo)\b.{0,25}\b(a )?paula\b/;
 var REGLAS_ = [
   [/\bingreso_dos\b/, 'ingreso 2', 'Ingreso', 30],
   [/\b(nomina|sueldo|salario|paga extra|ingreso_uno)\b/, 'ingreso 1', 'Ingreso'],
   [/\b(suscripcion|suscripciones|spotify|netflix|hbo|max|disney|prime video|amazon prime|icloud|youtube premium|chatgpt|claude pro|together price|apple one|movistar plus|dazn|filmin)\b/, 'suscripciones', 'Gasto'],
+  [PRESTAR_PAULA_RE_, 'ahorro para casa', 'Ahorro', 40],
+  [PRESTAMO_PAULA_RE_, 'prestamo paula', 'Ingreso', 40],
   [/\b(he pagado|pague|pagado|adelantado|adelanto|adelante)\b.{0,40}\bpor (paula|mi (madre|padre|hermano|hermana|abuela|abuelo)|[a-z]+ que me lo devuelve)\b|\b(me lo devolvera|me lo devuelve|para que me lo devuelva)\b/, 'adelantos que se compensan', 'Gasto', 30],
   [/\b(paula|[a-z]+) me (ha |han )?(devuelto|devuelve|ha pasado|ha hecho un bizum)\b(?!.{0,40}\bprestamo\b)/, 'adelantos que se compensan', 'Ingreso', 30],
   [/\bintereses?\b/, 'intereses', 'Ingreso'],
@@ -1570,6 +1576,8 @@ function catPorClave_(cats, clave) {
 }
 
 function tipoDelTexto_(t) {
+  if (PRESTAR_PAULA_RE_.test(t)) return 'Ahorro';
+  if (PRESTAMO_PAULA_RE_.test(t)) return 'Ingreso';            // lo que Paula te devuelve del préstamo entra, aunque digas dónde lo metes
   // Sacar dinero de una hucha / cuenta de ahorro para gastarlo = retirada (se apunta como gasto de esa hucha)
   if (/\b(saco|sacado|saque|retiro|retirado|retire|cojo|cogido|tiro|tirado|uso|usado|use)\b.{0,25}\b(de|del) (la |el |mi )?(fondo|hucha|ahorro|naranja|trade republic|trade|seguro del coche|dinero del seguro)/.test(t)) return 'Retirada';
   // Bizum: «me han hecho / me ha pasado un bizum», «bizum de Paula» = entra; «he hecho / le mandé un bizum», «bizum a Pedro» = sale
@@ -1625,7 +1633,11 @@ function interpretarTexto_(texto, d, hoy) {
   var casaGlobal = /\b(conjunta|cuenta (de )?casa|cuenta comun|bote|libro de (la )?casa|aportacion|aporto|aportado|aporta|hemos pagado|pagamos|entre los dos|a medias)\b/.test(t);
 
   t = t.replace(/\bingreso (2|dos)\b/g, 'ingreso_dos').replace(/\bingreso (1|uno)\b/g, 'ingreso_uno');
-  var imps = buscarImportes_(t);
+  var imps = buscarImportes_(t), avisoCuota = null;
+  if (!imps.length && PRESTAMO_PAULA_RE_.test(t)) {          // «lo de todos los meses» sin importe = la cuota de AJUSTES
+    var cuota = parseFloat(String((d.ajustes || {}).prestamo_cuota || '').replace(',', '.'));
+    if (cuota > 0) { t += ' ' + String(cuota).replace('.', ',') + ' euros'; imps = buscarImportes_(t); avisoCuota = 'Importe: la cuota mensual del préstamo (' + eur_(cuota) + ')'; }
+  }
   if (!imps.length) return { items: [], dudas: ['No veo ningún importe. Dime cuánto, por ejemplo: "12,50 en Mercadona".'] };
   var parte = parteCasa_(t, d, fechaGlobal, imps);
   if (parte) return parte;
@@ -1721,6 +1733,7 @@ function interpretarTexto_(texto, d, hoy) {
                  nota: notaDe_(original, sinNum) || limpiaNombre_(cat), per: 'Raúl',
                  confianza: mejor >= 3 ? 'alta' : mejor >= 1 ? 'media' : 'baja', avisos: avisos });
   });
+  if (avisoCuota && items.length) dudas.push(avisoCuota);
   return { items: items, dudas: dudas };
 }
 
