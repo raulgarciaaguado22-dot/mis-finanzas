@@ -1414,10 +1414,12 @@ function recalcularWidget_(d) {
   catch (e) { console.error('widget (recalcular): ' + e.message); }
 }
 /** Mantenimiento (solo desde el editor): compara lo que calcula la app ahora mismo con lo que tiene la
- *  pestaña WIDGET. No escribe nada. */
+ *  pestaña WIDGET y la deja al día (solo esa pestaña). */
 function revisarWidget() {
   var d = leerTodo_(), w = CALC_.cifras(d), h = leerWidget_(hojaWidget_());
   console.log('Hoy: ' + d.hoy + '\nAPP (cálculo de la app):\n' + JSON.stringify(w, null, 1) + '\nPESTAÑA WIDGET:\n' + JSON.stringify(h, null, 1));
+  recalcularWidget_(d);
+  console.log('WIDGET puesta al día:\n' + JSON.stringify(leerWidget_(hojaWidget_()), null, 1));
 }
 function normalizarWidget_(w) {
   var c = {};
@@ -3236,6 +3238,8 @@ function semana(f,p){
 }
   function cargar(d) { D = d; A = d.ajustes || {}; hoy = d.hoy; CAT = {}; (d.cats || []).forEach(function (c) { CAT[c.n] = c; });
     PER = (d.periodos || []).slice().sort(function (a, b) { return a.ini < b.ini ? -1 : 1; }); D.ocioCat = aj('ocio_categoria', 'Ocio Personal 💲'); }
-  return { cifras: function (d) { cargar(d); return cifrasWidget(); }, funciones: ["U", "aj", "calc", "cifrasWidget", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presMes", "saldoDe", "semana"] };
+  // Los datos pasan por JSON igual que cuando llegan a la app: las fechas de la hoja (objetos Date) se
+  // convierten en texto como allí; si no, «ocio_semanas_desde» no se compara bien y sale otro modelo de ocio.
+  return { cifras: function (d) { cargar(JSON.parse(JSON.stringify(d))); return cifrasWidget(); }, funciones: ["U", "aj", "calc", "cifrasWidget", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presMes", "saldoDe", "semana"] };
 })();
 // ===FIN-CALC-GENERADO===

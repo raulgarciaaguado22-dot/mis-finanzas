@@ -42,7 +42,7 @@ bloque = ('// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.
  + cuerpo + '\n'
  '  function cargar(d) { D = d; A = d.ajustes || {}; hoy = d.hoy; CAT = {}; (d.cats || []).forEach(function (c) { CAT[c.n] = c; });\n'
  '    PER = (d.periodos || []).slice().sort(function (a, b) { return a.ini < b.ini ? -1 : 1; }); D.ocioCat = aj(\'ocio_categoria\', \'Ocio Personal 💲\'); }\n'
- '  return { cifras: function (d) { cargar(d); return cifrasWidget(); }, funciones: ' + str(sorted(hechas)).replace("'", '"') + ' };\n'
+ '  // Los datos pasan por JSON igual que cuando llegan a la app: las fechas de la hoja (objetos Date) se\n  // convierten en texto como allí; si no, «ocio_semanas_desde» no se compara bien y sale otro modelo de ocio.\n  return { cifras: function (d) { cargar(JSON.parse(JSON.stringify(d))); return cifrasWidget(); }, funciones: ' + str(sorted(hechas)).replace("'", '"') + ' };\n'
  '})();\n// ===FIN-CALC-GENERADO===\n')
 if '// ===CALC-GENERADO===' in GS:
     a = GS.index('// ===CALC-GENERADO==='); b = GS.index('// ===FIN-CALC-GENERADO===\n') + len('// ===FIN-CALC-GENERADO===\n')
