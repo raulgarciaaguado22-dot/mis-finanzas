@@ -2133,6 +2133,26 @@ function atajoVozBase_(clave, texto) {
   return { ok: false, voz: sinEmoji_(String(r.voz || r.texto || 'No lo he entendido.')).replace(/\s*D[ií]melo otra vez[^.]*\.?\s*$/, '') + ' ¿Me lo repites?' };
 }
 
+/** Mantenimiento (solo desde el editor): pasa frases dictadas por el intérprete con TUS datos y tu historial
+ *  y escribe en el registro lo que entendería. No guarda nada ni devuelve nada. */
+function probarFrasesVoz() {
+  var d = contextoInterp_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  ['un euro en Mercadona nota prueba', 'doce con cincuenta en gasolina', 'he hecho un bizum de veinte euros a Pedro por la cena',
+   'Paula me ha hecho un bizum de veintisiete con ochenta y nueve', 'me ha llegado la nómina de mil ochocientos cincuenta euros',
+   'he pasado doscientos euros a Trade Republic para ahorro', 'he metido lo del seguro del coche cincuenta con setenta y cinco',
+   'Paula me ha pagado doscientos euros del préstamo y lo he metido en Trade Republic', 'le he prestado trescientos euros a Paula para la casa',
+   'he pasado cincuenta euros de la nómina a la no cuenta', 'he sacado cuarenta euros del cajero', 'cien euros al fondo de emergencia',
+   'he sacado sesenta euros del fondo de emergencia para el dentista', 'treinta euros en My Investor', 'cincuenta euros a Kraken',
+   'pagamos entre los dos sesenta y tres euros de luz', 'Paula ha puesto seiscientos euros de la hipoteca', 'he pasado mi parte de la casa',
+   'Netflix trece con noventa y nueve', 'ayer treinta euros en Zara', 'devolución de Amazon veinticinco con noventa y nueve',
+   'veinte euros en la cena y diez en gasolina y cinco euros bizum a Domingo nota bingo'
+  ].forEach(function (t) {
+    var tr = traspasoDelTexto_(t, d, hoy), it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(t, d, hoy);
+    console.log('🎙 ' + t + '\n' + (it.items.length ? pantallaItems_(it.items, hoy) : '❌ ' + (it.dudas || [''])[0]) + '\n🔊 ' +
+                (it.items.length ? 'He entendido ' + vozItems_(it.items, hoy) : ''));
+  });
+}
+
 /** Paso 2 del atajo: lo apunta (el último resumen de esa clave si no llega el id). */
 function atajoConfirmar(clave, id) {
   var a = atajoValido_(clave);
