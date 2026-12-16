@@ -1387,7 +1387,17 @@ function guardarWidget(token, w) {
 /** El servidor calcula las cifras exactas igual que la app (mismo código, copiado por tools/gen_calc.py).
  *  Se usa tras apuntar desde fuera de la app: atajo «Apuntar» y Apple Pay. */
 function recalcularWidget_(d) {
-  try { var w = CALC_.cifras(d || leerTodo_()); if (w) escribirWidget_(normalizarWidget_(w)); }
+  try {
+    d = d || leerTodo_();
+    var w = CALC_.cifras(d); if (!w) return;
+    var c = normalizarWidget_(w);
+    if (!String(leerWidget_(hojaWidget_()).ultimo_texto || '')) {      // aún sin último movimiento: el más reciente de tu libro
+      var m = (d.movs || []).filter(function (x) { return x.fila; }).sort(function (a, b) { return a.fila - b.fila; })[0];
+      if (m) { c.ultimo_texto = texto_(m.nota || limpiaNombre_(m.cat || ''), 60); c.ultimo_importe = r2_(m.imp); c.ultimo_tipo = m.tipo || '';
+               c.ultimo_cat = limpiaNombre_(m.cat || ''); c.ultimo_fecha = String(m.f || '').slice(0, 10); }
+    }
+    escribirWidget_(c);
+  }
   catch (e) { console.error('widget (recalcular): ' + e.message); }
 }
 function normalizarWidget_(w) {
