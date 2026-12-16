@@ -673,6 +673,7 @@ function leerTodo_() {
     periodos.push({ anio: num_(r[0]), mes: num_(r[1]), nombre: txt_(r[2]), ini: ini, fin: fin });
   });
   periodos.sort(function (a, b) { return a.ini < b.ini ? -1 : 1; });
+  if (periodos.length && asegurarPeriodos_(periodos)) return leerTodo_();
 
   return {
     ajustes: aj, cats: cats, saldos: saldos, movs: movs, periodos: periodos,
@@ -1125,6 +1126,34 @@ function saldosAplicar_(efs) {
     SpreadsheetApp.flush();
     return out;
   } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/** Si quedan menos de 90 días de periodos en CONFIG, añade 12 más (del 28 al 27, como los de siempre).
+ *  Devuelve true si ha escrito algo. */
+var MESES_CONFIG_ = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function asegurarPeriodos_(P) {
+  var ult = P[P.length - 1], lim = Utilities.formatDate(new Date(Date.now() + 90 * 864e5), TZ, 'yyyy-MM-dd');
+  if (ult.fin >= lim) return false;
+  var lock = LockService.getScriptLock(), tengo = false;
+  try { tengo = lock.tryLock(5000); } catch (e) {}
+  try {
+    var h = hoja_('CONFIG'), fila = 0, v = h.getRange(1, 1, h.getLastRow(), 5).getValues();
+    for (var i = 0; i < v.length; i++) if (num_(v[i][0]) === ult.anio && num_(v[i][1]) === ult.mes) fila = i + 1;
+    if (!fila) return false;
+    var serie = function (y, m, d) { return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5; };
+    var filas = [], y = ult.anio, m = ult.mes, iniS = serie(+ult.fin.slice(0, 4), +ult.fin.slice(5, 7), +ult.fin.slice(8, 10)) + 1;
+    for (var k = 0; k < 12; k++) {
+      m++; if (m > 12) { m = 1; y++; }
+      var finS = serie(y, m, 27), r = fila + 1 + k;
+      filas.push([y, m, MESES_CONFIG_[m - 1], iniS, finS, '=E' + r + '-D' + r + '+1']);
+      iniS = finS + 1;
+    }
+    h.getRange(fila + 1, 1, 12, 6).setValues(filas);
+    h.getRange(fila + 1, 4, 12, 2).setNumberFormat('dd/mm/yyyy');
+    SpreadsheetApp.flush();
+    registrar_('Periodos añadidos', '12 meses más en CONFIG, hasta el 27/' + ('0' + m).slice(-2) + '/' + y, '');
+    return true;
+  } finally { if (tengo) try { lock.releaseLock(); } catch (e) {} }
 }
 
 /* ── Fechas de un mes de nómina ──────────────────────────────
@@ -1807,9 +1836,29 @@ function atajoPago(clave, p) {
    7. COMPROBAR QUE TODO ESTÁ EN SU SITIO
    Ejecuta esto una vez después de pegar el código.
    ───────────────────────────────────────────────────────── */
+/** Semana del periodo (1-5): la 1 va del día de cobro al primer domingo. Igual que en la app. */
+function semanaDe_(f, p) {
+  var U = function (s) { return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); };
+  var dow = new Date(U(p.ini)).getUTCDay(), iso = ((dow + 6) % 7) + 1, dom1 = U(p.ini) + ((7 - iso) % 7) * 864e5, t = U(f);
+  if (t <= dom1) return 1;
+  return Math.min(5, 1 + Math.ceil((t - dom1) / (7 * 864e5)));
+}
+
+/** Solo el dueño (desde el editor o con su cuenta de Google): las funciones de mantenimiento
+ *  no deben poder lanzarse desde la página pública con google.script.run. */
+function soloDueno_() {
+  try {
+    var yo = Session.getEffectiveUser().getEmail(), quien = Session.getActiveUser().getEmail();
+    if (quien && quien === yo) return true;
+  } catch (e) {}
+  Logger.log('Solo el dueño puede ejecutar esto desde el editor.');
+  return false;
+}
+
 /** Revisión de los datos de la hoja. Ejecútala desde el editor: escribe el informe en el registro
  *  de ejecución y no devuelve nada (no sirve de nada llamarla desde la web). */
 function auditarDatos() {
+  if (!soloDueno_()) return;
   var L = [], aviso = function (t) { L.push('⚠️ ' + t); }, bien = function (t) { L.push('✓ ' + t); };
   var hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   var d = leerTodo_(), cats = {}, ctas = {};
@@ -1832,7 +1881,7 @@ function auditarDatos() {
 
   // MOVIMIENTOS
   var h = hoja_('MOVIMIENTOS'), n = h.getLastRow() - 1, v = n > 0 ? h.getRange(2, 1, n, 11).getValues() : [];
-  var fo = n > 0 ? h.getRange(2, 2, n, 3).getFormulas() : [], vis = {}, prob = { fecha: [], tipo: [], cat: [], cta: [], imp: [], form: [], per: [], dup: [], fut: [], esp: [] };
+  var fo = n > 0 ? h.getRange(2, 2, n, 3).getFormulas() : [], vis = {}, prob = { fecha: [], tipo: [], cat: [], cta: [], imp: [], form: [], per: [], dup: [], fut: [], esp: [], sem: [] };
   var tipos = { 'Gasto': 1, 'Ingreso': 1, 'Ahorro': 1, 'Inversión': 1, 'Devolución': 1 }, filas = 0;
   v.forEach(function (r, k) {
     var fila = k + 2;
@@ -1845,14 +1894,17 @@ function auditarDatos() {
     if (!cats[txt_(r[6])]) prob.cat.push(fila + ' «' + txt_(r[6]) + '»');
     if (String(r[6]) !== txt_(r[6])) prob.esp.push(fila);
     if (!ctas[txt_(r[7])]) prob.cta.push(fila + ' «' + txt_(r[7]) + '»');
-    if (!(num_(r[8]) > 0)) prob.imp.push(fila + ' (' + r[8] + ')');
+    var cb = cats[txt_(r[6])] && cats[txt_(r[6])].b;
+    if (!(num_(r[8]) > 0) && !(num_(r[8]) < 0 && cb === 'ahorro' && txt_(r[5]) === 'Gasto')) prob.imp.push(fila + ' (' + r[8] + ')');
+    var pp = null; d.periodos.forEach(function (p) { if (f >= p.ini && f <= p.fin) pp = p; });
+    if (pp && (num_(r[1]) !== pp.anio || num_(r[2]) !== pp.mes || num_(r[3]) !== semanaDe_(f, pp))) prob.sem.push(fila + ' (hoja ' + r[1] + '/' + r[2] + '/s' + r[3] + ', debería ' + pp.anio + '/' + pp.mes + '/s' + semanaDe_(f, pp) + ')');
     if (!fo[k][0] || !fo[k][1] || !fo[k][2]) prob.form.push(fila);
     if (!d.periodos.some(function (p) { return f >= p.ini && f <= p.fin; })) prob.per.push(fila + ' (' + f + ')');
     var key = [f, txt_(r[5]), txt_(r[6]), txt_(r[7]), num_(r[8]).toFixed(2), txt_(r[10])].join('|');
     if (vis[key]) prob.dup.push(vis[key] + '=' + fila); else vis[key] = fila;
   });
   var nombres = { fecha: 'sin fecha válida', fut: 'con fecha futura', tipo: 'con tipo raro', cat: 'con categoría que no está en PRESUPUESTOS', esp: 'con espacios de más en la categoría',
-                  cta: 'con cuenta desconocida', imp: 'con importe 0 o no numérico', form: 'sin fórmulas de Año/Periodo/Semana', per: 'fuera de los periodos de CONFIG', dup: 'repetidos (misma fecha, tipo, categoría, cuenta, importe y nota)' };
+                  cta: 'con cuenta desconocida', imp: 'con importe 0 o no numérico', form: 'sin fórmulas de Año/Periodo/Semana', sem: 'con año, mes o semana distintos a los de la app', per: 'fuera de los periodos de CONFIG', dup: 'repetidos (misma fecha, tipo, categoría, cuenta, importe y nota)' };
   Object.keys(prob).forEach(function (k) { if (prob[k].length) aviso('MOVIMIENTOS: ' + prob[k].length + ' ' + nombres[k] + ': ' + prob[k].slice(0, 12).join(', ') + (prob[k].length > 12 ? '…' : '')); });
   bien('MOVIMIENTOS: ' + filas + ' apuntes revisados');
 
@@ -1875,6 +1927,8 @@ function auditarDatos() {
   var props = PropertiesService.getScriptProperties().getProperties(), tam = 0, nk = 0;
   Object.keys(props).forEach(function (k) { nk++; tam += k.length + String(props[k]).length; });
   (tam > 400000 ? aviso : bien)('Propiedades del script: ' + nk + ' claves, ' + Math.round(tam / 1024) + ' KB (límite 500 KB)');
+  var act = []; try { act = ScriptApp.getProjectTriggers(); } catch (e) {}
+  bien('Activadores automáticos: ' + act.length + (act.length ? ' (' + act.map(function (t) { return t.getHandlerFunction(); }).join(', ') + ')' : ''));
   var celdas = 0; ss_().getSheets().forEach(function (s) { celdas += s.getMaxRows() * s.getMaxColumns(); });
   (celdas > 8e6 ? aviso : bien)('Celdas de la hoja: ' + celdas + ' (límite 10 millones)');
   Logger.log('INFORME\n' + L.join('\n'));
@@ -2500,6 +2554,7 @@ function agenteClave_(aj) {
 /** Ejecútala UNA vez desde el editor tras poner la clave: pide el permiso de conexión externa
  *  y comprueba que la clave funciona. No gasta casi nada (una frase). */
 function probarAgente() {
+  if (!soloDueno_()) return;
   var aj = {}; datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) aj[txt_(r[0])] = r[1]; });
   var cfg = agenteCfg_(aj);
   if (!cfg.motor) { Logger.log('Falta la clave: Configuración del proyecto → Propiedades del script → ANTHROPIC_API_KEY'); return; }
@@ -2515,6 +2570,7 @@ function probarAgente() {
  *  y apunta en el registro lo que entiende y lo que cuesta cada una. No guarda nada en la hoja.
  *  Cuesta en total menos de 1 céntimo. */
 function medirAgente() {
+  if (!soloDueno_()) return;
   var d = leerTodo_(), hoy = d.hoy, base = agenteCfg_(d.ajustes);
   if (!base.motor) { Logger.log('Falta la clave'); return; }
   var frases = ['Ayer cené 31,05 en Las Bravas con la nómina y pasé 50 al fondo de emergencia',
@@ -2541,6 +2597,7 @@ function medirAgente() {
 /** Ejecútala una vez desde el editor: solo pide el permiso de «conectar con un servicio externo»
  *  (necesario para hablar con Claude o Gemini). No envía ningún dato tuyo. */
 function permitirAgente() {
+  if (!soloDueno_()) return;
   var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/models', { method: 'get', muteHttpExceptions: true });
   Logger.log('Permiso de conexión externa concedido (respuesta ' + r.getResponseCode() + ', 401 es normal sin clave).');
 }
