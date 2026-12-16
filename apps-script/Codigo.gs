@@ -1507,7 +1507,7 @@ function buscarFecha_(t, hoy) {
   var hoyF = diaDe_(hoy);
   if ((m = /\b(antes de ayer|anteayer)\b/.exec(t))) { iso = sumaDias_(hoy, -2); }
   else if ((m = /\bayer\b/.exec(t))) { iso = sumaDias_(hoy, -1); }
-  else if ((m = /\b(?:el |este )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: pasado)?\b/.exec(t))) {
+  else if ((m = /(?<!\b(?:a|para) )\b(?:el |este )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: pasado)?\b/.exec(t))) {
     var obj = DIAS_.indexOf(m[1]), dif = (hoyF.getDay() - obj + 7) % 7;
     iso = sumaDias_(hoy, -(dif === 0 ? 7 : dif));
   }
@@ -1548,7 +1548,12 @@ function buscarImportes_(t) {
     if (!isFinite(v) || v <= 0) continue;
     l.push({ v: Math.round(v * 100) / 100, ini: m.index, fin: m.index + m[0].length, euro: !!m[3] });
   }
-  if (l.some(function (x) { return x.euro; })) l = l.filter(function (x) { return x.euro; });
+  // Con «euros» en la frase, un número sin unidad solo cuenta si empieza otro apunte:
+  // «20 euros cena y 10 en gasolina» sí; «2 cafés por 5 euros» no.
+  if (l.some(function (x) { return x.euro; })) l = l.filter(function (x) {
+    return x.euro || (/(?:,|;|\by|\bmas|\btambien|\bluego|\bdespues)\s*$/.test(t.slice(0, x.ini)) &&
+                      /^\s+(?:en|de|del|al|a|para|por|con)\b/.test(t.slice(x.fin)));
+  });
   return l;
 }
 
@@ -1622,8 +1627,32 @@ function notaDe_(original, trozo) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 }
 
+/** «… y como nota pones bingo», «nota: cena de empresa», «con la nota regalo de Ana»: lo que dices tras
+ *  «nota» va tal cual a la nota. Se cambia en el texto por una marca (zznotaN) que viaja con su trozo. */
+var NOTA_RE_ = /(?:\by\s+)?(?:\b(?:pon(?:le|me|es)?|a[ñn]ade|escribe)\s+)?(?:\b(?:como|de|con|con la|en la|en|la|por)\s+)?\b(?:nota|notas|concepto(?:\s+de)?)\b[\s:,]*(?:(?:pon|pones|ponle|pongas|que ponga|que pone|que diga|di|dice|es|sea)\s+)?/i;
+var NOTA_FIN_RE_ = /\s*(?:[.;\n]|,\s*(?=\d)|\s+y\s+(?:luego\s+|otro\s+|otra\s+|tambi[eé]n\s+)?(?=\d))/;
+function notasExplicitas_(texto) {
+  var resto = String(texto || ''), out = '', notas = [];
+  for (var i = 0; i < 9; i++) {
+    var m = NOTA_RE_.exec(resto); if (!m) break;
+    var tras = resto.slice(m.index + m[0].length), f = NOTA_FIN_RE_.exec(tras);
+    var nota = (f ? tras.slice(0, f.index) : tras).replace(/^[\s«»"'“”]+|[\s«»"'“”.,;:!?]+$/g, '');
+    if (!nota) { out += resto.slice(0, m.index + m[0].length); resto = tras; continue; }
+    notas.push(celda_(nota.charAt(0).toUpperCase() + nota.slice(1), 200));
+    out += resto.slice(0, m.index) + ' zznota' + (notas.length - 1) + ' ';
+    resto = f ? tras.slice(f.index) : '';
+  }
+  return { texto: out + resto, notas: notas };
+}
+/** La nota dictada de un trozo (o null) y el trozo sin la marca. */
+function notaDelTrozo_(s, NX) {
+  var m = /zznota(\d)/.exec(s);
+  return { nota: m ? NX.notas[+m[1]] : null, s: s.replace(/\s*zznota\d\s*/g, ' ') };
+}
+
 /** El corazón del asistente: texto libre → lista de apuntes propuestos. */
 function interpretarTexto_(texto, d, hoy) {
+  var NX = notasExplicitas_(texto); texto = NX.texto;
   var original = String(texto || '').slice(0, 500);
   var t = norm_(original);
   if (!t) return { items: [], dudas: ['No he recibido ningún texto'] };
@@ -1650,10 +1679,12 @@ function interpretarTexto_(texto, d, hoy) {
   var items = [], dudas = [];
   trocear_(t, imps).forEach(function (tr) {
     var s = tr.txt, imp = tr.imp.v, avisos = [];
+    var nd = notaDelTrozo_(s, NX); s = nd.s;
+    var notaDicha = nd.nota, palabrasNota = notaDicha ? ' ' + norm_(notaDicha) : '';
     var fs = buscarFecha_(s, hoy), f = fs.iso || fechaGlobal; s = fs.t;
     var sinNum = s.replace(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?: con \d{1,2})?\s*(€|euros?|eur|pavos)?/g, ' ');
     // «con la nómina», «desde la NoCuenta»… dicen la cuenta, no la categoría: fuera antes de puntuar palabras
-    var sinCta = sinNum.replace(/\b(con|desde|de|del|en|a|al|por) (la |el |mi )?(cuenta (de (la )?)?)?(nomina|no ?cuenta|naranja|revolut|trade republic|trade|myinvestor|kraken|efectivo|tarjeta)\b/g, ' ');
+    var sinCta = (sinNum + palabrasNota).replace(/\b(con|desde|de|del|en|a|al|por) (la |el |mi )?(cuenta (de (la )?)?)?(nomina|no ?cuenta|naranja|revolut|trade republic|trade|myinvestor|kraken|efectivo|tarjeta)\b/g, ' ');
     // Cada trozo va a su libro. La marca de casa de la frase entera solo se aplica a los
     // trozos que no dicen una cuenta personal (p. ej. "luz 63 y agua 20 con la conjunta").
     var marcaCasa = /\(cuenta conjunta\)\s*$/.test(original);
@@ -1675,8 +1706,8 @@ function interpretarTexto_(texto, d, hoy) {
       var catC = /\bfondo\b/.test(s) && (C.categorias || []).indexOf('Fondo de Emergencia') >= 0 ? 'Fondo de Emergencia' : ((C.categorias || [])[0] || 'Gasto Casa');
       if ((C.personas || []).indexOf(quien) < 0) quien = (C.personas || ['Raúl'])[0];
       items.push({ libro: 'casa', f: f, tipo: tipoC, cat: catC, cta: ctaC, imp: imp,
-                   concepto: fijo ? fijo.n : (notaDe_(original, sinNum.replace(/\b(conjunta|casa|bote|aportacion|aporto|aportado|aporta|hemos|pagamos|entre|los|dos|medias|paula|raul)\b/g, ' ')) || 'Gasto de casa'),
-                   quien: quien, confianza: fijo ? 'alta' : 'media', avisos: avisos });
+                   concepto: notaDicha || (fijo ? fijo.n : (notaDe_(original, sinNum.replace(/\b(conjunta|casa|bote|aportacion|aporto|aportado|aporta|hemos|pagamos|entre|los|dos|medias|paula|raul)\b/g, ' ')) || 'Gasto de casa')),
+                   quien: quien, nx: notaDicha ? 1 : 0, confianza: fijo ? 'alta' : 'media', avisos: avisos });
       return;
     }
 
@@ -1735,7 +1766,7 @@ function interpretarTexto_(texto, d, hoy) {
               (d.cuentas || [])[0];
     if (retirada) avisos.push('Retirada de «' + limpiaNombre_(cat) + '»: cuenta como gasto y queda para reponer');
     items.push({ libro: 'personal', f: f, tipo: tipo, cat: cat, cta: cta, imp: imp,
-                 nota: notaDe_(original, sinNum) || limpiaNombre_(cat), per: 'Raúl',
+                 nota: notaDicha || notaDe_(original.replace(/\s*zznota\d\s*/g, ' '), sinNum) || limpiaNombre_(cat), per: 'Raúl', nx: notaDicha ? 1 : 0,
                  confianza: mejor >= 3 ? 'alta' : mejor >= 1 ? 'media' : 'baja', avisos: avisos });
   });
   if (avisoCuota && items.length) dudas.push(avisoCuota);
@@ -1801,11 +1832,12 @@ function cuandoVoz_(f, hoy) {
 }
 function vozItems_(items, hoy) {
   var art = { Gasto: 'un gasto', Ingreso: 'un ingreso', Ahorro: 'un ahorro', 'Inversión': 'una inversión', 'Devolución': 'una devolución', Traspaso: 'un traspaso' };
-  var frases = items.map(function (x) {
+  var frases = items.map(function (x) { return fraseVoz_(x) + (x.nx && (x.nota || x.concepto) ? ', con la nota ' + sinEmoji_(x.nota || x.concepto) : ''); });
+  function fraseVoz_(x) {
     if (x.libro === 'traspaso') return 'un traspaso de ' + eurosVoz_(x.imp) + ' de ' + cuentaVoz_(x.origen) + ' a ' + cuentaVoz_(x.destino) + ', ' + cuandoVoz_(x.f, hoy);
     if (x.libro === 'casa') return (art[x.tipo] || x.tipo) + ' de la casa de ' + eurosVoz_(x.imp) + ' en ' + sinEmoji_(x.concepto) + (x.quien ? ', de ' + x.quien : '');
     return (art[x.tipo] || x.tipo) + ' de ' + eurosVoz_(x.imp) + ' en ' + sinEmoji_(limpiaNombre_(x.cat)) + ', con ' + cuentaVoz_(x.cta) + ', ' + cuandoVoz_(x.f, hoy);
-  });
+  }
   if (frases.length > 3) {
     var tot = items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
     return frases.length + ' movimientos que suman ' + eurosVoz_(tot) + '. El primero es ' + frases[0];
@@ -1967,7 +1999,8 @@ function nombreCorto_(c) { return String(c || '').replace(/^Cuenta /, '').replac
 /** Traspasos entre tus cuentas de diario (Nómina, NoCuenta y efectivo), sin IA:
  *  «pasé 50 de la nómina a la nocuenta», «saqué 40 del cajero», «ingresé 150 en la nómina». */
 function traspasoDelTexto_(texto, d, hoy) {
-  var t = norm_(texto);
+  var NX = notasExplicitas_(texto), notaDicha = NX.notas[0] || null;
+  var t = norm_(NX.texto).replace(/\s*zznota\d\s*/g, ' ');
   if (!/\b(pase|pasado|paso|pasar|transferi|transferido|transfiero|traspaso|traspasado|traspase|movido|muevo|movi|ingrese|ingresado|ingreso|meto|metido|meti|saco|sacado|saque)\b/.test(t)) return null;
   var A = d.ajustes || {}, NOM = txt_(A.nomina_cuenta) || 'Cuenta Nomina ING', OCIO = txt_(A.ocio_cuenta) || 'Cuenta NoCuenta ING';
   var hayEf = (d.saldos || []).some(function (x) { return x.n === 'Efectivo'; });
@@ -1981,7 +2014,7 @@ function traspasoDelTexto_(texto, d, hoy) {
   if (!o || !de || o === de) return null;
   var imps = buscarImportes_(t); if (imps.length !== 1) return null;
   var f = buscarFecha_(t, hoy).iso || hoy;
-  return { libro: 'traspaso', f: f, tipo: 'Traspaso', imp: imps[0].v, origen: o, destino: de, nota: 'Traspaso ' + nombreCorto_(o) + ' → ' + nombreCorto_(de) };
+  return { libro: 'traspaso', f: f, tipo: 'Traspaso', imp: imps[0].v, origen: o, destino: de, nota: notaDicha || ('Traspaso ' + nombreCorto_(o) + ' → ' + nombreCorto_(de)), nx: notaDicha ? 1 : 0 };
 }
 
 /** Paso 2 del atajo: lo apunta (el último resumen de esa clave si no llega el id). */
