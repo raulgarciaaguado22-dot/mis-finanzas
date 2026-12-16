@@ -1380,14 +1380,23 @@ var r2_ = function (n) { return Math.round((+n || 0) * 100) / 100; };
 function guardarWidget(token, w) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!w || typeof w !== 'object') return { ok: false, error: 'Nada que guardar' };
+  escribirWidget_(normalizarWidget_(w));
+  return { ok: true };
+}
+/** El servidor calcula las cifras exactas igual que la app (mismo código, copiado por tools/gen_calc.py).
+ *  Se usa tras apuntar desde fuera de la app: atajo «Apuntar» y Apple Pay. */
+function recalcularWidget_(d) {
+  try { var w = CALC_.cifras(d || leerTodo_()); if (w) escribirWidget_(normalizarWidget_(w)); }
+  catch (e) { console.error('widget (recalcular): ' + e.message); }
+}
+function normalizarWidget_(w) {
   var c = {};
   ['semana_queda', 'semana_toca', 'semana_llevas', 'mes_queda', 'mes_total', 'mes_gastado', 'nocuenta'].forEach(function (k) { if (isFinite(+w[k])) c[k] = r2_(w[k]); });
   ['semana_n', 'semanas'].forEach(function (k) { if (isFinite(+w[k])) c[k] = Math.max(0, Math.min(6, Math.floor(+w[k]))); });
   ['semana_fin', 'cobro'].forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(w[k] || ''))) c[k] = String(w[k]); });
   if (w.periodo) c.periodo = texto_(w.periodo, 30);
   ['sem_toca', 'sem_gastado'].forEach(function (k) { if (Array.isArray(w[k])) c[k] = w[k].slice(0, 6).map(function (v) { return r2_(v); }).join(';'); });
-  escribirWidget_(c);
-  return { ok: true };
+  return c;
 }
 /** Tras guardar apuntes: el último y, si es ocio, lo descuenta ya (la app lo recalcula exacto al abrirla). */
 function widgetTrasApunte_(lista, libro) {
@@ -1928,6 +1937,7 @@ function atajoConfirmar(clave, id) {
   } finally { salir(tk); }
   if (!r || !r.ok) return { ok: false, texto: '❌ No se ha podido apuntar: ' + ((r && r.error) || '') };
   registrar_('Apuntado con Siri', p.items.length + ' movimiento(s)', a.nombre);
+  recalcularWidget_();                                    // el widget del iPhone, exacto al momento
   var tot = p.items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
   return { ok: true, texto: '✓ Apuntado' + (p.items.length > 1 ? ' (' + p.items.length + ' movimientos)' : '') + ' · ' + eur_(tot) + (r.saldos && r.saldos.length ? ' · saldos al día' : '') };
 }
@@ -2060,6 +2070,7 @@ function atajoPago(clave, p) {
     var tk = nuevaSesion_(), r;
     try { r = agenteConfirmar(tk, [item]); } finally { salir(tk); }
     if (!r || !r.ok) return { ok: false, texto: '⚠️ No se ha podido apuntar ' + eur_(imp) + ' en ' + comercio + ': ' + ((r && r.error) || 'error') + '. Apúntalo en la app.' };
+    recalcularWidget_(r.d);                               // el widget del iPhone, exacto al momento (los datos ya están leídos)
     cache.put(ck, '1', 180);
     registrar_('Wallet: pago apuntado', eur_(imp) + ' · ' + comercio + ' · ' + cuenta, a.nombre);
     return { ok: true, texto: (devolucion ? '↩️ Devolución de ' : '✓ ') + eur_(imp) + ' en ' + comercio + ' → ' + cat.replace(/\s+$/, '') + ' · ' + cuenta.replace(/^Cuenta /, '') +
@@ -2835,3 +2846,145 @@ function permitirAgente() {
   var r = UrlFetchApp.fetch('https://api.anthropic.com/v1/models', { method: 'get', muteHttpExceptions: true });
   Logger.log('Permiso de conexión externa concedido (respuesta ' + r.getResponseCode() + ', 401 es normal sin clave).');
 }
+
+// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.py desde App.html)
+var CALC_ = (function () {
+  var D, A, CAT, PER, hoy, S = {};
+  function eur(n) { return (Math.round(n * 100) / 100).toFixed(2) + ' €'; }
+function U(s){ var p=s.split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
+function aj(k,def){ var v=A[k]; return (v===undefined||v===''||v===null)?def:v; }
+function calc(p){
+  var PM=presMes(p);
+  function pr(n){ return PM[n]!==undefined?PM[n]:((CAT[n]||{}).p||0); }
+  var ms=D.movs.filter(function(m){ return m.f>=p.ini&&m.f<=p.fin&&m.amb!=='Casa'; });
+  var R={ms:ms,ingresos:0,fijo:0,variable:0,otros:0,ahorro:0,ocio:0,retiradas:0,devol:0,sem:[0,0,0,0,0],cat:{}};
+  function add(n,v,b){ if(!R.cat[n]) R.cat[n]={n:n,b:b,act:0,pres:pr(n),mes:PM[n]!==undefined}; R.cat[n].act+=v; }
+  D.cats.forEach(function(c){ if(['fijo','variable','ahorro'].indexOf(c.b)>=0 && (c.p>0||PM[c.n]>0)) add(c.n,0,c.b); });
+  ms.forEach(function(m){
+    var c=CAT[m.cat], b=c&&c.b;
+    if(m.tipo==='Ingreso'){ if(b==='ingreso') R.ingresos+=m.imp; return; }
+    if(m.tipo==='Devolución'){ R.devol+=m.imp; return; }
+    if(m.tipo==='Ahorro'||m.tipo==='Inversión'){ R.ahorro+=m.imp; add(m.cat,m.imp,'ahorro'); return; }
+    if(m.tipo!=='Gasto') return;
+    if(b==='traspaso') return;          // dinero que solo pasa por tu cuenta (adelantos que se compensan)
+    if(m.cat===D.ocioCat){ R.ocio+=m.imp; R.sem[semana(m.f,p)-1]+=m.imp; return; }
+    if(b==='fijo'){ R.fijo+=m.imp; add(m.cat,m.imp,'fijo'); }
+    else if(b==='variable'){ R.variable+=m.imp; add(m.cat,m.imp,'variable'); }
+    else if(b==='ahorro'){ R.retiradas+=m.imp; }
+    else { R.otros+=m.imp; add(m.cat,m.imp,'otros'); }
+  });
+  function sum(b){ return D.cats.filter(function(c){return c.b===b;}).reduce(function(s,c){return s+pr(c.n);},0); }
+  R.presFijo=sum('fijo'); R.presVar=sum('variable'); R.presAhorro=sum('ahorro');
+  if(p.ini>=String(aj('ocio_semanas_desde','2026-11-28'))) ocioSemanas(p,R,PM);
+  else {                                   // meses de antes del cambio: como se calculaban entonces
+    R.resto=R.ingresos-R.presFijo-R.presVar-R.ahorro-R.devol; R.base=R.resto; R.extras=[]; R.extSem=[0,0,0,0,0];
+    R.semA=[0,0,0,0,0].map(function(){ return R.resto/5; }); R.semNow=(hoy>=p.ini&&hoy<=p.fin)?semana(hoy,p):0;
+  }
+  R.semPres  = R.base/(R.semW||5);
+  R.gastos   = R.fijo+R.variable+R.otros+R.ocio+R.retiradas;
+  R.balance  = R.ingresos-R.gastos-R.ahorro-R.devol;
+  R.nomina   = R.ingresos-R.fijo-R.variable-R.otros-R.ahorro-R.devol-R.resto;
+  R.ocioQueda= R.resto-R.ocio;
+  R.tasa     = R.ingresos>0?R.ahorro/R.ingresos:0;
+  ocioBanco(p,R);
+  return R;
+}
+function cifrasWidget(){
+  var i=perIdx(hoy); if(i<0) return null;
+  var p=PER[i], R=calc(p); if(!R.semA) return null;
+  var k=R.semNow||semana(hoy,p), W=R.semW||5;
+  var dow=new Date(U(p.ini)).getUTCDay(), iso=((dow+6)%7)+1, dom1=U(p.ini)+((7-iso)%7)*864e5;
+  var fin=new Date(dom1+(k-1)*7*864e5).toISOString().slice(0,10); if(k>=W||fin>p.fin) fin=p.fin;
+  return { semana_queda:R.semQueda, semana_toca:R.semA[k-1], semana_llevas:R.sem[k-1], semana_n:k, semanas:W, semana_fin:fin,
+           mes_queda:R.resto-R.ocio, mes_total:R.resto, mes_gastado:R.ocio, periodo:p.nombre, cobro:masDias(p.fin,1),
+           nocuenta:R.nc?R.nc.saldo:'', sem_toca:R.semA.slice(0,W), sem_gastado:R.sem.slice(0,W) };
+}
+function limpia(s){ return String(s).replace(/\p{Extended_Pictographic}️?/gu,'').trim(); }
+function masDias(iso,n){ return new Date(U(iso)+n*864e5).toISOString().slice(0,10); }
+function ocioBanco(p,R){
+  var cta=aj('ocio_cuenta','Cuenta NoCuenta ING'), s=saldoDe(cta);
+  if(!s || !(hoy>=p.ini&&hoy<=p.fin)) return;
+  var K={cta:cta, saldo:Math.round(s.imp*100)/100, fecha:s.fecha, app:s.app||'', ocio:0, otros:[], tOtros:0, entradas:0, fuera:[], tFuera:0};
+  R.ms.forEach(function(m){
+    var esOcio=m.cat===D.ocioCat&&m.tipo==='Gasto';
+    if(m.cta===cta){
+      if(m.tipo==='Ingreso'){ K.entradas+=m.imp; return; }
+      if(esOcio){ K.ocio+=m.imp; return; }
+      K.otros.push(m); K.tOtros+=m.imp;
+    } else if(esOcio){ K.fuera.push(m); K.tFuera+=m.imp; }
+  });
+  K.inicio=Math.round((K.saldo+K.ocio+K.tOtros-K.entradas)*100)/100;
+  K.plan=Math.round((R.resto-R.ocio)*100)/100;          // lo que el presupuesto deja para ocio
+  K.pasar=Math.round((K.plan-K.saldo)*100)/100;         // > 0: falta pasarlo de la Nómina; < 0: sobra en la cuenta
+  R.nc=K; R.ocioQueda=K.saldo;
+}
+function ocioSemanas(p,R,PM){
+  function orig(n){ var c=CAT[n]; return c?(c.p||0):0; }
+  function efec(n){ return PM[n]!==undefined?PM[n]:orig(n); }
+  function nm(m){ return (m.nota||limpia(m.cat)).replace(/\s*\(.*$/,'').replace(/:.*$/,'').slice(0,40); }
+  var X=[], base=0, cats={};
+  R.ms.forEach(function(m){
+    var c=CAT[m.cat], b=c&&c.b, w=semana(m.f,p);
+    if(m.tipo==='Ingreso'){ if(b==='ingreso'){ if(w===1) base+=m.imp; else X.push({w:w,f:m.f,imp:m.imp,t:'Ingreso extra: '+nm(m)}); } return; }
+    if(m.tipo==='Devolución'){ X.push({w:w,f:m.f,imp:-m.imp,t:'Repones tu hucha: '+limpia(m.cat)}); return; }
+    var esAh=m.tipo==='Ahorro'||m.tipo==='Inversión';
+    if(m.tipo!=='Gasto'&&!esAh) return;
+    if(!esAh&&(b==='traspaso'||b==='ahorro'||m.cat===D.ocioCat)) return;   // adelantos, retiradas de huchas, el propio ocio
+    (cats[m.cat]=cats[m.cat]||[]).push(m);
+  });
+  // lo que cada categoría se pasa de su presupuesto, en la semana en que se pasa
+  Object.keys(cats).forEach(function(n){
+    var L=cats[n].slice().sort(function(a,b){ return a.f<b.f?-1:a.f>b.f?1:0; }), lim=efec(n), acu=0;
+    L.forEach(function(m){
+      var antes=Math.max(acu-lim,0); acu+=m.imp; var ex=Math.max(acu-lim,0)-antes;
+      if(ex>0.004) X.push({w:semana(m.f,p),f:m.f,imp:-ex,t:limpia(n)+' se pasa del presupuesto'+(lim>0?' ('+eur(lim)+')':'')});
+    });
+  });
+  // presupuestos cambiados solo este mes
+  var bp=['fijo','variable','ahorro'];
+  D.cats.forEach(function(c){
+    if(bp.indexOf(c.b)<0) return;
+    base-=orig(c.n);
+    if(PM[c.n]===undefined) return;
+    var d=Math.round((orig(c.n)-PM[c.n])*100)/100, f=PM['@'+c.n];
+    if(!d) return;
+    if(!f||f<=p.ini) base+=d;
+    else X.push({w:semana(f,p),f:f,imp:d,t:limpia(c.n)+(d>0?': sobra del presupuesto ('+eur(orig(c.n))+' → '+eur(PM[c.n])+')':': sube el presupuesto ('+eur(orig(c.n))+' → '+eur(PM[c.n])+')')});
+  });
+  X.sort(function(a,b){ return a.f<b.f?-1:a.f>b.f?1:0; });
+  var ext=[0,0,0,0,0]; X.forEach(function(x){ ext[x.w-1]+=x.imp; });
+  var r2=function(v){ return Math.round(v*100)/100; };
+  R.base=r2(base); R.extras=X; R.extSem=ext.map(r2);
+  R.resto=r2(base+ext.reduce(function(a,b){return a+b;},0));
+  var W=semana(p.fin,p);                                   // semanas que tiene de verdad este periodo (un mes corto puede tener 4)
+  var now=(hoy>=p.ini&&hoy<=p.fin)?semana(hoy,p):(hoy>p.fin?6:0), pot=base, A=[];
+  for(var k=1;k<=5;k++){
+    if(k>W){ A.push(0); continue; }
+    if(now&&k>now){ A.push(A[now-1]); continue; }          // semanas que vienen: lo mismo que esta (si gastas lo que toca)
+    pot+=ext[k-1]; A.push(r2(pot/(W-k+1))); pot-=R.sem[k-1];
+  }
+  R.semA=A; R.semNow=now; R.semW=W;
+  if(now>=1&&now<=5){ R.semQueda=r2(A[now-1]-R.sem[now-1]); }
+}
+function perIdx(f){ for(var i=0;i<PER.length;i++) if(f>=PER[i].ini&&f<=PER[i].fin) return i; return -1; }
+function presMes(p){
+  var k='presupuesto_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes, o={};
+  String(A[k]||'').split(';').forEach(function(x){
+    var i=x.lastIndexOf('='); if(i<0) return;
+    var n=x.slice(0,i).trim(), r=x.slice(i+1).split('@'), v=parseFloat(r[0].trim().replace(/\./g,'').replace(',','.'));
+    if(n&&isFinite(v)){ o[n]=v; var f=(r[1]||'').trim(); if(/^\d{4}-\d{2}-\d{2}$/.test(f)) o['@'+n]=f; }
+  });
+  return o;
+}
+function saldoDe(n){ return (D.saldos||[]).filter(function(s){ return s.n===n; })[0]||null; }
+function semana(f,p){
+  var dow=new Date(U(p.ini)).getUTCDay(), iso=((dow+6)%7)+1;
+  var dom1=U(p.ini)+((7-iso)%7)*864e5, t=U(f);
+  if(t<=dom1) return 1;
+  return Math.min(5, 1+Math.ceil((t-dom1)/(7*864e5)));
+}
+  function cargar(d) { D = d; A = d.ajustes || {}; hoy = d.hoy; CAT = {}; (d.cats || []).forEach(function (c) { CAT[c.n] = c; });
+    PER = (d.periodos || []).slice().sort(function (a, b) { return a.ini < b.ini ? -1 : 1; }); D.ocioCat = aj('ocio_categoria', 'Ocio Personal 💲'); }
+  return { cifras: function (d) { cargar(d); return cifrasWidget(); }, funciones: ["U", "aj", "calc", "cifrasWidget", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presMes", "saldoDe", "semana"] };
+})();
+// ===FIN-CALC-GENERADO===
