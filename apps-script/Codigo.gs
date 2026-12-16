@@ -1274,7 +1274,8 @@ var VACIAS_ = ('he ha han hemos has me te se le lo la los las el un una unos una
   'ingreso recibido metido meto puesto pongo apuntar apunta apuntame anota anotar movimiento ' +
   'ing pasado pasada ultimo ultima mas tambien ademas total cada dos sobre unos casi solo ' +
   'nocuenta naranja revolut trade republic tr conjunta myinvestor kraken bizum transferencia ' +
-  'devuelto devuelve devuelvo invertido invierto aportado aporto ahorrado ahorro guardado apartado cobrado cobran costado').split(' ');
+  'devuelto devuelve devuelvo invertido invierto aportado aporto ahorrado ahorro guardado apartado cobrado cobran costado ' +
+  'hecho hice mandado mande enviado envie hizo mando envio paso pase').split(' ');
 
 /** Minúsculas, sin tildes ni emojis. */
 function norm_(s) {
@@ -1437,12 +1438,19 @@ function catPorClave_(cats, clave) {
 }
 
 function tipoDelTexto_(t) {
+  // Bizum: «me han hecho / me ha pasado un bizum», «bizum de Paula» = entra; «he hecho / le mandé un bizum», «bizum a Pedro» = sale
+  if (/\b(me (han|ha) (hecho|mandado|enviado|pasado)|me (hizo|mando|envio|paso)|recibido|he recibido)\b.{0,15}\bbizum\b/.test(t) ||
+      /\bbizum de (?!\d)[a-z]/.test(t)) return 'Ingreso';
+  if (/\b(he hecho|hice|he mandado|mande|he enviado|envie|le (he )?(hecho|mandado|enviado|pasado|hice|mande|envie|pase))\b.{0,15}\bbizum\b/.test(t) ||
+      /\bbizum\b.{0,25}\ba (?!la nomina|la nocuenta|la cuenta|mi )[a-z]/.test(t)) return 'Gasto';
   if (/\b(me han cobrado|me cobran|me cobraron|me ha cobrado|cobro de)\b/.test(t)) return 'Gasto';
   if (/\b(devuelvo|he devuelto|devuelto|repongo|repuesto|reponer|devolucion)\b.{0,30}\b(ahorro|fondo|naranja|trade|hucha)\b/.test(t)) return 'Devolución';
   if (/\b(invertido|invierto|invertir|inversion|he comprado (acciones|btc|bitcoin|etf|fondos?))\b/.test(t)) return 'Inversión';
   if (/\b(ahorro|ahorrado|ahorrar|ahorro|he metido|meto|apartado|aparto|guardado|guardo|traspaso a|aportado al|aporto al|hucha)\b/.test(t)) return 'Ahorro';
-  if (/\b(cobrado|cobro|cobre|me han pagado|me pagan|me han ingresado|me ingresan|he recibido|recibido|me han hecho un bizum|me han devuelto|me devuelven|me ha devuelto|devolucion de|nomina|intereses)\b/.test(t)) return 'Ingreso';
-  if (/\b(gastado|gaste|gasto|pagado|pague|comprado|compre|me ha costado|cuesta|cobrado por|me han cobrado|cargo)\b/.test(t)) return 'Gasto';
+  if (/\b(cobrado|cobro|cobre|me han pagado|me pagan|me han ingresado|me ingresan|he recibido|recibido|me han hecho un bizum|me han devuelto|me devuelven|me ha devuelto|devolucion de|intereses)\b/.test(t) ||
+      /\b(cobrado|cobro|cobre|llegado|entrado|ingresado|me han pagado) (la |el )?nomina\b|\bnomina de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|^nomina\b/.test(t)) return 'Ingreso';
+  if (/\b(pase|pasado|paso|transferi|transferido|traspaso|traspasado|meto|metido|meti|aparto|aparte)\b.{0,40}\b(a|al|en) (la |el |mi )?(cuenta )?(naranja|trade republic|trade|myinvestor|hucha|fondo|ahorro)\b/.test(t)) return 'Ahorro';
+  if (/\b(gastado|gaste|gasto|pagado|pague|comprado|compre|compra|me ha costado|cuesta|cobrado por|me han cobrado|cargo)\b/.test(t)) return 'Gasto';
   return null;
 }
 
@@ -1489,6 +1497,8 @@ function interpretarTexto_(texto, d, hoy) {
     var s = tr.txt, imp = tr.imp.v, avisos = [];
     var fs = buscarFecha_(s, hoy), f = fs.iso || fechaGlobal; s = fs.t;
     var sinNum = s.replace(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?: con \d{1,2})?\s*(€|euros?|eur|pavos)?/g, ' ');
+    // «con la nómina», «desde la NoCuenta»… dicen la cuenta, no la categoría: fuera antes de puntuar palabras
+    var sinCta = sinNum.replace(/\b(con|desde|de|del|en|a|al|por) (la |el |mi )?(cuenta (de (la )?)?)?(nomina|no ?cuenta|naranja|revolut|trade republic|trade|myinvestor|kraken|efectivo|tarjeta)\b/g, ' ');
     // Cada trozo va a su libro. La marca de casa de la frase entera solo se aplica a los
     // trozos que no dicen una cuenta personal (p. ej. "luz 63 y agua 20 con la conjunta").
     var marcaCasa = /\(cuenta conjunta\)\s*$/.test(original);
@@ -1517,7 +1527,7 @@ function interpretarTexto_(texto, d, hoy) {
     REGLAS_.forEach(function (r) {
       if (r[0].test(s)) { var c = catPorClave_(cats, r[1]); if (c) { puntos[c] = (puntos[c] || 0) + 4; if (r[2] && !tipoRegla[c]) tipoRegla[c] = r[2]; } }
     });
-    sinNum.split(' ').forEach(function (w) {
+    sinCta.split(' ').forEach(function (w) {
       var h = saber.palabras[w]; if (!h) return;
       var tot = 0; for (var c in h) tot += h[c];
       for (var c2 in h) puntos[c2] = (puntos[c2] || 0) + Math.min(5, h[c2]) * (h[c2] / tot) * 1.5;
@@ -1529,6 +1539,11 @@ function interpretarTexto_(texto, d, hoy) {
     if (cat && tipoRegla[cat] && (!tipo || (tipo === 'Gasto' && /^(Inversión|Ahorro)$/.test(tipoRegla[cat])))) tipo = tipoRegla[cat];
     if (!tipo && cat) tipo = saber.tipo[cat] || (/^(ingreso|traspaso)$/.test(catBloque_(cats, cat)) ? 'Ingreso' : catBloque_(cats, cat) === 'ahorro' ? 'Ahorro' : 'Gasto');
     tipo = tipo || 'Gasto';
+    // La categoría tiene que casar con el tipo: un gasto no va a una categoría de ingresos ni al revés
+    // (p. ej. «he hecho un bizum a Pedro»: la palabra bizum suele salir en ingresos de tu historial).
+    if (cat && tipo === 'Gasto' && catBloque_(cats, cat) === 'ingreso') { cat = null; mejor = 0; }
+    if (cat && tipo === 'Ingreso' && !/^(ingreso|traspaso)$/.test(catBloque_(cats, cat))) { cat = null; mejor = 0; }
+    if (cat && /^(Ahorro|Inversión|Devolución)$/.test(tipo) && catBloque_(cats, cat) !== 'ahorro') { cat = null; mejor = 0; }
     if (!cat) {
       var ctaVista = cuentaDelTexto_(s) || ctaGlobal || '';
       var porCuenta = /Naranja/.test(ctaVista) ? 'ahorro ing' : /Trade/.test(ctaVista) ? (tipo === 'Inversión' ? 'trade republic' : 'ahorro trade republic')
@@ -1663,22 +1678,48 @@ function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «P
   if (prueba !== true) CacheService.getScriptCache().remove('pa_ult_' + a.id);
   texto = String(texto || '').trim().slice(0, 1500);
   if (!texto) return { ok: false, texto: '❌ No he oído nada. Vuelve a intentarlo.' };
-  // Lo entiende el agente (con IA si está configurada; si no, o si se acaba el tope, con reglas): mismas reglas que en la app
-  var tk = nuevaSesion_(), r;
-  try { r = agente(tk, [{ rol: 'yo', texto: texto }], {}); } finally { salir(tk); }
-  if (!r || !r.ok) return { ok: false, texto: '❌ ' + ((r && r.error) || 'No lo he entendido.') + '\n\nPulsa Cancelar y vuelve a decírmelo.' };
-  if (!r.items || !r.items.length) {
-    var q = (r.preguntas && r.preguntas.length ? r.preguntas.join('\n') : (r.respuesta || 'No lo he entendido.'));
-    return { ok: false, texto: '❓ ' + q + '\n\nPulsa Cancelar y dímelo otra vez con ese detalle.' };
+  // Lo entiende el asistente SIN IA (reglas + lo que ha aprendido de tu historial): gratis, no gasta
+  // nada de la API de Claude. Es el mismo que el botón ＋ de la app.
+  var d = leerTodo_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var tr = traspasoDelTexto_(texto, d, hoy);
+  var it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(texto, d, hoy);
+  if (!it.items.length) {
+    return { ok: false, texto: '❓ ' + (it.dudas[0] || 'No lo he entendido.') +
+      '\n\nPulsa Cancelar y dímelo otra vez con el importe, por ejemplo: «12,50 en Mercadona con la nómina».' };
   }
+  var r = { items: it.items, avisos: it.dudas || [],
+            resumen: tr ? '↔ Traspaso · ' + eur_(tr.imp) + ' · ' + nombreCorto_(tr.origen) + ' → ' + nombreCorto_(tr.destino) + ' · ' + (tr.f === hoy ? 'hoy' : tr.f.slice(8, 10) + '/' + tr.f.slice(5, 7))
+                        : resumenItems_(it.items, hoy) };
   var id = Utilities.getUuid().replace(/-/g, ''), c = CacheService.getScriptCache();
   if (prueba === true) id = 'prueba';
-  else c.put('pa_' + id, JSON.stringify({ at: a.id, items: r.items }), 600);
+  else c.put('pa_' + id, JSON.stringify({ at: a.id, items: r.items, reglas: !tr }), 600);
   if (prueba !== true) c.put('pa_ult_' + a.id, id, 600);  // el último resumen de esta clave: el atajo confirma sin pasar el id
   var extra = (r.avisos && r.avisos.length ? '\n⚠️ ' + r.avisos.join('\n⚠️ ') : '') +
-              (r.preguntas && r.preguntas.length ? '\n❓ ' + r.preguntas.join('\n❓ ') : '');
+              '';
   return { ok: true, id: id, n: r.items.length,
            texto: '¿Apunto esto?\n\n' + (r.resumen || '') + extra + '\n\nPulsa OK para apuntarlo o Cancelar si algo no está bien.' };
+}
+
+function nombreCorto_(c) { return String(c || '').replace(/^Cuenta /, '').replace(/ ING$/, ''); }
+
+/** Traspasos entre tus cuentas de diario (Nómina, NoCuenta y efectivo), sin IA:
+ *  «pasé 50 de la nómina a la nocuenta», «saqué 40 del cajero», «ingresé 150 en la nómina». */
+function traspasoDelTexto_(texto, d, hoy) {
+  var t = norm_(texto);
+  if (!/\b(pase|pasado|paso|pasar|transferi|transferido|transfiero|traspaso|traspasado|traspase|movido|muevo|movi|ingrese|ingresado|ingreso|meto|metido|meti|saco|sacado|saque)\b/.test(t)) return null;
+  var A = d.ajustes || {}, NOM = txt_(A.nomina_cuenta) || 'Cuenta Nomina ING', OCIO = txt_(A.ocio_cuenta) || 'Cuenta NoCuenta ING';
+  var hayEf = (d.saldos || []).some(function (x) { return x.n === 'Efectivo'; });
+  var cta = function (w) { return /nomina/.test(w) ? NOM : /(no ?cuenta|ocio)/.test(w) ? OCIO : /(efectivo|metalico|mano|cajero)/.test(w) && hayEf ? 'Efectivo' : null; };
+  var C = '(nomina|no ?cuenta(?! conjunta)|cuenta de ocio|ocio|efectivo|metalico|cajero)';
+  var mo = t.match(new RegExp('\\b(de|desde|del) (la |el |mi )?(cuenta (de )?)?' + C + '\\b'));
+  var md = t.match(new RegExp('\\b(a|al|hacia|en) (la |el |mi )?(cuenta (de )?)?' + C + '\\b'));
+  var o = mo && cta(mo[5]), de = md && cta(md[5]);
+  if (/\b(saco|sacado|saque)\b/.test(t) && /\bcajero\b/.test(t)) { o = o && o !== 'Efectivo' ? o : NOM; de = 'Efectivo'; }
+  if (!o && de && /\b(ingrese|ingresado|ingreso|meto|metido|meti)\b/.test(t) && de !== 'Efectivo' && hayEf) o = 'Efectivo';
+  if (!o || !de || o === de) return null;
+  var imps = buscarImportes_(t); if (imps.length !== 1) return null;
+  var f = buscarFecha_(t, hoy).iso || hoy;
+  return { libro: 'traspaso', f: f, tipo: 'Traspaso', imp: imps[0].v, origen: o, destino: de, nota: 'Traspaso ' + nombreCorto_(o) + ' → ' + nombreCorto_(de) };
 }
 
 /** Paso 2 del atajo: lo apunta (el último resumen de esa clave si no llega el id). */
@@ -1693,7 +1734,7 @@ function atajoConfirmar(clave, id) {
   if (p.at !== a.id) return { ok: false, texto: '❌ No se ha podido apuntar.' };
   c.remove('pa_' + id); c.remove('pa_ult_' + a.id);
   var tk = nuevaSesion_(), r;                             // sesión interna de un solo uso
-  try { r = anidado_(function () { return agenteConfirmar(tk, p.items); }); } finally { salir(tk); }
+  try { r = anidado_(function () { return p.reglas ? apuntar(tk, p.items) : agenteConfirmar(tk, p.items); }); } finally { salir(tk); }
   if (!r || !r.ok) return { ok: false, texto: '❌ No se ha podido apuntar: ' + ((r && r.error) || '') };
   registrar_('Apuntado con Siri', p.items.length + ' movimiento(s)', a.nombre);
   var tot = p.items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
