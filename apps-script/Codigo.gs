@@ -1658,6 +1658,9 @@ function atajoValido_(clave) {
 function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «Probar» en la app; no deja nada pendiente
   var a = atajoValido_(clave);
   if (!a) { Utilities.sleep(600); return { ok: false, texto: '❌ Esta clave ya no vale. Crea otra en la app: ⋯ → Seguridad → «🎙️ Apuntar con Siri».' }; }
+  // Cada vez que se dicta algo nuevo, lo pendiente de antes deja de valer: si ahora no se entiende y se pulsa OK,
+  // no se apunta por error lo de la vez anterior.
+  if (prueba !== true) CacheService.getScriptCache().remove('pa_ult_' + a.id);
   texto = String(texto || '').trim().slice(0, 1500);
   if (!texto) return { ok: false, texto: '❌ No he oído nada. Vuelve a intentarlo.' };
   // Lo entiende el agente (con IA si está configurada; si no, o si se acaba el tope, con reglas): mismas reglas que en la app
