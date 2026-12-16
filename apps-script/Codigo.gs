@@ -579,7 +579,12 @@ function doPost(e) {
     if (b.fn === 'atajoTexto' && !args.length) args = [b.clave, b.texto];
     if (b.fn === 'atajoConfirmar' && !args.length) args = [b.clave, b.id];
     var pagoAtajo = b.fn === 'atajoPago' && !args.length;           // pago del Wallet: el atajo solo enseña el texto
-    if (plano && b.formato !== 'json') { var rt = fns[b.fn].apply(null, args); return ContentService.createTextOutput(String((rt && rt.texto) || 'No se ha podido completar.')); }
+    if (plano && b.formato !== 'json') {
+      var rt = fns[b.fn].apply(null, args);
+      // voz = true (o "si"): frases para «Leer texto» del atajo, sin emojis ni símbolos
+      var conVoz = b.voz === true || /^(si|sí|true|1)$/i.test(String(b.voz || ''));
+      return ContentService.createTextOutput(String((rt && (conVoz && rt.voz || rt.texto)) || 'No se ha podido completar.'));
+    }
     if (pagoAtajo) args = [b.clave, { importe: b.importe, comercio: b.comercio, tarjeta: b.tarjeta, nombre: b.nombre, prueba: b.prueba }];
     var r = fns[b.fn].apply(null, args);
     if (pagoAtajo) return ContentService.createTextOutput(String((r && r.texto) || 'No se ha podido apuntar.'));
@@ -1777,6 +1782,46 @@ function catBloque_(cats, n) { for (var i = 0; i < cats.length; i++) if (cats[i]
 
 function eur_(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
 
+/* ── Voz: frases naturales para que el atajo las lea en alto ── */
+var MESES_VOZ_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function sinEmoji_(s) { return String(s || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{2190}-\u{21FF}\u{2700}-\u{27BF}]/gu, '').replace(/[«»"·]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function eurosVoz_(n) {
+  var v = Math.round(Math.abs(+n || 0) * 100), e = Math.floor(v / 100), c = v % 100;
+  return (e === 1 ? 'un euro' : e + ' euros') + (c ? ' con ' + c : '');
+}
+function cuentaVoz_(c) {
+  c = String(c || '');
+  return /nomina/i.test(norm_(c)) ? 'la Nómina' : /conjunta/i.test(c) ? 'la cuenta conjunta' : /nocuenta/i.test(norm_(c)) ? 'la NoCuenta' :
+         /naranja/i.test(c) ? 'la Naranja' : /^efectivo$/i.test(c) ? 'efectivo' : sinEmoji_(c.replace(/^Cuenta /, '').replace(/ ING$/, ''));
+}
+function cuandoVoz_(f, hoy) {
+  if (f === hoy) return 'hoy';
+  if (f === sumaDias_(hoy, -1)) return 'ayer';
+  return 'el ' + (+f.slice(8, 10)) + ' de ' + MESES_VOZ_[+f.slice(5, 7) - 1];
+}
+function vozItems_(items, hoy) {
+  var art = { Gasto: 'un gasto', Ingreso: 'un ingreso', Ahorro: 'un ahorro', 'Inversión': 'una inversión', 'Devolución': 'una devolución', Traspaso: 'un traspaso' };
+  var frases = items.map(function (x) {
+    if (x.libro === 'traspaso') return 'un traspaso de ' + eurosVoz_(x.imp) + ' de ' + cuentaVoz_(x.origen) + ' a ' + cuentaVoz_(x.destino) + ', ' + cuandoVoz_(x.f, hoy);
+    if (x.libro === 'casa') return (art[x.tipo] || x.tipo) + ' de la casa de ' + eurosVoz_(x.imp) + ' en ' + sinEmoji_(x.concepto) + (x.quien ? ', de ' + x.quien : '');
+    return (art[x.tipo] || x.tipo) + ' de ' + eurosVoz_(x.imp) + ' en ' + sinEmoji_(limpiaNombre_(x.cat)) + ', con ' + cuentaVoz_(x.cta) + ', ' + cuandoVoz_(x.f, hoy);
+  });
+  if (frases.length > 3) {
+    var tot = items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
+    return frases.length + ' movimientos que suman ' + eurosVoz_(tot) + '. El primero es ' + frases[0];
+  }
+  return frases.length === 1 ? frases[0] : frases.slice(0, -1).join('; ') + '; y ' + frases[frases.length - 1];
+}
+/** Tras apuntar: lo que te queda de ocio, leído de la pestaña WIDGET (ya recalculada). */
+function ocioVoz_() {
+  try {
+    var o = leerWidget_(hojaWidget_()), q = parseFloat(o.semana_queda), m = parseFloat(o.mes_queda);
+    if (!isFinite(q)) return '';
+    return (q < 0 ? ' Esta semana te has pasado ' + eurosVoz_(q) + ' de ocio' : ' Te quedan ' + eurosVoz_(q) + ' de ocio esta semana') +
+           (isFinite(m) ? ' y ' + eurosVoz_(m) + ' en el mes.' : '.');
+  } catch (e) { return ''; }
+}
+
 function resumenItems_(items, hoy) {
   return items.map(function (x) {
     var cuando = x.f === hoy ? 'hoy' : x.f === sumaDias_(hoy, -1) ? 'ayer' : x.f.slice(8, 10) + '/' + x.f.slice(5, 7);
@@ -1882,7 +1927,8 @@ function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «P
   var tr = traspasoDelTexto_(texto, d, hoy);
   var it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(texto, d, hoy);
   if (!it.items.length) {
-    return { ok: false, texto: '❓ ' + (it.dudas[0] || 'No lo he entendido.') +
+    return { ok: false, voz: /importe/i.test(it.dudas[0] || '') ? 'No he oído cuánto es. Dímelo otra vez con el importe.' : sinEmoji_(it.dudas[0] || 'No lo he entendido.') + ' Dímelo otra vez.',
+      texto: '❓ ' + (it.dudas[0] || 'No lo he entendido.') +
       '\n\nPulsa Cancelar y dímelo otra vez con el importe, por ejemplo: «12,50 en Mercadona con la nómina».' };
   }
   // «Repongo 58,85 de las entradas de Nochevieja»: si la frase nombra una deuda con el ahorro (pestaña Ahorro),
@@ -1911,6 +1957,7 @@ function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «P
   var extra = (r.avisos && r.avisos.length ? '\n⚠️ ' + r.avisos.join('\n⚠️ ') : '') +
               '';
   return { ok: true, id: id, n: r.items.length,
+           voz: 'He entendido ' + vozItems_(r.items, hoy) + '.' + (r.avisos && r.avisos.length ? ' Ojo: ' + sinEmoji_(r.avisos.join('. ')) + '.' : '') + ' ¿Lo apunto?',
            texto: '¿Apunto esto?\n\n' + (r.resumen || '') + extra + '\n\nPulsa OK para apuntarlo o Cancelar si algo no está bien.' };
 }
 
@@ -1943,7 +1990,7 @@ function atajoConfirmar(clave, id) {
   var c = CacheService.getScriptCache();
   id = String(id || c.get('pa_ult_' + a.id) || '').replace(/[^a-f0-9]/g, '');
   var raw = id && c.get('pa_' + id);
-  if (!raw) return { ok: false, texto: 'No hay nada pendiente de apuntar (o han pasado más de 10 minutos). Dímelo otra vez.' };
+  if (!raw) return { ok: false, voz: 'No había nada pendiente de apuntar. Dímelo otra vez.', texto: 'No hay nada pendiente de apuntar (o han pasado más de 10 minutos). Dímelo otra vez.' };
   var p = JSON.parse(raw);
   if (p.at !== a.id) return { ok: false, texto: '❌ No se ha podido apuntar.' };
   c.remove('pa_' + id); c.remove('pa_ult_' + a.id);
@@ -1963,7 +2010,8 @@ function atajoConfirmar(clave, id) {
   registrar_('Apuntado con Siri', p.items.length + ' movimiento(s)', a.nombre);
   recalcularWidget_();                                    // el widget del iPhone, exacto al momento
   var tot = p.items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
-  return { ok: true, texto: '✓ Apuntado' + (p.items.length > 1 ? ' (' + p.items.length + ' movimientos)' : '') + ' · ' + eur_(tot) + (r.saldos && r.saldos.length ? ' · saldos al día' : '') };
+  return { ok: true, voz: 'Apuntado.' + ocioVoz_(),
+           texto: '✓ Apuntado' + (p.items.length > 1 ? ' (' + p.items.length + ' movimientos)' : '') + ' · ' + eur_(tot) + (r.saldos && r.saldos.length ? ' · saldos al día' : '') };
 }
 
 /* ─────────────────────────────────────────────────────────
