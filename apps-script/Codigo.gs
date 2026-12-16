@@ -634,6 +634,7 @@ function datosTodo(token) {
   try {
     var d = leerTodo_();
     guardarContexto_(d);            // el atajo y el asistente sin IA quedan listos y rápidos
+    recalcularWidget_(d);           // y el widget del iPhone con las cifras exactas, aunque la app sea una versión antigua
     return { ok: true, d: d };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
