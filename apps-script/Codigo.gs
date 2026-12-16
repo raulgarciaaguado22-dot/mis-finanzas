@@ -1903,6 +1903,8 @@ function vozItems_(items, hoy) {
   function fraseVoz_(x) {
     if (x.libro === 'traspaso') return 'un traspaso de ' + eurosVoz_(x.imp) + ' de ' + cuentaVoz_(x.origen) + ' a ' + cuentaVoz_(x.destino) + ', ' + cuandoVoz_(x.f, hoy);
     if (x.libro === 'casa') return (art[x.tipo] || x.tipo) + ' de la casa de ' + eurosVoz_(x.imp) + ' en ' + sinEmoji_(x.concepto) + (x.quien ? ', de ' + x.quien : '');
+    if (/^(Ahorro|Inversión)$/.test(x.tipo) && !/nomina|nómina/i.test(x.cta))
+      return (art[x.tipo] || x.tipo) + ' de ' + eurosVoz_(x.imp) + ' de la Nómina a ' + cuentaVoz_(x.cta).replace(/^(la|el) /, '') + ', en ' + sinEmoji_(limpiaNombre_(x.cat)) + ', ' + cuandoVoz_(x.f, hoy);
     return (art[x.tipo] || x.tipo) + ' de ' + eurosVoz_(x.imp) + ' en ' + sinEmoji_(limpiaNombre_(x.cat)) + ', con ' + cuentaVoz_(x.cta) + ', ' + cuandoVoz_(x.f, hoy);
   }
   if (frases.length > 6) {
@@ -1950,7 +1952,8 @@ function pantallaItems_(items, hoy) {
     } else {
       l.push(n + (ic[x.tipo] || '•') + ' ' + x.tipo + ' · ' + eur_(x.imp));
       l.push('📂 ' + limpiaNombre_(x.cat));
-      l.push('🏦 ' + cta(x.cta));
+      // Ahorro o inversión hacia otra cuenta: el dinero sale de la Nómina (así lo cuentan los saldos)
+      l.push('🏦 ' + (/^(Ahorro|Inversión)$/.test(x.tipo) && !/nomina|nómina/i.test(x.cta) ? 'Nómina → ' + cta(x.cta) : cta(x.cta)));
     }
     l.push('📅 ' + cuando(x.f));
     if (x.nota && x.libro !== 'casa' && !(x.libro === 'traspaso' && !x.nx)) l.push('📝 ' + x.nota);
@@ -2139,6 +2142,7 @@ function atajoVozBase_(clave, texto) {
   if (!t) return { ok: false, voz: 'No te he oído. ¿Me lo repites?' };
   var c = CacheService.getScriptCache(), pend = c.get('pa_ult_' + a.id);
   var conImporte = buscarImportes_(numerosEnLetras_(norm_(notasExplicitas_(texto).texto))).length > 0;
+  if (pend && conImporte && /^(y|tambien|ademas|anade|agrega|suma|mas|otro|otra|apunta tambien)\b/.test(t)) return vozAnadir_(clave, a, pend, texto);
   if (pend && !conImporte) {
     if (SI_VOZ_RE_.test(t)) { var rc = atajoConfirmar(clave); return { ok: rc.ok, voz: rc.voz || sinEmoji_(rc.texto || 'No se ha podido apuntar.'), pantalla: rc.pantalla || rc.texto }; }
     if (NO_VOZ_RE_.test(t)) { c.remove('pa_' + pend); c.remove('pa_ult_' + a.id); return { ok: true, voz: 'Vale, no apunto nada.' }; }
@@ -2162,12 +2166,31 @@ function probarFrasesVoz() {
    'he sacado sesenta euros del fondo de emergencia para el dentista', 'treinta euros en My Investor', 'cincuenta euros a Kraken',
    'pagamos entre los dos sesenta y tres euros de luz', 'Paula ha puesto seiscientos euros de la hipoteca', 'he pasado mi parte de la casa',
    'Netflix trece con noventa y nueve', 'ayer treinta euros en Zara', 'devolución de Amazon veinticinco con noventa y nueve',
-   'veinte euros en la cena y diez en gasolina y cinco euros bizum a Domingo nota bingo'
+   'veinte euros en la cena y diez en gasolina y cinco euros bizum a Domingo nota bingo',
+   'un bizum de veinte euros a Paula y un traspaso de doscientos euros a cuenta Trade Republic',
+   'un traspaso de doscientos euros a la cuenta de Trade Republic', 'traspaso de cincuenta euros a la no cuenta'
   ].forEach(function (t) {
     var tr = traspasoDelTexto_(t, d, hoy), it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(t, d, hoy);
     console.log('🎙 ' + t + '\n' + (it.items.length ? pantallaItems_(it.items, hoy) : '❌ ' + (it.dudas || [''])[0]) + '\n🔊 ' +
                 (it.items.length ? 'He entendido ' + vozItems_(it.items, hoy) : ''));
   });
+}
+
+/** «Y también 200 a Trade Republic»: entiende lo nuevo y lo junta con lo que estaba pendiente de confirmar. */
+function vozAnadir_(clave, a, pend, texto) {
+  var c = CacheService.getScriptCache(), raw = c.get('pa_' + pend), viejo = raw ? JSON.parse(raw) : null;
+  var limpio = String(texto).replace(/^\s*(y\s+(tambien|también|ademas|además)|y|tambien|también|ademas|además|añade|anade|agrega|suma|más|mas|otro|otra|apunta\s+(tambien|también))[\s,:]+/i, '');
+  var r = atajoTexto(clave, limpio);
+  if (!r.ok) return { ok: false, voz: sinEmoji_(String(r.voz || r.texto || 'No lo he entendido.')).replace(/\s*D[ií]melo otra vez[^.]*\.?\s*$/, '') + ' Lo de antes sigue pendiente. ¿Lo apunto?' };
+  if (!viejo || viejo.at !== a.id) return { ok: true, voz: String(r.voz || '').replace(/¿Lo apunto\?\s*$/, '¿Lo apunto? Di sí o no.'), pantalla: r.pantalla + '\n\n¿Lo apunto? Di «sí» o «no».' };
+  var nuevoId = c.get('pa_ult_' + a.id), nuevo = JSON.parse(c.get('pa_' + nuevoId) || 'null');
+  if (!nuevo) return { ok: false, voz: 'No he podido juntarlo. Dímelo todo otra vez.' };
+  var junto = { at: a.id, items: viejo.items.concat(nuevo.items), reglas: viejo.reglas && nuevo.reglas };
+  c.put('pa_' + nuevoId, JSON.stringify(junto), 600);
+  c.remove('pa_' + pend);
+  var hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  return { ok: true, voz: 'Ahora son ' + vozItems_(junto.items, hoy) + '. ¿Lo apunto? Di sí o no.',
+           pantalla: 'Ahora son ' + junto.items.length + ' movimientos:\n\n' + pantallaItems_(junto.items, hoy) + '\n\n¿Lo apunto? Di «sí» o «no».' };
 }
 
 /** Paso 2 del atajo: lo apunta (el último resumen de esa clave si no llega el id). */
