@@ -969,7 +969,8 @@ function editarMovimiento(token, fila, huella, m) {
   saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]) }, -1)
     .concat(efectosMov_({ f: iso_(f), tipo: m.tipo, cta: txt_(m.cta), imp: imp })));
   registrar_('Movimiento editado', 'fila ' + fila + ' · ' + m.tipo + ' ' + eur_(imp) + ' ' + txt_(m.cat), '');
-  return { ok: true, d: leerTodo_() };
+  var dE = leerTodo_(); recalcularWidget_(dE);
+  return { ok: true, d: dE };
 }
 
 function borrarMovimiento(token, fila, huella) {
@@ -987,7 +988,8 @@ function borrarMovimiento(token, fila, huella) {
   } finally { try { lock.releaseLock(); } catch (e) {} }
   saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]) }, -1));
   registrar_('Movimiento borrado', iso_(r[0]) + ' · ' + txt_(r[5]) + ' ' + eur_(num_(r[8])) + ' · ' + txt_(r[6]) + ' · ' + txt_(r[10]), '');
-  return { ok: true, d: leerTodo_() };
+  var dB = leerTodo_(); recalcularWidget_(dB);
+  return { ok: true, d: dB };
 }
 
 function editarCasa(token, fila, huella, m) {
@@ -1404,11 +1406,17 @@ function recalcularWidget_(d) {
     d = d || leerTodo_();
     var w = CALC_.cifras(d); if (!w) return;
     var c = normalizarWidget_(w);
-    if (!String(leerWidget_(hojaWidget_()).ultimo_texto || '')) {      // aún sin último movimiento: el más reciente de tu libro
-      var m = (d.movs || []).filter(function (x) { return x.fila; }).sort(function (a, b) { return a.fila - b.fila; })[0];
-      if (m) { c.ultimo_texto = texto_(m.nota || limpiaNombre_(m.cat || ''), 60); c.ultimo_importe = r2_(m.imp); c.ultimo_tipo = m.tipo || '';
-               c.ultimo_cat = limpiaNombre_(m.cat || ''); c.ultimo_fecha = String(m.f || '').slice(0, 10); }
-    }
+    // El último movimiento es siempre el primer apunte de tu libro (los nuevos van arriba): si borras o
+    // cambias uno, el widget lo refleja en la siguiente actualización.
+    var m = (d.movs || []).filter(function (x) { return x.fila; }).sort(function (a, b) { return a.fila - b.fila; })[0];
+    var cs = (((d.casa || {}).registro) || []).filter(function (x) { return x.f; })
+             .sort(function (a, b) { return a.f < b.f ? 1 : a.f > b.f ? -1 : (b.fila || 0) - (a.fila || 0); })[0];
+    if (cs && (!m || String(cs.f).slice(0, 10) > String(m.f).slice(0, 10))) {     // lo último fue de la casa
+      c.ultimo_texto = texto_('🏠 ' + (cs.concepto || 'Casa'), 60); c.ultimo_importe = r2_(cs.imp); c.ultimo_tipo = 'Casa · ' + (cs.tipo || '');
+      c.ultimo_cat = cs.cat || ''; c.ultimo_fecha = String(cs.f).slice(0, 10);
+    } else if (m) { c.ultimo_texto = texto_(m.nota || limpiaNombre_(m.cat || ''), 60); c.ultimo_importe = r2_(m.imp); c.ultimo_tipo = m.tipo || '';
+             c.ultimo_cat = limpiaNombre_(m.cat || ''); c.ultimo_fecha = String(m.f || '').slice(0, 10); }
+    else { c.ultimo_texto = ''; c.ultimo_importe = ''; c.ultimo_tipo = ''; c.ultimo_cat = ''; c.ultimo_fecha = ''; }
     escribirWidget_(c);
   }
   catch (e) { console.error('widget (recalcular): ' + e.message); }
