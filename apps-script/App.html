@@ -1752,6 +1752,7 @@ function modal(){
       '<textarea id="as_txt" class="asis" placeholder="'+(S.asisCasa?'Luz 63,20 con la conjunta':'Ayer 12,50 en Mercadona con Revolut')+'" enterkeyhint="send"></textarea>'+
       '<button class="mic" id="as_mic" aria-label="Dictar">🎤</button>'+
       '<p class="lbl" id="as_estado" style="text-align:center;margin:0">Toca para hablar</p>'+
+      '<button class="btn sec sm" id="as_voz" style="margin:8px auto 0;display:block;width:auto">'+(vozOn()?'🔊 Te respondo en voz alta':'🔇 Te respondo solo en texto')+'</button>'+
       '<p class="bad" id="m_err" style="font-size:13px;margin:10px 0 0;text-align:center"></p>'+
       '<button class="btn" id="as_go">Entender</button>'+
       '<div class="ejs">'+ejs.map(function(e){ return '<button data-ej="'+esc(e)+'">'+esc(e)+'</button>'; }).join('')+'</div>'+
@@ -2687,6 +2688,22 @@ function dictar(){
   try{ r.start(); reconocedor=r; if(b) b.classList.add('on'); if(st) st.textContent='Te escucho…'; }
   catch(e){ ta.focus(); if(st) st.textContent='Usa el 🎙 del teclado para dictar'; }
 }
+/* Voz del asistente: se elige en su ventana (🔊 / 🔇) y se recuerda en este dispositivo. */
+function vozOn(){ try{ return localStorage.getItem('mf_voz')==='1'; }catch(e){ return false; } }
+function hablar(txt){
+  if(!vozOn()||!txt||!window.speechSynthesis) return;
+  try{
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(String(txt).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}·«»]/gu,' '));
+    u.lang='es-ES'; var v=(speechSynthesis.getVoices()||[]).filter(function(x){ return /^es(-|_)ES/i.test(x.lang); })[0]; if(v) u.voice=v;
+    u.rate=1.05; speechSynthesis.speak(u);
+  }catch(e){}
+}
+function eurosVoz(n){ var v=Math.round(Math.abs(+n||0)*100), e=Math.floor(v/100), c=v%100; return (e===1?'un euro':e+' euros')+(c?' con '+c:''); }
+function ocioVozCliente(){
+  try{ var i=perIdx(hoy); if(i<0) return ''; var R=calc(PER[i]); if(!R.semA) return '';
+    return (R.semQueda<0?' Esta semana te has pasado '+eurosVoz(R.semQueda)+' de ocio':' Te quedan '+eurosVoz(R.semQueda)+' de ocio esta semana')+' y '+eurosVoz(R.resto-R.ocio)+' en el mes.'; }catch(e){ return ''; }
+}
 function enviarAsis(){
   var ta=$('#as_txt'); if(!ta) return;
   var txt=ta.value.trim();
@@ -2700,6 +2717,7 @@ function enviarAsis(){
     }
     if(!r.items||!r.items.length) return errModal(((r.dudas&&r.dudas[0])||'No lo he entendido sin IA.')+' Prueba «Que lo entienda el agente IA».');
     S.asisItems=(S.asisItems||[]).concat(r.items); S.ultimoN=r.items.length; guardarLote(); S.modal='asisOk'; render();
+    hablar(r.voz);
     var pr=document.querySelectorAll('.prop'); if(pr.length>r.items.length) pr[pr.length-r.items.length].scrollIntoView({block:'start'});
   }).withFailureHandler(function(e){ boton('#as_go'); errModal('Error: '+e.message); })
     .interpretar(S.token, S.asisCasa&&!/conjunta|casa/i.test(txt) ? txt+' (cuenta conjunta)' : txt);
@@ -2756,6 +2774,7 @@ function confirmarAsis(){
   alInstante('apuntar',[IT],{movs:per,casa:cas,saldos:saldosDePersonales(per)},
     '✓ Apuntado'+(IT.length>1?' '+IT.length+' movimientos':'')+' · '+eur(tot)+(nc&&nc<IT.length?' (personal y casa)':''),
     function(){ if(wp) walletQuitar(wp,false); });
+  hablar('Apuntado.'+ocioVozCliente());     // ya con el apunte contado (se pinta al instante)
 }
 
 /** Muestra un error en la ventana abierta sin redibujarla (no se borra lo escrito). */
@@ -2792,7 +2811,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -2841,6 +2860,7 @@ document.addEventListener('click', function(e){
   if(t.id==='as_vaciar'){ S.asisItems=[]; S.ultimoN=0; guardarLote(); S.modal=null; render(); return aviso('Lista vaciada'); }
   if(d.alibro){ leerPropuesta(); var pz=d.alibro.split('|'); cambiarLibro(S.asisItems[+pz[0]], pz[1]==='casa'); guardarLote(); return render(); }
   if(t.id==='as_mic') return dictar();
+  if(t.id==='as_voz'){ var on=!vozOn(); try{ localStorage.setItem('mf_voz',on?'1':'0'); }catch(e){} if(on) hablar('Vale, te respondo en voz alta.'); else try{ speechSynthesis.cancel(); }catch(e){} return render(); }
   if(t.id==='as_go') return enviarAsis();
   if(d.ej){ var ta=$('#as_txt'); ta.value=d.ej; ta.focus(); return; }
   if(t.id==='as_back'){

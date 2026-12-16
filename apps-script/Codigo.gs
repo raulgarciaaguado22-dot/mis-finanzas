@@ -1838,7 +1838,8 @@ function interpretar(token, texto) {
   var d = contextoInterp_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   var r = interpretarTexto_(texto, d, hoy);
   if (!r.items.length) return { ok: false, error: r.dudas[0] || 'No lo he entendido' };
-  return { ok: true, items: r.items, resumen: resumenItems_(r.items, hoy) };
+  return { ok: true, items: r.items, resumen: resumenItems_(r.items, hoy),
+           voz: 'He entendido ' + vozItems_(r.items, hoy) + '.' + (r.dudas && r.dudas.length ? ' Ojo: ' + sinEmoji_(r.dudas.join('. ')) + '.' : '') + ' ¿Lo apunto?' };
 }
 
 /** Guarda lo confirmado: lo de la casa en CASA y lo personal en MOVIMIENTOS. */
