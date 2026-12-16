@@ -1722,9 +1722,10 @@ function interpretarTexto_(texto, d, hoy) {
     var cuota = parseFloat(String((d.ajustes || {}).prestamo_cuota || '').replace(',', '.'));
     if (cuota > 0) { t += ' ' + String(cuota).replace('.', ',') + ' euros'; imps = buscarImportes_(t); avisoCuota = 'Importe: la cuota mensual del préstamo (' + eur_(cuota) + ')'; }
   }
-  if (!imps.length) return { items: [], dudas: ['No veo ningún importe. Dime cuánto, por ejemplo: "12,50 en Mercadona".'] };
+  // «He pasado mi parte de la casa» no necesita importe: sale de la tabla de CASA
   var parte = parteCasa_(t, d, fechaGlobal, imps);
   if (parte) return parte;
+  if (!imps.length) return { items: [], dudas: ['No veo ningún importe. Dime cuánto, por ejemplo: "12,50 en Mercadona".'] };
 
   var items = [], dudas = [];
   trocear_(t, imps).forEach(function (tr) {
