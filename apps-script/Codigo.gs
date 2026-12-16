@@ -631,7 +631,9 @@ function datosTodo(token) {
   var lock = LockService.getScriptLock();
   try { lock.waitLock(20000); } catch (e) {}
   try {
-    return { ok: true, d: leerTodo_() };
+    var d = leerTodo_();
+    guardarContexto_(d);            // el atajo y el asistente sin IA quedan listos y rápidos
+    return { ok: true, d: d };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
 
@@ -781,6 +783,7 @@ function leerDeudasAhorro_() {
  *  pestaña DEUDAS AHORRO y apunta la Devolución en MOVIMIENTOS. */
 function reponerDeuda(token, fila, importe) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
+  olvidarContexto_();
   fila = Math.floor(Number(fila));
   var imp = importe_(importe);
   if (!imp) return { ok: false, error: 'Importe no válido' };
@@ -1063,6 +1066,7 @@ function guardarCasa(token, lista) {
 /** Presupuesto de una categoría que ya existe. */
 function guardarPresupuesto(token, categoria, importe, bloque) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
+  olvidarContexto_();
   var imp = importe_(importe);
   if (imp === null || imp > 100000) return { ok: false, error: 'Importe no válido' };
   if (bloque && ['fijo', 'variable', 'ahorro'].indexOf(bloque) < 0) return { ok: false, error: 'Tipo de sobre no válido' };
@@ -1221,6 +1225,7 @@ function guardarSaldo(token, cuenta, importe, fechaIso) {
 /** Cambia un ajuste que ya existe en la hoja AJUSTES. */
 function guardarAjuste(token, clave, valor) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
+  olvidarContexto_();
   var h = hoja_('AJUSTES'), v = datos_('AJUSTES');
   for (var i = 0; i < v.length; i++) {
     if (txt_(v[i][0]) === txt_(clave)) {
@@ -1236,6 +1241,7 @@ function guardarAjuste(token, clave, valor) {
  *  No toca las columnas de "debe / aportado / pendiente": esas son tus fórmulas. */
 function guardarFijoCasa(token, fijo) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
+  olvidarContexto_();
   fijo = fijo || {};
   var nombre = texto_(fijo.n, 60), anual = importe_(fijo.anual);
   if (!nombre) return { ok: false, error: 'Ponle un nombre' };
@@ -1286,7 +1292,11 @@ function limpiaNombre_(s) { return String(s || '').replace(/[^\wÀ-ÿ\s().-]/g, 
 
 /* Reglas de partida (el historial manda por encima cuando ya sabe algo). */
 var REGLAS_ = [
-  [/\b(nomina|sueldo|salario|paga extra)\b/, 'ingreso 1', 'Ingreso'],
+  [/\bingreso_dos\b/, 'ingreso 2', 'Ingreso', 30],
+  [/\b(nomina|sueldo|salario|paga extra|ingreso_uno)\b/, 'ingreso 1', 'Ingreso'],
+  [/\b(suscripcion|suscripciones|spotify|netflix|hbo|max|disney|prime video|amazon prime|icloud|youtube premium|chatgpt|claude pro|together price|apple one|movistar plus|dazn|filmin)\b/, 'suscripciones', 'Gasto'],
+  [/\b(he pagado|pague|pagado|adelantado|adelanto|adelante)\b.{0,40}\bpor (paula|mi (madre|padre|hermano|hermana|abuela|abuelo)|[a-z]+ que me lo devuelve)\b|\b(me lo devolvera|me lo devuelve|para que me lo devuelva)\b/, 'adelantos que se compensan', 'Gasto', 30],
+  [/\b(paula|[a-z]+) me (ha |han )?(devuelto|devuelve|ha pasado|ha hecho un bizum)\b(?!.{0,40}\bprestamo\b)/, 'adelantos que se compensan', 'Ingreso', 30],
   [/\bintereses?\b/, 'intereses', 'Ingreso'],
   [/\bpaula\b.{0,40}\b(devuelt|devuelve|prestamo|cuota)|\bprestamo\b.{0,20}\bpaula\b/, 'prestamo paula', 'Ingreso'],
   [/\b(gasolina|gasolinera|repsol|cepsa|galp|diesel|gasoil|carburante|repostar|repostado|reposte)\b/, 'gasolina', 'Gasto'],
@@ -1329,6 +1339,25 @@ var CUENTAS_TXT_ = [
   [/\b(cuenta (de la )?nomina|desde la nomina|con la nomina|en la nomina)\b/, 'Cuenta Nomina ING'],
   [/\bcuenta (de )?ahorro\b/, 'Cuenta Ahorro']
 ];
+
+/* ── Velocidad del atajo y del asistente sin IA ──────────────────────────
+   Para entender una frase no hace falta leer toda la hoja: basta con las categorías, las cuentas,
+   la tabla de CASA, las deudas con el ahorro y lo aprendido del historial. Se guarda en la caché
+   (6 h) y se renueva cada vez que abres la app o cambias presupuestos, ajustes o la tabla de CASA. */
+var CTX_INTERP_ = 'ctx_interp_v1';
+function guardarContexto_(d) {
+  var ctx = { cats: d.cats, ajustes: d.ajustes, cuentas: d.cuentas, hoy: d.hoy,
+              saldos: (d.saldos || []).map(function (x) { return { n: x.n }; }),
+              casa: { cuentas: (d.casa || {}).cuentas, categorias: (d.casa || {}).categorias, personas: (d.casa || {}).personas, fijos: (d.casa || {}).fijos },
+              deudasAhorro: d.deudasAhorro || [], _saber: aprender_(d) };
+  try { CacheService.getScriptCache().put(CTX_INTERP_, JSON.stringify(ctx), 21600); } catch (e) {}
+  return ctx;
+}
+function contextoInterp_() {
+  try { var raw = CacheService.getScriptCache().get(CTX_INTERP_); if (raw) return JSON.parse(raw); } catch (e) {}
+  return guardarContexto_(leerTodo_());
+}
+function olvidarContexto_() { try { CacheService.getScriptCache().remove(CTX_INTERP_); } catch (e) {} }
 
 /** Lo que el historial sabe: palabra → categoría, y por categoría su cuenta y tipo habituales. */
 function aprender_(d) {
@@ -1438,13 +1467,16 @@ function catPorClave_(cats, clave) {
 }
 
 function tipoDelTexto_(t) {
+  // Sacar dinero de una hucha / cuenta de ahorro para gastarlo = retirada (se apunta como gasto de esa hucha)
+  if (/\b(saco|sacado|saque|retiro|retirado|retire|cojo|cogido|tiro|tirado|uso|usado|use)\b.{0,25}\b(de|del) (la |el |mi )?(fondo|hucha|ahorro|naranja|trade republic|trade|seguro del coche|dinero del seguro)/.test(t)) return 'Retirada';
   // Bizum: «me han hecho / me ha pasado un bizum», «bizum de Paula» = entra; «he hecho / le mandé un bizum», «bizum a Pedro» = sale
   if (/\b(me (han|ha) (hecho|mandado|enviado|pasado)|me (hizo|mando|envio|paso)|recibido|he recibido)\b.{0,15}\bbizum\b/.test(t) ||
       /\bbizum de (?!\d)[a-z]/.test(t)) return 'Ingreso';
   if (/\b(he hecho|hice|he mandado|mande|he enviado|envie|le (he )?(hecho|mandado|enviado|pasado|hice|mande|envie|pase))\b.{0,15}\bbizum\b/.test(t) ||
       /\bbizum\b.{0,25}\ba (?!la nomina|la nocuenta|la cuenta|mi )[a-z]/.test(t)) return 'Gasto';
   if (/\b(me han cobrado|me cobran|me cobraron|me ha cobrado|cobro de)\b/.test(t)) return 'Gasto';
-  if (/\b(devuelvo|he devuelto|devuelto|repongo|repuesto|reponer|devolucion)\b.{0,30}\b(ahorro|fondo|naranja|trade|hucha)\b/.test(t)) return 'Devolución';
+  if (/\b(repongo|repuesto|reponer|repuse|he repuesto)\b/.test(t) ||
+      /\b(devuelvo|he devuelto|devuelto|devolucion)\b.{0,60}\b(ahorro|fondo|naranja|trade|hucha)\b/.test(t)) return 'Devolución';
   if (/\b(invertido|invierto|invertir|inversion|he comprado (acciones|btc|bitcoin|etf|fondos?))\b/.test(t)) return 'Inversión';
   if (/\b(ahorro|ahorrado|ahorrar|ahorro|he metido|meto|apartado|aparto|guardado|guardo|traspaso a|aportado al|aporto al|hucha)\b/.test(t)) return 'Ahorro';
   if (/\b(cobrado|cobro|cobre|me han pagado|me pagan|me han ingresado|me ingresan|he recibido|recibido|me han hecho un bizum|me han devuelto|me devuelven|me ha devuelto|devolucion de|intereses)\b/.test(t) ||
@@ -1480,7 +1512,7 @@ function interpretarTexto_(texto, d, hoy) {
   var t = norm_(original);
   if (!t) return { items: [], dudas: ['No he recibido ningún texto'] };
   var cats = (d.cats || []).filter(function (c) { return c.n; });
-  var saber = aprender_(d);
+  var saber = d._saber || aprender_(d);
   var C = d.casa || {}, ctasCasa = C.cuentas || ['Cuenta NoCuenta ING Conjunta'];
 
   var fg = buscarFecha_(t, hoy); t = fg.t;
@@ -1489,8 +1521,11 @@ function interpretarTexto_(texto, d, hoy) {
   var tipoGlobal = tipoDelTexto_(t);
   var casaGlobal = /\b(conjunta|cuenta (de )?casa|cuenta comun|bote|libro de (la )?casa|aportacion|aporto|aportado|aporta|hemos pagado|pagamos|entre los dos|a medias)\b/.test(t);
 
+  t = t.replace(/\bingreso (2|dos)\b/g, 'ingreso_dos').replace(/\bingreso (1|uno)\b/g, 'ingreso_uno');
   var imps = buscarImportes_(t);
   if (!imps.length) return { items: [], dudas: ['No veo ningún importe. Dime cuánto, por ejemplo: "12,50 en Mercadona".'] };
+  var parte = parteCasa_(t, d, fechaGlobal, imps);
+  if (parte) return parte;
 
   var items = [], dudas = [];
   trocear_(t, imps).forEach(function (tr) {
@@ -1503,7 +1538,10 @@ function interpretarTexto_(texto, d, hoy) {
     // trozos que no dicen una cuenta personal (p. ej. "luz 63 y agua 20 con la conjunta").
     var marcaCasa = /\(cuenta conjunta\)\s*$/.test(original);
     var cuentaPersonal = cuentaDelTexto_(s);
+    var conceptoCasa = /\b(hipoteca|comunidad|ibi|basuras?|seguro (de )?(hogar|casa)|seguro de vida|luz|agua|internet|fibra)\b/.test(s);
     var esCasa = /\b(conjunta|cuenta (de )?casa|cuenta comun|bote|aportacion|aporto|aportado|aporta|hemos pagado|pagamos|entre los dos|a medias)\b/.test(s) ||
+                 (conceptoCasa && /\bpaula\b.{0,25}\b(ha puesto|puesto|pone|ha pasado|pasado|ha ingresado|ingresado|ha transferido|transferido|ha metido|metido|aporta|ha aportado)\b/.test(s)) ||
+                 (conceptoCasa && /\b(he puesto|pongo|meto|he metido|mi parte)\b/.test(s)) ||
                  marcaCasa || (casaGlobal && !cuentaPersonal && !esDePersonal_(s));
 
     if (esCasa) {
@@ -1524,8 +1562,9 @@ function interpretarTexto_(texto, d, hoy) {
 
     // categoría: reglas + historial
     var puntos = {}, tipoRegla = {};
+    var sReg = s.replace(/\b(con|desde|de|del|en|a|al|por) (la |el |mi )?(cuenta (de (la )?)?)?nomina\b/g, ' ');   // «con la nómina» es la cuenta, no un ingreso
     REGLAS_.forEach(function (r) {
-      if (r[0].test(s)) { var c = catPorClave_(cats, r[1]); if (c) { puntos[c] = (puntos[c] || 0) + 4; if (r[2] && !tipoRegla[c]) tipoRegla[c] = r[2]; } }
+      if (r[0].test(sReg)) { var c = catPorClave_(cats, r[1]); if (c) { puntos[c] = (puntos[c] || 0) + (r[3] || 4); if (r[2] && !tipoRegla[c]) tipoRegla[c] = r[2]; } }
     });
     sinCta.split(' ').forEach(function (w) {
       var h = saber.palabras[w]; if (!h) return;
@@ -1535,8 +1574,22 @@ function interpretarTexto_(texto, d, hoy) {
     var cat = null, mejor = 0;
     for (var c in puntos) if (puntos[c] > mejor) { mejor = puntos[c]; cat = c; }
 
-    var tipo = tipoDelTexto_(s) || tipoGlobal;
-    if (cat && tipoRegla[cat] && (!tipo || (tipo === 'Gasto' && /^(Inversión|Ahorro)$/.test(tipoRegla[cat])))) tipo = tipoRegla[cat];
+    var tipo = tipoDelTexto_(s) || tipoGlobal, retirada = false;
+    if (tipo === 'Retirada') { retirada = true; tipo = 'Gasto'; }
+    // Pagar algo con el dinero de una hucha (p. ej. «he pagado el seguro del coche») también es retirada
+    if (!retirada && tipo === 'Gasto' && cat && catBloque_(cats, cat) === 'ahorro' && !/muebles/i.test(cat) &&
+        /\b(he pagado|pague|pagado|me han cobrado|me cobran|cobrado|recibo|cargo)\b/.test(s)) retirada = true;
+    if (!retirada && cat && tipoRegla[cat] && (!tipo || (tipo === 'Gasto' && /^(Inversión|Ahorro)$/.test(tipoRegla[cat])))) tipo = tipoRegla[cat];
+    // El seguro del coche se ahorra cada mes (≈50 €) y se paga una vez al año: un importe grande es el pago, no el ahorro
+    if (!retirada && cat && /seguro de coche/i.test(cat) && !/\b(ahorro|ahorrado|meto|metido|aparto|apartado|paso|pasado)\b/.test(s)) {
+      var pm = 0; cats.forEach(function (c) { if (c.n === cat) pm = +c.p || 0; });
+      if (pm && imp > pm * 3) { retirada = true; tipo = 'Gasto'; }
+    }
+    if (retirada && cat && catBloque_(cats, cat) !== 'ahorro') {
+      var porCta = /naranja/.test(s) ? 'ahorro ing' : /trade/.test(s) ? 'ahorro trade republic' : /seguro/.test(s) ? 'seguro de coche' : 'fondo emergencia';
+      cat = catPorClave_(cats, porCta) || cat;
+    }
+    if (retirada && !cat) cat = catPorClave_(cats, /naranja/.test(s) ? 'ahorro ing' : 'fondo emergencia');
     if (!tipo && cat) tipo = saber.tipo[cat] || (/^(ingreso|traspaso)$/.test(catBloque_(cats, cat)) ? 'Ingreso' : catBloque_(cats, cat) === 'ahorro' ? 'Ahorro' : 'Gasto');
     tipo = tipo || 'Gasto';
     // La categoría tiene que casar con el tipo: un gasto no va a una categoría de ingresos ni al revés
@@ -1560,12 +1613,41 @@ function interpretarTexto_(texto, d, hoy) {
     var cta = cuentaDelTexto_(s) || ctaGlobal || saber.cta[cat] || ctaDeCat ||
               (catBloque_(cats, cat) === 'ocio' ? (d.ajustes || {}).ocio_cuenta : (d.ajustes || {}).nomina_cuenta) ||
               (d.cuentas || [])[0];
-    if (/\b(saco|sacado|retiro|retirado|he cogido|cojo)\b.{0,30}\b(ahorro|fondo|naranja|trade|hucha)\b/.test(s))
-      avisos.push('Parece una retirada de ahorro: revisa el tipo');
+    if (retirada) avisos.push('Retirada de «' + limpiaNombre_(cat) + '»: cuenta como gasto y queda para reponer');
     items.push({ libro: 'personal', f: f, tipo: tipo, cat: cat, cta: cta, imp: imp,
                  nota: notaDe_(original, sinNum) || limpiaNombre_(cat), per: 'Raúl',
                  confianza: mejor >= 3 ? 'alta' : mejor >= 1 ? 'media' : 'baja', avisos: avisos });
   });
+  return { items: items, dudas: dudas };
+}
+
+/** «He pasado mi parte de la casa (784,40)» / «Paula ha pasado su parte de la casa»: una aportación por
+ *  cada gasto fijo activo con lo que le toca a cada uno según la tabla de CASA (sus fórmulas), y en tu
+ *  libro personal el gasto «Gastos Casa» que sale de la Nómina. Igual que lo apuntas a mano. */
+function parteCasa_(t, d, f, imps) {
+  if (!/\b(mi|su|la) parte (de (la )?casa|de los gastos( de (la )?casa)?|del mes de (la )?casa)\b|\bparte de la casa\b|\b(aportacion|aportaciones) (de|del mes|de la casa)\b/.test(t)) return null;
+  var C = d.casa || {}, fijos = (C.fijos || []).filter(function (x) { return x.activo; });
+  if (!fijos.length) return null;
+  var paula = /\bpaula\b/.test(t) && !/\bmi parte\b/.test(t);
+  var quien = paula ? 'Paula' : 'Raúl', cta = (C.cuentas || ['Cuenta NoCuenta ING Conjunta'])[0];
+  if ((C.personas || []).indexOf(quien) < 0) return null;
+  var items = [], tot = 0, catFondo = (C.categorias || []).indexOf('Fondo de Emergencia') >= 0 ? 'Fondo de Emergencia' : null;
+  fijos.forEach(function (x) {
+    var v = Math.round((paula ? x.debeP : x.debeR) * 100) / 100; if (!(v > 0)) return;
+    var fondo = /imprevist/i.test(x.n) && catFondo;
+    items.push({ libro: 'casa', f: f, tipo: fondo ? 'Ahorro' : 'Ingreso', cat: fondo ? catFondo : ((C.categorias || [])[0] || 'Gasto Casa'),
+                 cta: cta, imp: v, concepto: x.n, quien: quien, confianza: 'alta', avisos: [] });
+    tot += v;
+  });
+  tot = Math.round(tot * 100) / 100;
+  var dicho = imps.length ? imps[0].v : tot, dudas = [];
+  if (Math.abs(dicho - tot) > 0.05) dudas.push('Has dicho ' + eur_(dicho) + ' pero según la tabla de CASA ' + (paula ? 'a Paula' : 'te') + ' toca ' + eur_(tot) + '. Lo reparto con la tabla.');
+  if (!paula) {
+    var cats = d.cats || [], cg = null; cats.forEach(function (c) { if (!cg && /^gastos casa/i.test(norm_(c.n))) cg = c.n; });
+    var A = d.ajustes || {};
+    if (cg) items.unshift({ libro: 'personal', f: f, tipo: 'Gasto', cat: cg, cta: txt_(A.nomina_cuenta) || 'Cuenta Nomina ING', imp: dicho,
+                            nota: 'Mi parte de la casa', per: 'Raúl', confianza: 'alta', avisos: [] });
+  }
   return { items: items, dudas: dudas };
 }
 
@@ -1592,7 +1674,7 @@ function resumenItems_(items, hoy) {
 function interpretar(token, texto) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (typeof texto !== 'string' || !texto.trim()) return { ok: false, error: 'Escribe o di qué ha pasado' };
-  var d = leerTodo_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var d = contextoInterp_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   var r = interpretarTexto_(texto, d, hoy);
   if (!r.items.length) return { ok: false, error: r.dudas[0] || 'No lo he entendido' };
   return { ok: true, items: r.items, resumen: resumenItems_(r.items, hoy) };
@@ -1680,16 +1762,32 @@ function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «P
   if (!texto) return { ok: false, texto: '❌ No he oído nada. Vuelve a intentarlo.' };
   // Lo entiende el asistente SIN IA (reglas + lo que ha aprendido de tu historial): gratis, no gasta
   // nada de la API de Claude. Es el mismo que el botón ＋ de la app.
-  var d = leerTodo_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var d = contextoInterp_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   var tr = traspasoDelTexto_(texto, d, hoy);
   var it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(texto, d, hoy);
   if (!it.items.length) {
     return { ok: false, texto: '❓ ' + (it.dudas[0] || 'No lo he entendido.') +
       '\n\nPulsa Cancelar y dímelo otra vez con el importe, por ejemplo: «12,50 en Mercadona con la nómina».' };
   }
+  // «Repongo 58,85 de las entradas de Nochevieja»: si la frase nombra una deuda con el ahorro (pestaña Ahorro),
+  // se marca como repuesta allí además de apuntar la devolución.
+  var tn = norm_(texto);
+  it.items.forEach(function (x) {
+    if (x.libro !== 'personal' || x.tipo !== 'Devolución') return;
+    var mejor = null, pts = 0;
+    (d.deudasAhorro || []).forEach(function (q) {
+      var pend = Math.round(((+q.imp || 0) - (+q.devuelto || 0)) * 100) / 100; if (pend <= 0.005) return;
+      var n = norm_(q.n).split(' ').filter(function (w) { return w.length > 3 && VACIAS_.indexOf(w) < 0 && tn.indexOf(w) >= 0; }).length;
+      if (n > pts) { pts = n; mejor = q; mejor._pend = pend; }
+    });
+    if (mejor) {
+      x.deuda = mejor.fila; x.deudaN = mejor.n;
+      if (x.imp > mejor._pend + 0.005) (it.dudas = it.dudas || []).push('De «' + mejor.n + '» solo quedan ' + eur_(mejor._pend) + ' por reponer');
+    }
+  });
   var r = { items: it.items, avisos: it.dudas || [],
             resumen: tr ? '↔ Traspaso · ' + eur_(tr.imp) + ' · ' + nombreCorto_(tr.origen) + ' → ' + nombreCorto_(tr.destino) + ' · ' + (tr.f === hoy ? 'hoy' : tr.f.slice(8, 10) + '/' + tr.f.slice(5, 7))
-                        : resumenItems_(it.items, hoy) };
+                        : resumenItems_(it.items, hoy) + it.items.filter(function (x) { return x.deuda; }).map(function (x) { return '\n↩︎ Repone en Ahorro: «' + x.deudaN + '»'; }).join('') };
   var id = Utilities.getUuid().replace(/-/g, ''), c = CacheService.getScriptCache();
   if (prueba === true) id = 'prueba';
   else c.put('pa_' + id, JSON.stringify({ at: a.id, items: r.items, reglas: !tr }), 600);
@@ -1734,7 +1832,17 @@ function atajoConfirmar(clave, id) {
   if (p.at !== a.id) return { ok: false, texto: '❌ No se ha podido apuntar.' };
   c.remove('pa_' + id); c.remove('pa_ult_' + a.id);
   var tk = nuevaSesion_(), r;                             // sesión interna de un solo uso
-  try { r = anidado_(function () { return p.reglas ? apuntar(tk, p.items) : agenteConfirmar(tk, p.items); }); } finally { salir(tk); }
+  try {
+    r = anidado_(function () {
+      var deudas = p.items.filter(function (x) { return x.deuda; }), resto = p.items.filter(function (x) { return !x.deuda; });
+      for (var i = 0; i < deudas.length; i++) {          // reponerDeuda marca la deuda y apunta la devolución
+        var rd = reponerDeuda(tk, deudas[i].deuda, deudas[i].imp);
+        if (!rd.ok) return rd;
+      }
+      if (!resto.length) return { ok: true, n: deudas.length, saldos: [] };
+      return p.reglas ? apuntar(tk, resto) : agenteConfirmar(tk, resto);
+    });
+  } finally { salir(tk); }
   if (!r || !r.ok) return { ok: false, texto: '❌ No se ha podido apuntar: ' + ((r && r.error) || '') };
   registrar_('Apuntado con Siri', p.items.length + ' movimiento(s)', a.nombre);
   var tot = p.items.reduce(function (s, x) { return s + (+x.imp || 0); }, 0);
