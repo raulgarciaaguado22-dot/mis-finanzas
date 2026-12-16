@@ -766,7 +766,7 @@ function ajn(k,def){ var v=parseFloat(String(A[k]).replace(',','.')); return isF
 
 var ultCarga=0;
 function preparar(d){
-  ultCarga=Date.now();
+  ultCarga=Date.now(); setTimeout(enviarWidget,0);
   D=d; A=d.ajustes||{}; hoy=d.hoy;
   CAT={}; d.cats.forEach(function(c){ CAT[c.n]=c; });
   PER=d.periodos.slice().sort(function(a,b){ return a.ini<b.ini?-1:1; });
@@ -3254,6 +3254,28 @@ function comprobarInactividad(){
 /* Lo que se apunta desde fuera de la app (atajo «Apuntar», Apple Pay, el Mac…) aparece solo:
    al volver a la app y cada 2 minutos mientras está abierta, se leen los datos sin pantalla de carga.
    No se hace con una ventana abierta (para no borrar lo que estés escribiendo) ni con un apunte guardándose. */
+/* Widget del iPhone: cada vez que la app calcula, deja las cifras exactas del ocio en la pestaña WIDGET. */
+var relojWidget=null, ultWidget='';
+function cifrasWidget(){
+  var i=perIdx(hoy); if(i<0) return null;
+  var p=PER[i], R=calc(p); if(!R.semA) return null;
+  var k=R.semNow||semana(hoy,p), W=R.semW||5;
+  var dow=new Date(U(p.ini)).getUTCDay(), iso=((dow+6)%7)+1, dom1=U(p.ini)+((7-iso)%7)*864e5;
+  var fin=new Date(dom1+(k-1)*7*864e5).toISOString().slice(0,10); if(k>=W||fin>p.fin) fin=p.fin;
+  return { semana_queda:R.semQueda, semana_toca:R.semA[k-1], semana_llevas:R.sem[k-1], semana_n:k, semanas:W, semana_fin:fin,
+           mes_queda:R.resto-R.ocio, mes_total:R.resto, mes_gastado:R.ocio, periodo:p.nombre, cobro:masDias(p.fin,1),
+           nocuenta:R.nc?R.nc.saldo:'' };
+}
+function enviarWidget(){
+  clearTimeout(relojWidget);
+  relojWidget=setTimeout(function(){
+    if(!S.token||!D||enVuelo()) return;
+    var w; try{ w=cifrasWidget(); }catch(e){ return; }
+    if(!w) return;
+    var k=JSON.stringify(w); if(k===ultWidget) return;
+    google.script.run.withSuccessHandler(function(r){ if(r&&r.ok) ultWidget=k; }).withFailureHandler(function(){}).guardarWidget(S.token,w);
+  },1500);
+}
 var refrescando=false;
 function firmaDatos(){
   if(!D) return '';

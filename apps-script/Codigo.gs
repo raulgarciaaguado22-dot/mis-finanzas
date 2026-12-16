@@ -530,6 +530,7 @@ function apiFunciones_() {
     datosTodo: datosTodo,
     guardarMovimientos: guardarMovimientos,
     guardarCasa: guardarCasa,
+    guardarWidget: guardarWidget,
     guardarPresupuesto: guardarPresupuesto,
     guardarSaldo: guardarSaldo,
     guardarFijoCasa: guardarFijoCasa,
@@ -909,6 +910,7 @@ function guardarMovimientos_(lista, moverSaldo) {
   var mov = moverSaldo ? saldosAplicar_([].concat.apply([], filas.map(function (r) {
     return efectosMov_({ f: iso_(r[0]), tipo: r[5], cta: r[7], imp: r[8] });
   }))) : [];
+  widgetTrasApunte_(lista.map(function (m) { return { f: m.f, tipo: m.tipo, cat: catOriginal_(m.cat), imp: importe_(m.imp), nota: m.nota }; }), 'personal');
   return { ok: true, n: filas.length, saldos: mov, d: datosFinal_() };
 }
 
@@ -1059,6 +1061,7 @@ function guardarCasa(token, lista) {
     h.getRange(fila, 2, filas.length, 1).setNumberFormat('dd/mm/yyyy');
     h.getRange(fila, 6, filas.length, 1).setNumberFormat('#,##0.00" €"');
     SpreadsheetApp.flush();
+    widgetTrasApunte_(lista, 'casa');
     return { ok: true, n: filas.length, d: datosFinal_() };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -1339,6 +1342,83 @@ var CUENTAS_TXT_ = [
   [/\b(cuenta (de la )?nomina|desde la nomina|con la nomina|en la nomina)\b/, 'Cuenta Nomina ING'],
   [/\bcuenta (de )?ahorro\b/, 'Cuenta Ahorro']
 ];
+
+/* ── Widget del iPhone ────────────────────────────────────────────────
+   El widget lee con Google Sheets una pestaña pequeña, WIDGET (clave | valor). La app escribe aquí
+   las cifras exactas del ocio cada vez que calcula; cada apunte nuevo (también desde el atajo o
+   Apple Pay) deja el último movimiento y, si es de ocio, lo descuenta al momento. */
+var HOJA_WIDGET = 'WIDGET';
+var CLAVES_WIDGET_ = ['semana_queda', 'semana_toca', 'semana_llevas', 'semana_n', 'semanas', 'semana_fin',
+  'mes_queda', 'mes_total', 'mes_gastado', 'periodo', 'cobro', 'nocuenta',
+  'ultimo_texto', 'ultimo_importe', 'ultimo_tipo', 'ultimo_cat', 'ultimo_fecha', 'actualizado'];
+function hojaWidget_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), h = ss.getSheetByName(HOJA_WIDGET);
+  if (!h) {
+    h = ss.insertSheet(HOJA_WIDGET, ss.getSheets().length);
+    h.getRange(1, 1, CLAVES_WIDGET_.length, 1).setValues(CLAVES_WIDGET_.map(function (k) { return [k]; }));
+    h.getRange(1, 3).setValue('No toques esta pestaña: la escribe la app para el widget del iPhone.');
+    h.setColumnWidth(1, 140); h.setColumnWidth(2, 260);
+  }
+  return h;
+}
+function leerWidget_(h) {
+  var v = h.getRange(1, 1, CLAVES_WIDGET_.length, 2).getValues(), o = {};
+  v.forEach(function (r) { if (r[0]) o[String(r[0])] = r[1]; });
+  return o;
+}
+function escribirWidget_(cambios) {
+  try {
+    var h = hojaWidget_(), o = leerWidget_(h);
+    Object.keys(cambios).forEach(function (k) { if (CLAVES_WIDGET_.indexOf(k) >= 0) o[k] = cambios[k]; });
+    o.actualizado = new Date().toISOString();
+    h.getRange(1, 1, CLAVES_WIDGET_.length, 2).setNumberFormat('@')
+     .setValues(CLAVES_WIDGET_.map(function (k) { return [k, o[k] === undefined || o[k] === null ? '' : String(o[k])]; }));
+  } catch (e) { console.error('widget: ' + e.message); }
+}
+var r2_ = function (n) { return Math.round((+n || 0) * 100) / 100; };
+/** Desde la app: las cifras exactas, tal y como las enseña en Presupuesto. */
+function guardarWidget(token, w) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  if (!w || typeof w !== 'object') return { ok: false, error: 'Nada que guardar' };
+  var c = {};
+  ['semana_queda', 'semana_toca', 'semana_llevas', 'mes_queda', 'mes_total', 'mes_gastado', 'nocuenta'].forEach(function (k) { if (isFinite(+w[k])) c[k] = r2_(w[k]); });
+  ['semana_n', 'semanas'].forEach(function (k) { if (isFinite(+w[k])) c[k] = Math.max(0, Math.min(6, Math.floor(+w[k]))); });
+  ['semana_fin', 'cobro'].forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(w[k] || ''))) c[k] = String(w[k]); });
+  if (w.periodo) c.periodo = texto_(w.periodo, 30);
+  escribirWidget_(c);
+  return { ok: true };
+}
+/** Tras guardar apuntes: el último y, si es ocio, lo descuenta ya (la app lo recalcula exacto al abrirla). */
+function widgetTrasApunte_(lista, libro) {
+  if (!lista || !lista.length) return;
+  try {
+    var m = lista[lista.length - 1], cambios = {
+      ultimo_texto: texto_((libro === 'casa' ? '🏠 ' + (m.concepto || 'Casa') : (m.nota || limpiaNombre_(m.cat || ''))), 60),
+      ultimo_importe: r2_(m.imp), ultimo_tipo: libro === 'casa' ? 'Casa · ' + (m.tipo || '') : (m.tipo || ''),
+      ultimo_cat: libro === 'casa' ? (m.cat || '') : limpiaNombre_(m.cat || ''), ultimo_fecha: String(m.f || '').slice(0, 10)
+    };
+    if (libro !== 'casa') {
+      var ocioCat = norm_(txt_(leerAjustesRapido_().ocio_categoria) || 'Ocio Personal'), d = 0;
+      lista.forEach(function (x) {
+        if (norm_(x.cat || '') !== ocioCat) return;
+        if (x.tipo === 'Gasto') d -= +x.imp || 0; else if (x.tipo === 'Ingreso') d += +x.imp || 0;
+      });
+      if (d) {
+        var o = leerWidget_(hojaWidget_());
+        if (o.semana_queda !== '') cambios.semana_queda = r2_(+o.semana_queda + d);
+        if (o.semana_llevas !== '') cambios.semana_llevas = r2_(+o.semana_llevas - d);
+        if (o.mes_queda !== '') cambios.mes_queda = r2_(+o.mes_queda + d);
+        if (o.mes_gastado !== '') cambios.mes_gastado = r2_(+o.mes_gastado - d);
+      }
+    }
+    escribirWidget_(cambios);
+  } catch (e) { console.error('widget: ' + e.message); }
+}
+function leerAjustesRapido_() {
+  var c = CacheService.getScriptCache().get(CTX_INTERP_);
+  if (c) { try { return JSON.parse(c).ajustes || {}; } catch (e) {} }
+  try { return contextoInterp_().ajustes || {}; } catch (e) { return {}; }
+}
 
 /* ── Velocidad del atajo y del asistente sin IA ──────────────────────────
    Para entender una frase no hace falta leer toda la hoja: basta con las categorías, las cuentas,
