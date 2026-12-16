@@ -635,7 +635,9 @@ var S={ tab:'inicio', p:0, cm:'', anio:0, anioF:0, modal:null, toast:'', err:fal
 function aj(k,def){ var v=A[k]; return (v===undefined||v===''||v===null)?def:v; }
 function ajn(k,def){ var v=parseFloat(String(A[k]).replace(',','.')); return isFinite(v)?v:def; }
 
+var ultCarga=0;
 function preparar(d){
+  ultCarga=Date.now();
   D=d; A=d.ajustes||{}; hoy=d.hoy;
   CAT={}; d.cats.forEach(function(c){ CAT[c.n]=c; });
   PER=d.periodos.slice().sort(function(a,b){ return a.ini<b.ini?-1:1; });
@@ -3118,7 +3120,36 @@ function comprobarInactividad(){
     pintarLogin('Se ha bloqueado por inactividad.');
   }
 }
-document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') comprobarInactividad(); });
+/* Lo que se apunta desde fuera de la app (atajo «Apuntar», Apple Pay, el Mac…) aparece solo:
+   al volver a la app y cada 2 minutos mientras está abierta, se leen los datos sin pantalla de carga.
+   No se hace con una ventana abierta (para no borrar lo que estés escribiendo) ni con un apunte guardándose. */
+var refrescando=false;
+function firmaDatos(){
+  if(!D) return '';
+  return JSON.stringify([D.movs.length,D.casa.registro.length,(D.movs[0]||{}).fila,(D.movs[0]||{}).imp,
+    (D.saldos||[]).map(function(x){ return x.imp; }),(D.walletPend||[]).length]);
+}
+function refrescoSuave(forzar){
+  if(!S.token||!D||refrescando||enVuelo()||S.modal||(typeof AG!=='undefined'&&AG.abierto)||document.visibilityState!=='visible') return;
+  if(forzar!==true&&Date.now()-ultCarga<(forzar==='vuelta'?3000:15000)) return;
+  if(forzar!=='vuelta'&&Date.now()-ultimoUso>5*60000) return;   // sin tocar la app: no se mantiene viva la sesión por detrás
+  refrescando=true;
+  var antes=firmaDatos(), nM=D.movs.length, nC=D.casa.registro.length;
+  google.script.run.withSuccessHandler(function(r){
+    refrescando=false;
+    if(!r||!r.ok){ if(r&&r.caducada) comprobarInactividad(); return; }
+    if(S.modal||enVuelo()||(typeof AG!=='undefined'&&AG.abierto)) return;   // empezaste algo mientras tanto: se deja para la próxima
+    preparar(r.d);
+    if(firmaDatos()===antes) return;
+    render();
+    var n=(D.movs.length-nM)+(D.casa.registro.length-nC);
+    aviso(n>0?'↻ '+n+' apunte'+(n>1?'s':'')+' nuevo'+(n>1?'s':'')+' desde fuera de la app':'↻ Datos actualizados');
+  }).withFailureHandler(function(){ refrescando=false; }).datosTodo(S.token);
+}
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState === 'visible'){ comprobarInactividad(); refrescoSuave('vuelta'); }
+});
+setInterval(function(){ refrescoSuave(); }, 120000);
 setInterval(comprobarInactividad, 30000);
 
 /* ═══════════════ arranque ═══════════════ */
