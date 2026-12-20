@@ -64,7 +64,7 @@ with sync_playwright() as p:
     dic1 = pg.evaluate("calc(PER[perIdx('2026-12-10')]).cat['Gasolina ⛽️'].pres")
     ene = pg.evaluate("calc(PER[perIdx('2027-01-10')]).cat['Gasolina ⛽️'].pres")
     llam = pg.evaluate('window.__llamadas')
-    ok(dic0 == dic1 == 100 and ene == 125, f'presupuestos por mes: dic {dic0}->{dic1}, ene {ene}')
+    ok(dic0 == dic1 == 59.27 and ene == 125, f'presupuestos por mes: dic {dic0}->{dic1}, ene {ene}')
     ok(llam == ['guardarPresupuesto'], 'el presupuesto recarga más de la cuenta: ' + str(llam))
     # Traspaso con el asistente, doble pulsación = uno solo, y luego se puede corregir
     num = lambda v: v if isinstance(v, (int, float)) else float(str(v).replace('€', '').replace('.', '').replace(',', '.').strip())

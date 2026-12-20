@@ -839,7 +839,11 @@ function calc(p){
   ms.forEach(function(m){
     var c=CAT[m.cat], b=c&&c.b;
     if(m.tipo==='Ingreso'){ if(b==='ingreso') R.ingresos+=m.imp; return; }
-    if(m.tipo==='Devolución'){ R.devol+=m.imp; return; }
+    if(m.tipo==='Devolución'){
+      // Repones una deuda con tu ahorro («Repone: …»): gasta el presupuesto de regalos del mes, no tu ocio
+      if(/^Repone:/.test(m.nota||'')){ var rc=aj('regalos_categoria','Regalos y Cumpleaños 🎁'); add(rc,m.imp,'variable'); R.variable+=m.imp; return; }
+      R.devol+=m.imp; return;
+    }
     if(m.tipo==='Ahorro'||m.tipo==='Inversión'){ R.ahorro+=m.imp; add(m.cat,m.imp,'ahorro'); return; }
     if(m.tipo!=='Gasto') return;
     if(b==='traspaso') return;          // dinero que solo pasa por tu cuenta (adelantos que se compensan)
@@ -1596,7 +1600,7 @@ function vAhorro(){
         return '<div class="dev"><div class="n"><b'+(hecho?' class="mut" style="text-decoration:line-through"':'')+'>'+esc(x.n)+'</b><small>'+esc(x.nota||'')+(x.devuelto>0&&!hecho?' · devuelto '+eur(x.devuelto):'')+(hecho&&x.fdev?' · repuesto el '+dmy(x.fdev):'')+'</small></div>'+
           '<div class="r"><b class="'+(hecho?'ok':'warn')+'">'+(hecho?'✓':eur(x.pend))+'</b>'+(hecho?'':'<br><button class="mini" data-repon="'+x.fila+'">Repuesto</button>')+'</div></div>';
       }).join('')+
-      '<div class="note">Sale de '+esc(DA.L[0].cta)+'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al pulsar «Repuesto» se apunta como Devolución y se descuenta de tu presupuesto del mes.</div></div>';
+      '<div class="note">Sale de '+esc(DA.L[0].cta)+'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al pulsar «Repuesto» se apunta como Devolución y se descuenta del presupuesto de regalos del mes.</div></div>';
   }
   h+='</div><div>';
   if(P.prestado>0) h+='<h1>💶 Préstamo de la reserva del piso</h1><div class="card">'+

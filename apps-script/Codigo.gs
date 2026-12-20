@@ -3531,7 +3531,11 @@ function calc(p){
   ms.forEach(function(m){
     var c=CAT[m.cat], b=c&&c.b;
     if(m.tipo==='Ingreso'){ if(b==='ingreso') R.ingresos+=m.imp; return; }
-    if(m.tipo==='Devolución'){ R.devol+=m.imp; return; }
+    if(m.tipo==='Devolución'){
+      // Repones una deuda con tu ahorro («Repone: …»): gasta el presupuesto de regalos del mes, no tu ocio
+      if(/^Repone:/.test(m.nota||'')){ var rc=aj('regalos_categoria','Regalos y Cumpleaños 🎁'); add(rc,m.imp,'variable'); R.variable+=m.imp; return; }
+      R.devol+=m.imp; return;
+    }
     if(m.tipo==='Ahorro'||m.tipo==='Inversión'){ R.ahorro+=m.imp; add(m.cat,m.imp,'ahorro'); return; }
     if(m.tipo!=='Gasto') return;
     if(b==='traspaso') return;          // dinero que solo pasa por tu cuenta (adelantos que se compensan)
