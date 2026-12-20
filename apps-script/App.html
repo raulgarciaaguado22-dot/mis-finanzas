@@ -1345,12 +1345,14 @@ function ocioHistorico(R,sNow,p){
    Imprevistos y el fondo de emergencia van juntos. Lo que no es de ningún gasto fijo sale aparte.
    La suma de todo = saldo de la cuenta, al céntimo. */
 var SIN_FIJO={luz:'luz|electricidad|repsol|iberdrola|endesa|naturgy|potencia',agua:'agua|canal',internet:'internet|fibra|digi|wifi',basuras:'basuras?',hipoteca:'hipoteca|cuota del piso',ibi:'ibi',imprevistos:'imprevistos?'};
+// norm() quita también los espacios; aquí hacen falta para separar palabras («Factura de Luz Repsol» → luz)
+function normPal(s){ return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
 function fijoDeConcepto(t,fijos){
-  var s=norm(t), mejor=null, pts=0;
+  var s=normPal(t), mejor=null, pts=0;
   fijos.forEach(function(x){
-    var ws=norm(x.n).split(' ').filter(function(w){ return w.length>2&&!/^(del|las|los|una)$/.test(w); }), n=0;
+    var ws=normPal(x.n).split(' ').filter(function(w){ return w.length>2&&!/^(del|las|los|una|casa)$/.test(w); }), n=0;   // «casa» sale en todo: no distingue
     ws.forEach(function(w){ if(new RegExp('\\b('+(SIN_FIJO[w]||w)+')\\b').test(s)) n++; });
-    if(!n) return; var p=n+n/ws.length+(/raul/.test(norm(x.n))?0.01:0); if(p>pts){ pts=p; mejor=x; }
+    if(!n) return; var p=n+n/ws.length+(/raul/.test(normPal(x.n))?0.01:0); if(p>pts){ pts=p; mejor=x; }
   });
   return mejor;
 }

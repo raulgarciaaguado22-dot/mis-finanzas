@@ -2006,7 +2006,7 @@ var SINONIMOS_FIJOS_ = { luz: 'luz|electricidad|repsol|iberdrola|endesa|naturgy'
 function fijoDelTexto_(s, fijos) {
   var mejor = null, pts = 0;
   (fijos || []).forEach(function (x) {
-    var ws = norm_(x.n).split(' ').filter(function (w) { return w.length > 2 && !/^(del|las|los|una)$/.test(w); }), n = 0;
+    var ws = norm_(x.n).split(' ').filter(function (w) { return w.length > 2 && !/^(del|las|los|una|casa)$/.test(w); }), n = 0;   // «casa» sale en todo: no distingue
     ws.forEach(function (w) { if (new RegExp('\\b(' + (SINONIMOS_FIJOS_[w] || w) + ')\\b').test(s)) n++; });
     if (!n) return;
     var p = n + n / ws.length + (/raul/.test(norm_(x.n)) ? 0.01 : 0);    // empate: el tuyo
