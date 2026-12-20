@@ -2420,7 +2420,12 @@ function pendienteAtajo_(a, id) {
 function opcionesAtajo_(x, campo, d) {
   var C = d.casa || {}, personales = (d.saldos || []).filter(function (s) { return !s.conjunta && !/conjunta/i.test(s.n); }).map(function (s) { return s.n; });
   if (campo === 'cat') return x.libro === 'casa' ? (C.fijos || []).map(function (f) { return f.n; }).concat(['Fondo de Emergencia', 'Otro gasto de casa'])
-                                                 : (d.cats || []).filter(function (c) { return c.n; }).map(function (c) { return c.n; });
+                                                 : (d.cats || []).filter(function (c) {          // solo las que casan con el tipo
+      if (!c.n) return false;
+      if (x.tipo === 'Ingreso') return c.b === 'ingreso' || c.b === 'traspaso';
+      if (/^(Ahorro|Inversión|Devolución)$/.test(x.tipo)) return c.b === 'ahorro';
+      return c.b !== 'ingreso';
+    }).map(function (c) { return c.n; });
   if (campo === 'cta' || campo === 'de' || campo === 'a') return x.libro === 'casa' ? (C.cuentas || []) : personales;
   if (campo === 'tipo') return x.libro === 'casa' ? TIPOS_CASA : x.libro === 'traspaso' ? ['Traspaso'] : TIPOS_PERSONAL;
   if (campo === 'quien') return C.personas || ['Ambos', 'Raúl', 'Paula'];
