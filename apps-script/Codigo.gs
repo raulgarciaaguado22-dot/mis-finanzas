@@ -2326,7 +2326,9 @@ function traspasoDelTexto_(texto, d, hoy) {
     var catR = /seguro|fondo|muebles|macbook|habitacion/.test(t) ? hucha(o, false) : catPorClave_(cats, /Naranja/.test(o) ? 'ahorro ing' : /MyInvestor/.test(o) ? 'myinvestor' : /Kraken/.test(o) ? 'kraken' : 'fondo emergencia');
     if (!catR) return null;
     return { libro: 'personal', f: f, tipo: 'Gasto', cat: catR, cta: o, de: de, imp: imp, nota: notaDicha || 'Sacado a ' + nombreCorto_(de).replace(/^Nomina$/, 'Nómina'),
-             per: 'Raúl', nx: notaDicha ? 1 : 0, confianza: 'alta', avisos: ['Retirada de «' + limpiaNombre_(catR) + '»: cuenta como gasto y queda para reponer'] };
+             per: 'Raúl', nx: notaDicha ? 1 : 0, confianza: 'alta',
+             avisos: ['Retirada de «' + limpiaNombre_(catR) + '»: cuenta como gasto y queda para reponer',
+                      'Si con este dinero pagas algo desde ' + nombreCorto_(de).replace(/^Nomina$/, 'la Nómina') + ', ese pago no lo apuntes como gasto: ya cuenta aquí'] };
   }
   return { libro: 'traspaso', f: f, tipo: 'Traspaso', imp: imp, origen: o, destino: de, nota: nota, nx: notaDicha ? 1 : 0 };
 }

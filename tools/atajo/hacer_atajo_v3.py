@@ -131,7 +131,7 @@ def modo_voz():
         si_contiene('Decir', '?', lambda: None, parar)
     repetir(8, vuelta)
 
-menu('Mis Finanzas · ¿cómo apunto?', [('✍️ Escribir (puedo corregirlo antes)', modo_escribir), ('🔊 Con voz', modo_voz)])
+menu('Mis Finanzas · ¿cómo apunto?', [('✍️ Escribir', modo_escribir), ('🔊 Con voz', modo_voz)])
 
 wf = {
     'WFWorkflowActions': A, 'WFWorkflowImportQuestions': PREG, 'WFWorkflowClientVersion': '2605.0.5',
