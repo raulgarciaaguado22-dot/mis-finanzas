@@ -1379,7 +1379,7 @@ function casaDesgloseHTML(K){
       var neg=x.disp<-0.004;
       return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>aportado '+eur(x.ap)+' · pagado '+eur(x.gas)+
         (neg?' · se ha pagado más de lo aportado: lo ha cubierto el resto de la cuenta':'')+
-        (x.L&&x.L.length?' · '+x.L.slice(0,3).map(function(r){ return esc(r.concepto); }).join(', ')+(x.L.length>3?'…':''):'')+'</small></div>'+
+        (x.L&&x.L.length?' · '+x.L.slice(0,3).map(function(r){ return esc(r.concepto); }).join(', ')+(x.L.length>3?'…':'')+' · <span class="warn">tócalo en Movimientos y elige su gasto fijo</span>':'')+'</small></div>'+
         '<div class="v '+(neg?'bad':'')+'"><b>'+eur(x.disp)+'</b></div></div>';
     }).join('')+
     '<div class="line tot"><div class="n"><b>Total = saldo de la cuenta</b></div><div class="v"><b class="'+(Math.abs(tot-K.saldo)<0.005?'ok':'bad')+'">'+eur(tot)+'</b></div></div></div>';
@@ -1751,6 +1751,8 @@ function vInicioPC(){
   porCat.sort(function(a,b){return b.v-a.v;}); var maxC=porCat.length?porCat[0].v:1;
   var avisos=[];
   var malCont=R.ms.filter(function(m){ return textoDestino(m).aviso; }).length;
+  var sinFijo=(casaDesglose().filter(function(x){ return x.L; })[0]||{L:[]}).L.length;   // apuntes de la casa que no van a ningún gasto fijo
+  if(sinFijo) avisos.push(['warn','🏠','Apuntes de la casa sin gasto fijo: elige el suyo al corregirlos',sinFijo+'','casa']);
   if(malCont) avisos.push(['bad','📊','Apuntes que no cuentan donde parece',malCont+'','revisar']);
   if(DA.pend>0.005) avisos.push(['warn','↩️','Pendiente de reponer a tus ahorros',eur(DA.pend),'ahorro']);
   var ADp=adelantos().pend; if(Math.abs(ADp)>0.005) avisos.push(['warn','🔁','Adelantos por compensar (efectivo por ingresar)',eur(ADp),'movs']);
