@@ -594,7 +594,7 @@ function doPost(e) {
       var rt = fns[b.fn].apply(null, args);
       // voz = true (o "si"): frases para «Leer texto» del atajo, sin emojis ni símbolos
       var conVoz = b.voz === true || /^(si|sí|true|1)$/i.test(String(b.voz || ''));
-      return ContentService.createTextOutput(String((rt && (conVoz && rt.voz || rt.texto)) || 'No se ha podido completar.'));
+      return ContentService.createTextOutput(String((rt && (conVoz && rt.voz || (b.menu && rt.menu) || rt.texto)) || 'No se ha podido completar.'));
     }
     if (pagoAtajo) args = [b.clave, { importe: b.importe, comercio: b.comercio, tarjeta: b.tarjeta, nombre: b.nombre, prueba: b.prueba }];
     var r = fns[b.fn].apply(null, args);
@@ -2257,7 +2257,8 @@ function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «P
   return { ok: true, id: id, n: r.items.length,
            pantalla: cab + r.resumen + extra,
            voz: 'He entendido ' + vozItems_(r.items, hoy) + '.' + (r.avisos && r.avisos.length ? ' Ojo: ' + sinEmoji_(r.avisos.join('. ')) + '.' : '') + ' ¿Lo apunto?',
-           texto: '¿Apunto esto?\n\n' + cab + (r.resumen || '') + extra + '\n\nPulsa OK para apuntarlo o Cancelar si algo no está bien.' };
+           texto: '¿Apunto esto?\n\n' + cab + (r.resumen || '') + extra + '\n\nPulsa OK para apuntarlo o Cancelar si algo no está bien.',
+           menu: '¿Apunto esto?\n\n' + cab + (r.resumen || '') + extra + '\n\nPulsa ✅ para apuntarlo o toca lo que quieras cambiar.' };
 }
 
 function nombreCorto_(c) { return String(c || '').replace(/^Cuenta /, '').replace(/ ING$/, ''); }
@@ -2437,7 +2438,7 @@ function atajoOpciones(clave, campo, n) {
   var a = atajoValido_(clave); if (!a) return { ok: false, texto: '' };
   var q = pendienteAtajo_(a); if (!q) return { ok: false, texto: '' };
   var x = q.p.items[Math.max(0, Math.min(q.p.items.length - 1, (parseInt(n, 10) || 1) - 1))];
-  var L = opcionesAtajo_(x, CAMPOS_ATAJO_[norm_(campo)] || 'cat', contextoInterp_());
+  var ko = norm_(campo), L = opcionesAtajo_(x, (Object.prototype.hasOwnProperty.call(CAMPOS_ATAJO_, ko) && CAMPOS_ATAJO_[ko]) || 'cat', contextoInterp_());
   return { ok: true, lista: L, texto: L.join('\n') };
 }
 function atajoEditar(clave, id, campo, valor, n) {
@@ -2446,9 +2447,15 @@ function atajoEditar(clave, id, campo, valor, n) {
   var q = pendienteAtajo_(a, id);
   if (!q) return { ok: false, texto: 'No hay nada pendiente (o han pasado más de 10 minutos). Dímelo otra vez.' };
   var items = q.p.items, k = Math.max(0, Math.min(items.length - 1, (parseInt(n, 10) || 1) - 1)), x = items[k];
-  var c = CAMPOS_ATAJO_[norm_(campo)], d = contextoInterp_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), err = null;
+  var kc = norm_(campo), c = Object.prototype.hasOwnProperty.call(CAMPOS_ATAJO_, kc) ? CAMPOS_ATAJO_[kc] : null, d = contextoInterp_(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), err = null;
   if (!c) err = 'No sé cambiar «' + texto_(campo, 20) + '»';
-  else if (c === 'imp') { var v = importe_(numerosEnLetras_(norm_(String(valor))).replace(/[^\d.,]/g, '')); if (!v) err = 'Ese importe no vale'; else x.imp = v; }
+  else if (c === 'imp') {
+    // Solo un importe limpio («12,40», «1.200», «12.4») o dicho con letras («doce con cuarenta»): nada de signos ni exponentes
+    var sv = String(valor == null ? '' : valor).replace(/€|euros?/gi, '').trim(), v = null;
+    if (/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(sv)) v = importe_(/^\d+\.\d{1,2}$/.test(sv) ? Number(sv) : Number(sv.replace(/\./g, '').replace(',', '.')));
+    else { var bi = buscarImportes_(numerosEnLetras_(norm_(sv)) + ' euros'); if (bi.length === 1 && /^[a-z\s]+$/.test(norm_(sv))) v = importe_(bi[0].v); }
+    if (!v) err = 'Ese importe no vale'; else x.imp = v;
+  }
   else if (c === 'f') {
     var fv = String(valor || '').trim(), iso = /^\d{4}-\d{2}-\d{2}/.test(fv) ? fv.slice(0, 10) : (buscarFecha_(numerosEnLetras_(norm_(fv)), hoy).iso || iso_(fv));
     if (!iso || !fechaValida_(iso)) err = 'Esa fecha no vale'; else x.f = iso;
