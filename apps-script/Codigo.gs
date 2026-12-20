@@ -794,9 +794,9 @@ var HOJA_DEUDAS = 'DEUDAS AHORRO';
 function leerDeudasAhorro_() {
   var h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_DEUDAS);
   if (!h || h.getLastRow() < 2) return [];
-  return h.getRange(2, 1, h.getLastRow() - 1, 8).getValues().map(function (r, i) {
+  return h.getRange(2, 1, h.getLastRow() - 1, 9).getValues().map(function (r, i) {
     return { fila: i + 2, n: txt_(r[0]), cta: txt_(r[1]), imp: num_(r[2]), paula: num_(r[3]), devuelto: num_(r[4]),
-             nota: txt_(r[6]), fdev: r[7] instanceof Date ? iso_(r[7]) : txt_(r[7]) };
+             nota: txt_(r[6]), fdev: r[7] instanceof Date ? iso_(r[7]) : txt_(r[7]), pres: txt_(r[8]) };
   }).filter(function (x) { return x.n && x.imp > 0; });
 }
 
@@ -814,7 +814,7 @@ function reponerDeuda(token, fila, importe) {
   try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
   var r, pend;
   try {
-    r = h.getRange(fila, 1, 1, 8).getValues()[0];
+    r = h.getRange(fila, 1, 1, 9).getValues()[0];
     pend = Math.round((num_(r[2]) - num_(r[4])) * 100) / 100;
     if (!txt_(r[0]) || pend <= 0.005) return { ok: false, error: 'Esa deuda ya está devuelta' };
     if (imp > pend + 0.005) return { ok: false, error: 'Solo quedan ' + eur_(pend) + ' por devolver' };
@@ -822,8 +822,12 @@ function reponerDeuda(token, fila, importe) {
     h.getRange(fila, 8).setValue(new Date()).setNumberFormat('dd/mm/yyyy');
   } finally { try { lock.releaseLock(); } catch (e) {} }
   var cats = columna_('PRESUPUESTOS', 1), cat = cats.filter(function (c) { return /fondo emergencia/i.test(c); })[0] || 'Fondo Emergencia';
+  // Columna I «Lo paga el presupuesto de»: si tiene una categoría, la devolución gasta ese presupuesto del mes
+  // (p. ej. un regalo que se repone con Regalo Navidad); si está vacía, sale de tu ocio como siempre.
+  var pres = txt_(r[8]); if (pres && cats.indexOf(pres) < 0) pres = '';
   var rm = guardarMovimientos(token, [{ f: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), tipo: 'Devolución', cat: cat,
-                                        cta: txt_(r[1]) || 'Trade Republic', imp: imp, per: 'Raúl', nota: 'Repone: ' + txt_(r[0]) }]);
+                                        cta: txt_(r[1]) || 'Trade Republic', imp: imp, per: 'Raúl',
+                                        nota: 'Repone: ' + txt_(r[0]) + (pres ? ' · presupuesto ' + pres : '') }]);
   registrar_('Deuda con el ahorro repuesta', txt_(r[0]) + ' · ' + eur_(imp), '');
   return rm.ok ? rm : { ok: false, error: 'Se ha marcado como devuelto, pero no se ha podido apuntar el movimiento: ' + rm.error };
 }
@@ -1589,7 +1593,7 @@ function leerAjustesRapido_() {
    (6 h) y se renueva cada vez que abres la app o cambias presupuestos, ajustes o la tabla de CASA. */
 var CTX_INTERP_ = 'ctx_interp_v1';
 function guardarContexto_(d) {
-  var ctx = { cats: d.cats, ajustes: d.ajustes, cuentas: d.cuentas, hoy: d.hoy,
+  var ctx = { cats: d.cats, ajustes: d.ajustes, cuentas: d.cuentas, hoy: d.hoy, periodos: d.periodos,
               saldos: (d.saldos || []).map(function (x) { return { n: x.n }; }),
               casa: { cuentas: (d.casa || {}).cuentas, categorias: (d.casa || {}).categorias, personas: (d.casa || {}).personas, fijos: (d.casa || {}).fijos },
               deudasAhorro: d.deudasAhorro || [], _saber: aprender_(d) };
@@ -2101,9 +2105,23 @@ function pantallaItems_(items, hoy) {
     l.push('📅 ' + cuando(x.f));
     if (x.nota && x.libro !== 'casa' && !(x.libro === 'traspaso' && !x.nx)) l.push('📝 ' + x.nota);
     if (x.deudaN) l.push('↩️ Repone en Ahorro: «' + x.deudaN + '»');
+    var dd = destinoItem_(x); if (dd) l.push(dd.aviso ? '⚠️ ' + dd.aviso : '📊 ' + dd.txt);
     (x.avisos || []).forEach(function (a) { l.push('⚠️ ' + a); });
     return l.join('\n');
   }).join('\n\n');
+}
+/** A qué parte del mes va un apunte, con la misma regla que la app (destinoMov, copiada en CALC_). */
+function destinoItem_(x) {
+  if (x.libro === 'traspaso') return { txt: 'Entre tus cuentas: no toca tu presupuesto' };
+  if (x.libro === 'casa') return { txt: 'Libro de la casa: no toca tu presupuesto' };
+  try {
+    var ctx = contextoInterp_(), nota = x.nota || '';
+    if (x.deuda) {
+      var q = (ctx.deudasAhorro || []).filter(function (y) { return y.fila === x.deuda; })[0];
+      if (q) nota = 'Repone: ' + q.n + (q.pres ? ' · presupuesto ' + q.pres : '');
+    }
+    return CALC_.destino({ tipo: x.tipo, cat: x.cat, nota: nota, f: x.f, amb: 'Personal' }, ctx);
+  } catch (e) { return null; }
 }
 /** Tras apuntar: lo que queda de ocio, para la pantalla. */
 function ocioPantalla_() {
@@ -2130,6 +2148,15 @@ function apuntar(token, items) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!Array.isArray(items) || !items.length) return { ok: false, error: 'Nada que apuntar' };
   if (items.length > 50) return { ok: false, error: 'Demasiados apuntes de golpe (máximo 50)' };
+  var conDeuda = items.filter(function (x) { return x && x.deuda && x.libro !== 'casa' && x.libro !== 'traspaso' && x.tipo === 'Devolución'; });
+  for (var cd = 0; cd < conDeuda.length; cd++) {         // reponerDeuda marca la deuda y apunta la devolución
+    var rd = reponerDeuda(token, conDeuda[cd].deuda, conDeuda[cd].imp);
+    if (!rd.ok) return rd;
+  }
+  if (conDeuda.length) {
+    items = items.filter(function (x) { return conDeuda.indexOf(x) < 0; });
+    if (!items.length) return { ok: true, n: conDeuda.length, saldos: [] };
+  }
   var casa = items.filter(function (x) { return x && x.libro === 'casa'; });
   var tras = items.filter(function (x) { return x && x.libro === 'traspaso'; });
   var pers = items.filter(function (x) { return x && x.libro !== 'casa' && x.libro !== 'traspaso'; });
@@ -2230,22 +2257,6 @@ function atajoTexto(clave, texto, prueba) {   // prueba: la llamada viene de «P
       texto: '❓ ' + (it.dudas[0] || 'No lo he entendido.') +
       '\n\nPulsa Cancelar y dímelo otra vez con el importe, por ejemplo: «12,50 en Mercadona con la nómina».' };
   }
-  // «Repongo 58,85 de las entradas de Nochevieja»: si la frase nombra una deuda con el ahorro (pestaña Ahorro),
-  // se marca como repuesta allí además de apuntar la devolución.
-  var tn = norm_(texto);
-  it.items.forEach(function (x) {
-    if (x.libro !== 'personal' || x.tipo !== 'Devolución') return;
-    var mejor = null, pts = 0;
-    (d.deudasAhorro || []).forEach(function (q) {
-      var pend = Math.round(((+q.imp || 0) - (+q.devuelto || 0)) * 100) / 100; if (pend <= 0.005) return;
-      var n = norm_(q.n).split(' ').filter(function (w) { return w.length > 3 && VACIAS_.indexOf(w) < 0 && tn.indexOf(w) >= 0; }).length;
-      if (n > pts) { pts = n; mejor = q; mejor._pend = pend; }
-    });
-    if (mejor) {
-      x.deuda = mejor.fila; x.deudaN = mejor.n;
-      if (x.imp > mejor._pend + 0.005) (it.dudas = it.dudas || []).push('De «' + mejor.n + '» solo quedan ' + eur_(mejor._pend) + ' por reponer');
-    }
-  });
   var r = { items: it.items, avisos: it.dudas || [], resumen: pantallaItems_(it.items, hoy) };
   var id = Utilities.getUuid().replace(/-/g, ''), c = CacheService.getScriptCache();
   if (prueba === true) id = 'prueba';
@@ -2336,7 +2347,27 @@ function traspasoDelTexto_(texto, d, hoy) {
 /** Lo que dice el texto, venga de donde venga (app, atajo escrito, voz, pruebas): un solo intérprete para todo. */
 function entender_(texto, d, hoy) {
   var tr = traspasoDelTexto_(texto, d, hoy);
-  return tr ? { items: [tr], dudas: [] } : interpretarTexto_(texto, d, hoy);
+  var it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(texto, d, hoy);
+  if (it.items && it.items.length) enlazarDeudas_(it, texto, d);
+  return it;
+}
+/** «Repongo 58,85 de las entradas de Nochevieja»: si la frase nombra una deuda con el ahorro (pestaña
+ *  DEUDAS AHORRO), al guardar se marca como repuesta allí además de apuntar la devolución. */
+function enlazarDeudas_(it, texto, d) {
+  var tn = norm_(texto);
+  it.items.forEach(function (x) {
+    if (x.libro !== 'personal' || x.tipo !== 'Devolución') return;
+    var mejor = null, pts = 0;
+    (d.deudasAhorro || []).forEach(function (q) {
+      var pend = Math.round(((+q.imp || 0) - (+q.devuelto || 0)) * 100) / 100; if (pend <= 0.005) return;
+      var n = norm_(q.n).split(' ').filter(function (w) { return w.length > 3 && VACIAS_.indexOf(w) < 0 && tn.indexOf(w) >= 0; }).length;
+      if (n > pts) { pts = n; mejor = q; mejor._pend = pend; }
+    });
+    if (mejor) {
+      x.deuda = mejor.fila; x.deudaN = mejor.n;
+      if (x.imp > mejor._pend + 0.005) (it.dudas = it.dudas || []).push('De «' + mejor.n + '» solo quedan ' + eur_(mejor._pend) + ' por reponer');
+    }
+  });
 }
 
 /** Modo voz del atajo: una conversación. El atajo solo escucha, manda lo que ha oído y lee la respuesta;
@@ -2508,13 +2539,7 @@ function atajoConfirmar(clave, id, rapido) {
   var tk = nuevaSesion_(), r;                             // sesión interna de un solo uso
   try {
     r = anidado_(function () {
-      var deudas = p.items.filter(function (x) { return x.deuda; }), resto = p.items.filter(function (x) { return !x.deuda; });
-      for (var i = 0; i < deudas.length; i++) {          // reponerDeuda marca la deuda y apunta la devolución
-        var rd = reponerDeuda(tk, deudas[i].deuda, deudas[i].imp);
-        if (!rd.ok) return rd;
-      }
-      if (!resto.length) return { ok: true, n: deudas.length, saldos: [] };
-      return apuntar(tk, resto);
+      return apuntar(tk, p.items);                         // apuntar ya repone las deudas enlazadas
     });
   } finally { salir(tk); }
   if (!r || !r.ok) return { ok: false, texto: '❌ No se ha podido apuntar: ' + ((r && r.error) || '') };
@@ -3518,7 +3543,7 @@ function permitirAgente() {
 // ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.py desde App.html)
 var CALC_ = (function () {
   var D, A, CAT, PER, hoy, S = {};
-  function eur(n) { return (Math.round(n * 100) / 100).toFixed(2) + ' €'; }
+  function eur(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; }
 function U(s){ var p=s.split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
 function aj(k,def){ var v=A[k]; return (v===undefined||v===''||v===null)?def:v; }
 function calc(p){
@@ -3529,21 +3554,16 @@ function calc(p){
   function add(n,v,b){ if(!R.cat[n]) R.cat[n]={n:n,b:b,act:0,pres:pr(n),mes:PM[n]!==undefined}; R.cat[n].act+=v; }
   D.cats.forEach(function(c){ if(['fijo','variable','ahorro'].indexOf(c.b)>=0 && pr(c.n)>0) add(c.n,0,c.b); });
   ms.forEach(function(m){
-    var c=CAT[m.cat], b=c&&c.b;
-    if(m.tipo==='Ingreso'){ if(b==='ingreso') R.ingresos+=m.imp; return; }
-    if(m.tipo==='Devolución'){
-      // Repones una deuda con tu ahorro («Repone: …»): gasta el presupuesto de regalos del mes, no tu ocio
-      if(/^Repone:/.test(m.nota||'')){ var rc=aj('regalos_categoria','Regalo Navidad 🎄'); add(rc,m.imp,'variable'); R.variable+=m.imp; return; }
-      R.devol+=m.imp; return;
-    }
-    if(m.tipo==='Ahorro'||m.tipo==='Inversión'){ R.ahorro+=m.imp; add(m.cat,m.imp,'ahorro'); return; }
-    if(m.tipo!=='Gasto') return;
-    if(b==='traspaso') return;          // dinero que solo pasa por tu cuenta (adelantos que se compensan)
-    if(m.cat===D.ocioCat){ R.ocio+=m.imp; R.sem[semana(m.f,p)-1]+=m.imp; return; }
-    if(b==='fijo'){ R.fijo+=m.imp; add(m.cat,m.imp,'fijo'); }
-    else if(b==='variable'){ R.variable+=m.imp; add(m.cat,m.imp,'variable'); }
-    else if(b==='ahorro'){ R.retiradas+=m.imp; }
-    else { R.otros+=m.imp; add(m.cat,m.imp,'otros'); }
+    var d=destinoMov(m);                 // una sola regla para la app, el atajo y el widget
+    if(d.k==='ingreso'){ R.ingresos+=m.imp; return; }
+    if(d.k==='devol'){ R.devol+=m.imp; return; }
+    if(d.k==='ocio'){ R.ocio+=m.imp; R.sem[semana(m.f,p)-1]+=m.imp; return; }
+    if(d.k==='hucha'){ R.retiradas+=m.imp; return; }
+    if(d.k!=='cat') return;              // adelantos, casa y lo que no toca el mes
+    if(d.ah){ R.ahorro+=m.imp; add(d.cat,m.imp,'ahorro'); return; }
+    if(d.b==='fijo'){ R.fijo+=m.imp; add(d.cat,m.imp,'fijo'); }
+    else if(d.b==='variable'){ R.variable+=m.imp; add(d.cat,m.imp,'variable'); }
+    else { R.otros+=m.imp; add(d.cat,m.imp,'otros'); }
   });
   function sum(b){ return D.cats.filter(function(c){return c.b===b;}).reduce(function(s,c){return s+pr(c.n);},0); }
   R.presFijo=sum('fijo'); R.presVar=sum('variable'); R.presAhorro=sum('ahorro');
@@ -3571,6 +3591,32 @@ function cifrasWidget(){
            mes_queda:R.resto-R.ocio, mes_total:R.resto, mes_gastado:R.ocio, periodo:p.nombre, cobro:masDias(p.fin,1),
            nocuenta:R.nc?R.nc.saldo:'', sem_toca:R.semA.slice(0,W), sem_gastado:R.sem.slice(0,W) };
 }
+function destinoMov(m){
+  var c=CAT[m.cat], b=c&&c.b, t=m.tipo, n=limpia(m.cat||'');
+  if(m.amb==='Casa') return {k:'fuera',txt:'Libro de la casa: no toca tu presupuesto'};
+  if(t==='Ingreso'){
+    if(b==='ingreso') return {k:'ingreso',txt:'Ingreso del mes: suma a tu dinero del mes'};
+    if(b==='traspaso') return {k:'fuera',txt:'No cuenta en el mes: dinero que solo pasa por tu cuenta'};
+    return {k:'fuera',txt:'No cuenta en el mes',aviso:'Ingreso en «'+n+'», que no es de ingresos: no suma a ningún presupuesto'};
+  }
+  if(t==='Devolución'){
+    var pm=String(m.nota||'').match(/· presupuesto (.+)$/), pc=pm&&pm[1].trim();
+    if(pc&&CAT[pc]) return {k:'cat',cat:pc,b:CAT[pc].b,txt:'Gasta el presupuesto de '+limpia(pc)};
+    if(b!=='ahorro') return {k:'devol',txt:'Sale de tu ocio',aviso:'Devolución a «'+n+'», que no es una hucha'};
+    return {k:'devol',txt:'Repones la hucha '+n+': sale de tu ocio'};
+  }
+  if(t==='Ahorro'||t==='Inversión'){
+    var r={k:'cat',cat:m.cat,b:'ahorro',ah:true,txt:'Ahorro del mes: '+n};
+    if(b!=='ahorro') r.aviso='«'+n+'» no es una categoría de ahorro';
+    return r;
+  }
+  if(t!=='Gasto') return {k:'fuera',txt:'No toca tu presupuesto'};
+  if(b==='traspaso') return {k:'fuera',txt:'No cuenta en el mes: adelanto que se compensa'};
+  if(m.cat===D.ocioCat) return {k:'ocio',txt:'Tu ocio de la semana'};
+  if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
+  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n};
+  return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
+}
 function limpia(s){ return String(s).replace(/\p{Extended_Pictographic}️?/gu,'').trim(); }
 function masDias(iso,n){ return new Date(U(iso)+n*864e5).toISOString().slice(0,10); }
 function ocioBanco(p,R){
@@ -3597,13 +3643,11 @@ function ocioSemanas(p,R,PM){
   function nm(m){ return (m.nota||limpia(m.cat)).replace(/\s*\(.*$/,'').replace(/:.*$/,'').slice(0,40); }
   var X=[], base=0, cats={};
   R.ms.forEach(function(m){
-    var c=CAT[m.cat], b=c&&c.b, w=semana(m.f,p);
-    if(m.tipo==='Ingreso'){ if(b==='ingreso'){ if(w===1) base+=m.imp; else X.push({w:w,f:m.f,imp:m.imp,t:'Ingreso extra: '+nm(m)}); } return; }
-    if(m.tipo==='Devolución'){ X.push({w:w,f:m.f,imp:-m.imp,t:'Repones tu hucha: '+limpia(m.cat)}); return; }
-    var esAh=m.tipo==='Ahorro'||m.tipo==='Inversión';
-    if(m.tipo!=='Gasto'&&!esAh) return;
-    if(!esAh&&(b==='traspaso'||b==='ahorro'||m.cat===D.ocioCat)) return;   // adelantos, retiradas de huchas, el propio ocio
-    (cats[m.cat]=cats[m.cat]||[]).push(m);
+    var d=destinoMov(m), w=semana(m.f,p);
+    if(d.k==='ingreso'){ if(w===1) base+=m.imp; else X.push({w:w,f:m.f,imp:m.imp,t:'Ingreso extra: '+nm(m)}); return; }
+    if(d.k==='devol'){ X.push({w:w,f:m.f,imp:-m.imp,t:'Repones tu hucha: '+limpia(m.cat)}); return; }
+    if(d.k!=='cat') return;              // adelantos, retiradas de huchas, el propio ocio
+    (cats[d.cat]=cats[d.cat]||[]).push(m);
   });
   // lo que cada categoría se pasa de su presupuesto, en la semana en que se pasa
   Object.keys(cats).forEach(function(n){
@@ -3649,6 +3693,11 @@ function presBase(p){
   });
   return o;
 }
+function presDe(n,f){
+  var i=(PER&&PER.length)?perIdx(f||hoy):-1;
+  if(i<0) return (CAT[n]&&CAT[n].p)||0;
+  var p=PER[i], PM=presMes(p); return PM[n]!==undefined?PM[n]:presOrig(presBase(p),n);
+}
 function presMes(p){
   var k='presupuesto_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes, o={};
   String(A[k]||'').split(';').forEach(function(x){
@@ -3666,10 +3715,25 @@ function semana(f,p){
   if(t<=dom1) return 1;
   return Math.min(5, 1+Math.ceil((t-dom1)/(7*864e5)));
 }
+function textoDestino(m){
+  var d=destinoMov(m);
+  if(d.k==='cat'&&!d.ah&&!d.aviso){
+    var lim=presDe(d.cat,m.f), pi=PER.length?perIdx(m.f||hoy):-1, ci=PER.length?perIdx(hoy):-1;
+    if(lim>0) d.txt+=' ('+eur(lim)+' ese mes)';
+    else if(pi>=0&&ci>=0&&pi<ci) d.txt+=' (mes cerrado)';   // los meses viejos no guardaron sus presupuestos: no se avisa
+    else d.aviso='«'+limpia(d.cat)+'» tiene 0 € de presupuesto ese mes: el gasto sale de tu ocio';
+  }
+  return d;
+}
   function cargar(d) { D = d; A = d.ajustes || {}; hoy = d.hoy; CAT = {}; (d.cats || []).forEach(function (c) { CAT[c.n] = c; });
     PER = (d.periodos || []).slice().sort(function (a, b) { return a.ini < b.ini ? -1 : 1; }); D.ocioCat = aj('ocio_categoria', 'Ocio Personal 💲'); }
   // Los datos pasan por JSON igual que cuando llegan a la app: las fechas de la hoja (objetos Date) se
   // convierten en texto como allí; si no, «ocio_semanas_desde» no se compara bien y sale otro modelo de ocio.
-  return { cifras: function (d) { cargar(JSON.parse(JSON.stringify(d))); return cifrasWidget(); }, funciones: ["U", "aj", "calc", "cifrasWidget", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presMes", "presOrig", "saldoDe", "semana"] };
+  return { cifras: function (d) { cargar(JSON.parse(JSON.stringify(d))); return cifrasWidget(); },
+    // a qué parte del mes va un apunte (resúmenes del atajo y de la voz): solo hacen falta categorías y ajustes
+    destino: function (m, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return textoDestino(m); },
+    // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)
+    mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },
+    funciones: ["U", "aj", "calc", "cifrasWidget", "destinoMov", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "saldoDe", "semana", "textoDestino"] };
 })();
 // ===FIN-CALC-GENERADO===

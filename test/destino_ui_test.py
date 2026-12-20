@@ -1,0 +1,43 @@
+"""La línea «📊 a dónde va» en la app: formulario (se actualiza al cambiar la categoría), filtro
+«No cuentan donde parece» y la ventana «Repuesto» de una deuda con presupuesto.
+python3 test/destino_ui_test.py [carpeta_capturas]  (con test/servidor_prueba.js arrancado)"""
+import sys, os, urllib.request
+from playwright.sync_api import sync_playwright
+URL = 'http://localhost:8765/'; OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/capturas'; os.makedirs(OUT, exist_ok=True)
+fallos, bien = [], 0
+def ok(c, m):
+    global bien
+    if c: bien += 1
+    else: fallos.append(m); print('FALLA:', m)
+urllib.request.urlopen(urllib.request.Request(URL + 'reset', method='POST')).read()
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    for (w, h, nom, tema) in [(393, 852, 'iphone', 'dark'), (1440, 900, 'mac', 'light')]:
+        ctx = b.new_context(viewport={'width': w, 'height': h}, is_mobile=w < 600, has_touch=w < 600)
+        ctx.add_init_script("sessionStorage.setItem('tk','prueba');localStorage.setItem('tema','%s');" % tema)
+        pg = ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(URL); pg.wait_for_function("window.D && document.querySelector('#app').innerText.length > 200", timeout=20000)
+        # formulario nuevo: gasto en Gasolina → presupuesto; cambia a Imprevistos → aviso
+        pg.evaluate("()=>{ S.nuevo={tipo:'Gasto',imp:'',cat:'Gasolina ⛽️',cta:D.cuentas[0],f:hoy,nota:''}; S.modal='add'; render(); }"); pg.wait_for_timeout(300)
+        t1 = pg.inner_text('#dest_live')
+        ok('Presupuesto de Gasolina' in t1, f'{nom}: formulario dice el presupuesto ({t1})')
+        pg.select_option('#f_cat', 'Imprevistos 😬'); pg.wait_for_timeout(150)
+        t2 = pg.inner_text('#dest_live')
+        ok('0,00 € de presupuesto' in t2 or '0 € de presupuesto' in t2, f'{nom}: al cambiar a Imprevistos avisa ({t2})')
+        ok(pg.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), f'{nom}: sin desplazamiento lateral en el formulario')
+        pg.screenshot(path=f'{OUT}/destino_form_{nom}.png')
+        # ventana «Repuesto» de los Airpods
+        pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return /Airpods/.test(x.n);})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
+        tr = pg.inner_text('.sheet')
+        ok('Regalo Navidad' in tr, f'{nom}: «Repuesto» dice que gasta Regalo Navidad')
+        pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return /Robot/.test(x.n);})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
+        ok('sale de tu ocio' in pg.inner_text('.sheet'), f'{nom}: una deuda sin presupuesto sale del ocio')
+        # filtro de movimientos
+        pg.evaluate("()=>{ S.modal=null; S.fil={q:'',per:'todos',tipo:'',cat:'',cta:'',libro:'revisar'}; S.tab='movs'; render(); }"); pg.wait_for_timeout(300)
+        n = pg.evaluate("document.querySelectorAll('tr[data-mov]').length")
+        ok(n >= 1 and pg.evaluate("[...document.querySelectorAll('tr[data-mov] small.warn')].length") == n, f'{nom}: el filtro enseña solo apuntes con aviso ({n})')
+        ok(not errs, f'{nom}: sin errores JS {errs[:2]}')
+        ctx.close()
+    b.close()
+print(f'{bien} bien, {len(fallos)} mal'); sys.exit(1 if fallos else 0)
