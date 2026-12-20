@@ -1491,6 +1491,7 @@ function casaDesglose(){
   B._fondo={n:'Fondo de emergencia e imprevistos',ap:0,gas:0}; B._otros={n:'Sin gasto fijo',ap:0,gas:0,L:[]};
   D.casa.registro.forEach(function(r){
     var x=/fondo/i.test(norm(r.cat))?B._fondo:null;
+    if(r.fijo){ x=/imprevist/i.test(r.fijo)?B._fondo:(B[r.fijo]||null); }   // columna H: a qué gasto fijo va, lo diga o no el concepto
     if(!x){ var f=fijoDeConcepto(r.concepto,D.casa.fijos); x=f?(/imprevist/i.test(f.n)?B._fondo:B[f.n]):B._otros; }
     if(r.tipo==='Gasto') x.gas+=r.imp; else x.ap+=r.imp;
     if(x===B._otros) x.L.push(r);
@@ -1942,7 +1943,7 @@ function movsFiltrados(){
   var Fl=S.fil||(S.fil={q:'',per:'p'+S.p,tipo:'',cat:'',cta:'',libro:'todos'});
   var L=[];
   if(Fl.libro!=='casa'&&Fl.libro!=='traspasos') D.movs.forEach(function(m){ L.push(m); });
-  if(Fl.libro!=='personal'&&Fl.libro!=='traspasos') D.casa.registro.forEach(function(r){ L.push({fila:r.fila,pend:r.pend,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,quien:r.quien,nota:r.concepto+(r.quien?' · '+r.quien:'')}); });
+  if(Fl.libro!=='personal'&&Fl.libro!=='traspasos') D.casa.registro.forEach(function(r){ L.push({fila:r.fila,pend:r.pend,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,quien:r.quien,fijo:r.fijo,nota:r.concepto+(r.quien?' · '+r.quien:'')}); });
   if(Fl.libro==='todos'||Fl.libro==='traspasos') (D.traspasos||[]).forEach(function(t){ L.push({fila:t.fila,pend:t.pend,libro:'traspaso',f:t.f,tipo:'Traspaso',cat:'Traspaso 🔁',cta:t.de,a:t.a,imp:t.imp,nota:(t.nota||'Traspaso')+' · '+String(t.de).replace(/^Cuenta /,'')+' → '+String(t.a).replace(/^Cuenta /,'')}); });
   if(Fl.libro==='revisar') L=L.filter(function(m){ return m.libro!=='casa'&&m.libro!=='traspaso'&&m.amb!=='Casa'&&textoDestino(m).aviso; });
   var ini='0000', fin='9999';
@@ -2068,7 +2069,9 @@ function modalEdicion(){
       '<label>Categoría</label>'+sel('em_cat',cats,x.cat)+
       '<div class="g2"><div><label>Cuenta</label>'+sel('em_cta',ctas,x.cta,function(o){return o.replace(/^Cuenta /,'');})+'</div>'+
       '<div><label>Fecha</label><input id="em_f" type="date" value="'+esc(x.f)+'"></div></div>'+
-      (casa?'<label>Quién</label>'+sel('em_quien',D.casa.personas,x.quien)+'<div class="note" style="margin:6px 0 0">Las aportaciones son de quien las hace; los gastos de la casa son de «Ambos», salvo el seguro de vida de cada uno.</div>'
+      (casa?'<label>Gasto fijo al que va</label><select id="em_fijo"><option value="">Según el concepto'+(function(){ var f=fijoDeConcepto(x.concepto,D.casa.fijos); return f?' ('+esc(limpia(f.n))+')':' (ninguno)'; })()+'</option>'+
+             D.casa.fijos.map(function(f){ return '<option value="'+esc(f.n)+'"'+(x.fijo===f.n?' selected':'')+'>'+esc(f.n)+'</option>'; }).join('')+'</select>'+
+           '<label>Quién</label>'+sel('em_quien',D.casa.personas,x.quien)+'<div class="note" style="margin:6px 0 0">Las aportaciones son de quien las hace; los gastos de la casa son de «Ambos», salvo el seguro de vida de cada uno.</div>'
            :'<label>Nota</label><input id="em_nota" value="'+esc(x.nota||'')+'">'+campoDe('em_de',x)+(x.libro==='traspaso'?'':'<p id="dest_live" style="margin:10px 0 0">'+lineaDestino(x)+'</p>'))+
     '</div>'+
     '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
@@ -2090,7 +2093,7 @@ function guardarEdicion(){
   }
   var m={f:$('#em_f').value,tipo:$('#em_tipo').value,cat:$('#em_cat').value,cta:$('#em_cta').value,imp:num($('#em_imp').value)};
   if(!(m.imp>0)) return errModal('Revisa el importe');
-  if(casa){ m.concepto=$('#em_con').value; m.quien=$('#em_quien').value; if(!m.concepto.trim()) return errModal('Falta el concepto'); }
+  if(casa){ m.concepto=$('#em_con').value; m.quien=$('#em_quien').value; m.fijo=$('#em_fijo')?$('#em_fijo').value:undefined; if(!m.concepto.trim()) return errModal('Falta el concepto'); }
   else { m.nota=$('#em_nota').value.replace(/\s*\(revisar\)/ig,''); m.per=x.per||'Raúl'; var deE=$('#em_de'); m.de=deE?(deE.value===m.cta?'':deE.value):(x.de||''); }
   boton('#em_ok','Guardando…');
   google.script.run.withSuccessHandler(function(r){

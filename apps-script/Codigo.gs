@@ -768,7 +768,7 @@ function leerCasa_() {
     h.getRange(CASA_FILA_REG, 2, ult - CASA_FILA_REG + 1, 8).getValues().forEach(function (r, i) {
       var f = iso_(r[0]); if (!f) return;
       reg.push({ fila: CASA_FILA_REG + i, f: f, concepto: txt_(r[1]), cat: txt_(r[2]), tipo: txt_(r[3]),
-                 imp: Math.round(num_(r[4]) * 100) / 100, cta: txt_(r[5]), quien: txt_(r[7]).replace('Raul', 'Raúl') });   // al céntimo, como el banco
+                 imp: Math.round(num_(r[4]) * 100) / 100, cta: txt_(r[5]), quien: txt_(r[7]).replace('Raul', 'Raúl'), fijo: txt_(r[6]) });   // H: a qué gasto fijo va, si el concepto no lo dice   // al céntimo, como el banco
     });
   }
   reg.sort(function (a, b) { return a.f < b.f ? 1 : a.f > b.f ? -1 : 0; });
@@ -1030,6 +1030,9 @@ function editarCasa(token, fila, huella, m) {
   if (TIPOS_CASA.indexOf(m.tipo) < 0) return { ok: false, error: 'Tipo no válido' };
   if (C.categorias.indexOf(m.cat) < 0 || C.cuentas.indexOf(m.cta) < 0 || C.personas.indexOf(m.quien) < 0) return { ok: false, error: 'Categoría, cuenta o persona no válida' };
   if (!texto_(m.concepto, 80)) return { ok: false, error: 'Falta el concepto' };
+  // Gasto fijo al que va (columna H): uno de la tabla de gastos fijos o vacío («según el concepto»)
+  var fijoCasa = String(m.fijo || '');
+  if (fijoCasa && !(C.fijos || []).some(function (x) { return x.n === fijoCasa; })) return { ok: false, error: 'Gasto fijo no válido' };
   var lock = LockService.getScriptLock();
   try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
   try {
@@ -1039,6 +1042,7 @@ function editarCasa(token, fila, huella, m) {
     if (huella_(r[0], r[4], r[2]) !== String(huella)) return { ok: false, error: 'La hoja ha cambiado desde que la cargaste. Recarga los datos y vuelve a intentarlo.' };
     h.getRange(fila, 2, 1, 6).setValues([[f, celda_(m.concepto, 80), m.cat, m.tipo, imp, m.cta]]);
     h.getRange(fila, 9).setValue(m.quien);
+    if (m.fijo !== undefined) h.getRange(fila, 8).setValue(fijoCasa);
     h.getRange(fila, 2).setNumberFormat('dd/mm/yyyy'); h.getRange(fila, 6).setNumberFormat('#,##0.00" €"');
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
@@ -2348,8 +2352,22 @@ function traspasoDelTexto_(texto, d, hoy) {
 function entender_(texto, d, hoy) {
   var tr = traspasoDelTexto_(texto, d, hoy);
   var it = tr ? { items: [tr], dudas: [] } : interpretarTexto_(texto, d, hoy);
-  if (it.items && it.items.length) enlazarDeudas_(it, texto, d);
+  if (it.items && it.items.length) { enlazarDeudas_(it, texto, d); regaloConPresupuesto_(it, d); }
   return it;
+}
+/** «Regalo» a secas: si la categoría de regalos elegida tiene 0 € ese mes y otra de regalos sí tiene
+ *  presupuesto (p. ej. Regalo Navidad), va a esa. Pasa por encima de lo aprendido del historial. */
+function regaloConPresupuesto_(it, d) {
+  var regalos = (d.cats || []).filter(function (c) { return /regal/i.test(c.n) && (c.b === 'variable' || c.b === 'fijo'); });
+  if (regalos.length < 2) return;
+  it.items.forEach(function (x) {
+    if (x.libro !== 'personal' || x.tipo !== 'Gasto' || !/regal/i.test(x.cat || '')) return;
+    var pres = function (n) { try { return CALC_.pres(n, x.f, d); } catch (e) { return 0; } };
+    if (pres(x.cat) > 0) return;
+    var mejor = regalos.filter(function (c) { return c.n !== x.cat && pres(c.n) > 0; })
+                       .sort(function (a, b) { return pres(b.n) - pres(a.n); })[0];
+    if (mejor) x.cat = mejor.n;
+  });
 }
 /** «Repongo 58,85 de las entradas de Nochevieja»: si la frase nombra una deuda con el ahorro (pestaña
  *  DEUDAS AHORRO), al guardar se marca como repuesta allí además de apuntar la devolución. */
@@ -3732,6 +3750,8 @@ function textoDestino(m){
   return { cifras: function (d) { cargar(JSON.parse(JSON.stringify(d))); return cifrasWidget(); },
     // a qué parte del mes va un apunte (resúmenes del atajo y de la voz): solo hacen falta categorías y ajustes
     destino: function (m, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return textoDestino(m); },
+    // presupuesto de una categoría en el mes de una fecha (el intérprete elige con él la categoría de regalos)
+    pres: function (n, f, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return presDe(n, f); },
     // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)
     mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },
     funciones: ["U", "aj", "calc", "cifrasWidget", "destinoMov", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "saldoDe", "semana", "textoDestino"] };

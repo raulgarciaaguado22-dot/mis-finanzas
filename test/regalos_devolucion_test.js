@@ -70,5 +70,22 @@ for (const hoy of ['2026-12-21', '2027-01-10']) {
     ok(txt ? txt.test(r.txt || '') && !r.aviso : av.test(r.aviso || ''), `resumen ${x.libro === 'casa' || x.libro === 'traspaso' ? x.libro : x.tipo + ' · ' + x.cat}: ${r.aviso ? '⚠️ ' + r.aviso : r.txt}`);
   });
 }
+// «Regalo» a secas va a la categoría de regalos que tenga presupuesto ese mes; y CASA: gasto fijo de la columna H
+{
+  const frase = 'regalo para mi madre 25 euros con la nomina';
+  const ene = M(dir, { hoy: '2027-01-10' }), dic = M(dir, { hoy: '2026-12-21' });
+  const ce = ene.run(`interpretar(nuevaSesion_(), ${JSON.stringify(frase)})`).items[0].cat;
+  const cd = dic.run(`interpretar(nuevaSesion_(), ${JSON.stringify(frase)})`).items[0].cat;
+  ok(ce === RN, `enero: «regalo» va a Regalo Navidad (300 €) → ${ce}`);
+  ok(cd === 'Regalos y Cumpleaños 🎁', `diciembre (ninguna tiene presupuesto): no se cambia → ${cd}`);
+  const t = ene.run(`atajoTexto(${JSON.stringify(M.claveAtajo(ene))}, ${JSON.stringify(frase)})`);
+  ok(/📂 Regalo Navidad/.test(t.texto) && /📊 Presupuesto de Regalo Navidad \(300,00 € ese mes\)/.test(t.texto), 'atajo: el resumen dice Regalo Navidad y su presupuesto');
+  const tk = dic.run('nuevaSesion_()');
+  const fila = dic.run(`leerCasa_().registro.filter(function(r){ return r.concepto==='Recibo fianza Agua'; })[0]`);
+  ok(fila && fila.fijo === 'Imprevistos 😬', 'CASA: la fianza del agua lee «Imprevistos» de la columna H');
+  const base = { f: fila.f, tipo: fila.tipo, cat: fila.cat, cta: fila.cta, imp: fila.imp, concepto: fila.concepto, quien: fila.quien };
+  const malo = dic.run(`editarCasa(${JSON.stringify(tk)}, ${fila.fila}, huella_(diaDe_('${fila.f}'), ${fila.imp}, '${fila.cat}'), ${JSON.stringify(Object.assign({}, base, { fijo: 'Inventado' }))})`);
+  ok(!malo.ok && /no válido/.test(malo.error), 'CASA: no deja poner un gasto fijo que no existe');
+}
 console.log(fallos ? fallos + ' FALLAN' : 'todo bien');
 process.exit(fallos ? 1 : 0);

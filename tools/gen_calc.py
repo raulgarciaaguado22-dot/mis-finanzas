@@ -45,6 +45,8 @@ bloque = ('// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.
  '  // Los datos pasan por JSON igual que cuando llegan a la app: las fechas de la hoja (objetos Date) se\n  // convierten en texto como allí; si no, «ocio_semanas_desde» no se compara bien y sale otro modelo de ocio.\n  return { cifras: function (d) { cargar(JSON.parse(JSON.stringify(d))); return cifrasWidget(); },\n'
  '    // a qué parte del mes va un apunte (resúmenes del atajo y de la voz): solo hacen falta categorías y ajustes\n'
  '    destino: function (m, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return textoDestino(m); },\n'
+ '    // presupuesto de una categoría en el mes de una fecha (el intérprete elige con él la categoría de regalos)\n'
+ '    pres: function (n, f, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return presDe(n, f); },\n'
  '    // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)\n'
  '    mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },\n'
  '    funciones: ' + str(sorted(hechas)).replace("'", '"') + ' };\n'
