@@ -1,7 +1,7 @@
 // Devolución «Repone: …» de una deuda con el ahorro: debe gastar el presupuesto de regalos del mes, no el ocio.
 // Uso: node test/regalos_devolucion_test.js /ruta/datos (trabaja sobre una copia en memoria; no toca tus datos)
 const M = require('./gas_mock'), dir = process.argv[2] || '/home/claude/data';
-const CAT = 'Regalos y Cumpleaños 🎁';
+const CAT = 'Regalo Navidad 🎄';
 const G = M(dir, { hoy: '2026-12-20', transformarCodigo: s => s.replace('return { cifras: function',
   'return { calc: function (p) { return calc(p); }, cargar: function (d) { cargar(JSON.parse(JSON.stringify(d))); }, perIdx: perIdx, perActual: function () { return PER[perIdx(hoy)]; }, cifras: function') });
 const K = M.claveAtajo(G);
