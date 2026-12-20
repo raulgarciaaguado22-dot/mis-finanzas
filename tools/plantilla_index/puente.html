@@ -1,0 +1,115 @@
+/* ═══ Puente con la hoja de cálculo ═══════════════════════════════
+   Imita la interfaz de google.script.run, pero por fetch contra la
+   aplicación web de Apps Script. Se envía como text/plain a propósito:
+   así el navegador no hace petición previa y no hay líos de CORS. */
+/* Dirección de tu servidor (Apps Script). Va incluida para que no tengas que
+   pegarla en cada dispositivo. Sin tu contraseña no sirve para nada. */
+var API_DEF = 'https://script.google.com/macros/s/AKfycbxwwoXymzEF0fCS0EtC_SubjhOr4t3RtWvitRBkOndDva_112iqvTuvZjEBXgtbmtXs-g/exec';
+var API_URL = API_DEF;
+try { API_URL = localStorage.getItem('apiUrl') || API_DEF; } catch (e) {}
+
+
+function apiLlamar(fn, args){
+  if (!API_URL) return Promise.reject(new Error('Falta la dirección del servidor'));
+  var ctl = ('AbortController' in window) ? new AbortController() : null;
+  var reloj = ctl ? setTimeout(function(){ ctl.abort(); }, 45000) : null;
+  return fetch(API_URL, {
+    method: 'POST', redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ fn: fn, args: args }),
+    signal: ctl ? ctl.signal : undefined
+  }).catch(function(e){
+    if (e && e.name === 'AbortError') throw new Error('El servidor ha tardado demasiado. Inténtalo otra vez.');
+    throw e;
+  }).then(function(r){
+    if (reloj) clearTimeout(reloj);
+    if (!r.ok) throw new Error('El servidor ha respondido ' + r.status);
+    return r.text();
+  }).then(function(txt){
+    try { return JSON.parse(txt); }
+    catch (e) {
+      if (/accounts\.google\.com|iniciar sesión|Sign in/i.test(txt))
+        throw new Error('La aplicación web pide iniciar sesión. Vuelve a implementarla con "Quién tiene acceso: Cualquier persona".');
+      throw new Error('El servidor no ha devuelto datos legibles');
+    }
+  });
+}
+
+function nuevoRun(){
+  /* Cualquier nombre de funci\u00f3n se reenv\u00eda al servidor; la lista de lo
+     que se permite la decide el propio servidor, no esta p\u00e1gina. */
+  var ok = null, ko = null, proxy;
+  var base = {
+    withSuccessHandler: function(f){ ok = f; return proxy; },
+    withFailureHandler: function(f){ ko = f; return proxy; }
+  };
+  proxy = new Proxy(base, { get: function(o, k){
+    if (k in o) return o[k];
+    if (typeof k !== 'string') return undefined;
+    return function(){
+      var args = Array.prototype.slice.call(arguments);
+      apiLlamar(k, args).then(function(r){ if (ok) ok(r); })
+        .catch(function(e){ if (ko) ko(e); else console.error(e); });
+    };
+  }});
+  return proxy;
+}
+window.google = { script: { get run(){ return nuevoRun(); } } };
+
+/* ═══ Pantalla de configuración del servidor ══════════════════════ */
+function pintarConfig(msg, tipo, intento){
+  var col = tipo === 'ok' ? 'ok' : 'bad';
+  var valor = String(intento || API_URL || '').replace(/["<>]/g, '');
+  var valida = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(valor);
+  document.querySelector('#app').innerHTML =
+    '<div class="centro"><div style="width:100%;max-width:380px">' +
+      '<div style="text-align:center;font-size:40px">🔌</div>' +
+      '<h2 style="text-align:center;margin:6px 0 2px">Conectar con tu hoja</h2>' +
+      '<p class="lbl" style="text-align:center;margin:0 0 18px">Solo hay que hacerlo una vez en este dispositivo</p>' +
+      '<div class="card">' +
+        '<label>Dirección de la aplicación web</label>' +
+        '<input id="c_url" placeholder="https://script.google.com/macros/s/.../exec" value="' + valor + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+        '<p class="note">La copiaste al implementar el script en Apps Script. Termina en <b>/exec</b>.</p>' +
+        (msg ? '<p class="' + col + '" style="font-size:13px;margin:12px 0 0">' + msg + '</p>' : '') +
+        (intento && tipo !== 'ok' && valida
+          ? '<p style="margin:14px 0 0"><a href="' + valor + '?api=1" target="_blank" rel="noopener" style="color:var(--acc);font-size:15px;font-weight:600">🔎 Abrir la prueba en una pestaña nueva</a></p>' +
+            '<p class="note">Ahí verás una de estas tres cosas:<br>' +
+            '• Un texto que empieza por <b>{"ok":true</b> → el servidor está bien.<br>' +
+            '• Una página para <b>iniciar sesión en Google</b> → el acceso no está en <b>Cualquier usuario</b>.<br>' +
+            '• Otra cosa → haz una captura y mándamela.</p>'
+          : '') +
+        '<button class="btn" id="c_probar">Probar y guardar</button>' +
+      '</div></div></div>';
+  document.querySelector('#c_probar').onclick = function(){
+    var bruto = document.querySelector('#c_url').value.replace(/\s+/g, '');
+    var hallada = bruto.match(/https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec/);
+    var u = hallada ? hallada[0] : (bruto || API_DEF);
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))
+      return pintarConfig('Esa dirección no tiene la forma correcta. Debe empezar por https://script.google.com/macros/s/ y terminar en /exec', null, u);
+    var b = document.querySelector('#c_probar'); b.disabled = true; b.textContent = 'Probando…';
+    fetch(u + '?api=1', { redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
+      .then(function(r){ return r.text(); })
+      .then(function(t){
+        var d;
+        try { d = JSON.parse(t); } catch (e) {
+          throw new Error('El servidor no ha contestado como se esperaba. Revisa que lo implementaste como <b>Aplicación web</b> con acceso para <b>Cualquier usuario</b> (la opción que no dice «con cuenta de Google»).');
+        }
+        if (!d.ok) throw new Error('El servidor ha contestado con un error.');
+        if (!d.version || d.version < 4) throw new Error('Contesta una versión antigua del código. En Apps Script vuelve a implementar eligiendo <b>Versión: Nueva versión</b>.');
+        if (!d.configurado) throw new Error('La conexión funciona, pero falta crear tu usuario: ejecuta <b>configurarAcceso</b> en Apps Script.');
+        API_URL = u;
+        try { localStorage.setItem('apiUrl', u); } catch (e) {}
+        pintarLogin();
+      })
+      .catch(function(e){
+        var m = e.message || '';
+        if (/load failed|failed to fetch|networkerror/i.test(m))
+          m = 'Google no ha dejado leer la respuesta. Casi siempre es que el acceso no está en <b>Cualquier usuario</b>, o que se implementó una versión antigua.';
+        pintarConfig('No se ha podido conectar. ' + m, null, u);
+      });
+  };
+  document.querySelector('#c_url').focus();
+}
+</script>
+<script>
+"use strict";
