@@ -1664,7 +1664,7 @@ function vCasa(){
      '<div class="line"><div class="n"><b>Cobrados</b><small>se marca con el botón o al apuntar el gasto</small></div><div class="v"><b>'+cobr+' de '+deb.length+'</b></div></div>';
   h+=RC.map(function(x){ return reciboHTML(x); }).join('');
   h+='<div class="line"><div class="n"><b>Total aportado</b><small>objetivo '+eur(tD)+' · de nómina a nómina</small></div>'+
-     '<div class="v"><b>'+eur(tA)+'</b><br><small class="'+(fR+fP<0.05?'ok':RC.some(function(x){ return x.toca; })?'warn':'mut')+'">'+(fR+fP<0.05?'completo':!RC.some(function(x){ return x.toca; })?(S.cm>hoy.slice(0,7)?'aún no ha empezado':'mes cerrado'):'faltan '+[fR?'Raúl '+eur(fR):'',fP?'Paula '+eur(fP):''].filter(Boolean).join(' · '))+'</small></div></div></div>'+avisosHTML()+
+     '<div class="v"><b>'+eur(tA)+'</b><br><small class="'+(fR+fP<0.05?'ok':RC.some(function(x){ return x.toca; })?'warn':'mut')+'">'+(fR+fP<0.05?'completo':!RC.some(function(x){ return x.toca; })?(S.cm>hoy.slice(0,7)?'aún no ha empezado':'mes cerrado'):'faltan '+[fR?'Raúl '+eur(fR):'',fP?'Paula '+eur(fP):''].filter(Boolean).join(' · '))+'</small></div></div></div>'+
      '<button class="btn sec" id="nuevoFijo">＋ Añadir gasto fijo</button>';
 
   h+='</div><div>';
@@ -2490,6 +2490,7 @@ function modal(){
         [['auto','🌓 Automático'],['light','☀️ Claro'],['dark','🌙 Noche']].map(function(o){
           return '<button data-tema="'+o[0]+'" class="'+(temaPreferido()===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join('')+'</div>'+
       '<div class="note">Automático sigue al modo claro u oscuro de tu iPhone o Mac. La sesión se cierra sola a los 15 minutos sin usarla.</div>'+
+      avisosHTML()+
       '<button class="btn sec" id="btnSalir">Cerrar sesión en este dispositivo</button>'+
       '<button class="btn sec" id="btnSalirTodos">Cerrar sesión en todos los dispositivos</button>'+
       '<button class="btn sec" id="btnSeguridad">\ud83d\udd12 Seguridad</button>'+
