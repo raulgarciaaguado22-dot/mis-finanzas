@@ -24,6 +24,7 @@ module.exports = function (dir, opciones) {
       const R = {
         getValues: () => { const o = []; for (let i = 0; i < nr; i++) { const f = []; for (let j = 0; j < nc; j++) f.push(celda(r + i, c + j)); o.push(f); } return o; },
         getValue: () => celda(r, c),
+        getSheet: () => ({ getName: () => nombre }),
         getFormulas: () => R.getValues().map(f => f.map(() => '')),
         getFormulasR1C1: () => R.getValues().map(f => f.map(() => '')),
         setValues: v => { v.forEach((f, i) => f.forEach((x, j) => poner(r + i, c + j, x))); return R; },
@@ -49,6 +50,8 @@ module.exports = function (dir, opciones) {
       insertRowsBefore: (r, n) => { for (let i = 0; i < n; i++) filas.splice(r - 1, 0, []); escrito.push({ hoja: nombre, insertar: r, n: n }); },
       insertRowBefore: r => { filas.splice(r - 1, 0, []); escrito.push({ hoja: nombre, insertar: r, n: 1 }); },
       deleteRow: r => { filas.splice(r - 1, 1); escrito.push({ hoja: nombre, borrar: r }); },
+      appendRow: v => { const r = ultFila() + 1; while (filas.length < r) filas.push([]); filas[r - 1] = v.slice(); escrito.push({ hoja: nombre, fila: r, anadir: true }); },
+      getName: () => nombre,
       deleteRows: (r, n) => { filas.splice(r - 1, n); escrito.push({ hoja: nombre, borrar: r, n: n }); },
       setFrozenRows: () => {}, setColumnWidth: () => {}, setColumnWidths: () => {}, hideSheet: () => {}
     };

@@ -649,6 +649,7 @@ function datosTodo(token) {
   try { lock.waitLock(20000); } catch (e) {}
   try {
     var d = leerTodo_();
+    escribirSaldosHoy_(d);          // SALDOS!J: el saldo de hoy según tus apuntes, para verlo también en la hoja
     guardarContexto_(d);            // el atajo y el asistente sin IA quedan listos y rápidos
     recalcularWidget_(d);           // y el widget del iPhone con las cifras exactas, aunque la app sea una versión antigua
     return { ok: true, d: d };
@@ -696,14 +697,17 @@ function leerTodo_() {
   periodos.sort(function (a, b) { return a.ini < b.ini ? -1 : 1; });
   if (periodos.length && asegurarPeriodos_(periodos)) return leerTodo_();
 
+  var casaL = leerCasa_(), trasL = leerTraspasos_();
+  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efectosDe_(movs, casaL.registro, trasL));
+
   return {
     ajustes: aj, cats: cats, saldos: saldos, movs: movs, periodos: periodos,
     deudasAhorro: leerDeudasAhorro_(),
-    traspasos: leerTraspasos_(),
+    traspasos: trasL,
     cuentas: listaCol_('LISTAS', 4),
     ambitos: listaCol_('LISTAS', 5),
     personas: listaCol_('LISTAS', 6),
-    casa: leerCasa_(),
+    casa: casaL,
     patrimonio: leerPatrimonio_(),
     bancos: agruparBancos_(saldos),
     agenteClave: agenteClave_(aj),
@@ -1224,7 +1228,9 @@ function saldosAutoActivo_() {
 }
 /** Aplica [{c, v, f}] a SALDOS. Devuelve [{cuenta, antes, despues}]. */
 function saldosAplicar_(efs) {
-  if (!efs || !efs.length || !saldosAutoActivo_()) return [];
+  if (!efs || !efs.length) return [];
+  if (saldosCalcOn_(ajustesHoja_())) return saldosTrasCambio_(efs);
+  if (!saldosAutoActivo_()) return [];
   var lock = LockService.getScriptLock();
   try { lock.waitLock(20000); } catch (e) { return []; }
   try {
@@ -1244,6 +1250,83 @@ function saldosAplicar_(efs) {
     SpreadsheetApp.flush();
     return out;
   } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/* ═══ Saldos calculados con tus apuntes ═══
+   Con «saldos_calculados = SI» en AJUSTES, la columna D de SALDOS es el SALDO DE PARTIDA: lo que había al
+   empezar el día de la columna E (la última vez que se comprobó con el banco). El saldo de hoy se calcula
+   siempre: partida + todo lo apuntado desde ese día (movimientos personales, libro de la casa y traspasos),
+   venga de la app, del atajo, de la voz o escrito a mano en la hoja. Nada se suma ni se resta en la hoja,
+   así que no se puede descuadrar por un apunte hecho a mano. La columna J enseña el saldo de hoy. */
+/** AJUSTES leídos de la hoja en esta ejecución (nunca de la caché: un interruptor no puede llegar tarde). */
+function ajustesHoja_() {
+  if (!AJ_SALDOS_) { AJ_SALDOS_ = {}; try { datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) AJ_SALDOS_[txt_(r[0])] = r[1]; }); } catch (e) {} }
+  return AJ_SALDOS_;
+}
+function saldosCalcOn_(aj) { return txt_((aj || {}).saldos_calculados).toUpperCase() === 'SI'; }
+function efectosDe_(movs, casaReg, tras) {
+  var out = [];
+  (movs || []).forEach(function (m) { efectosMov_(m).forEach(function (e) { out.push(e); }); });
+  (casaReg || []).forEach(function (r) { efectosCasa_(r).forEach(function (e) { out.push(e); }); });
+  (tras || []).forEach(function (t) { if (t.de && t.a && t.imp) out.push({ c: t.de, v: -t.imp, f: t.f }, { c: t.a, v: t.imp, f: t.f }); });
+  return out;
+}
+/** Lo apuntado en una cuenta desde una fecha (incluida). */
+function sumaDesde_(efs, cuenta, desde) {
+  var d = 0; efs.forEach(function (e) { if (e.c === cuenta && (!desde || e.f >= desde)) d += e.v; });
+  return Math.round(d * 100) / 100;
+}
+function aplicarCalculo_(saldos, efs) {
+  saldos.forEach(function (s) { s.base = s.imp; s.apuntes = sumaDesde_(efs, s.n, s.fecha); s.imp = Math.round((s.base + s.apuntes) * 100) / 100; s.calc = true; });
+}
+/** SALDOS!J = saldo de hoy según los apuntes (solo para verlo en la hoja; la app lo calcula ella). */
+function escribirSaldosHoy_(d) {
+  try {
+    if (!saldosCalcOn_(d.ajustes)) return;
+    var h = hoja_('SALDOS'), v = datos_('SALDOS'), col = [];
+    v.forEach(function (r) { var s = d.saldos.filter(function (x) { return x.n === txt_(r[0]); })[0]; col.push([s ? s.imp : '']); });
+    if (txt_(h.getRange(1, 10).getValue()) !== 'Saldo hoy (según tus apuntes)') h.getRange(1, 10).setValue('Saldo hoy (según tus apuntes)');
+    if (col.length) h.getRange(2, 10, col.length, 1).setValues(col).setNumberFormat('#,##0.00" €"');
+  } catch (e) {}
+}
+/** Tras guardar, editar o borrar un apunte: no se toca la columna D. Devuelve cómo quedan las cuentas
+ *  afectadas, marca «al día» y quita el aviso de descuadre si ahora cuadra con el banco. */
+function saldosTrasCambio_(efs) {
+  var d = leerTodo_(), out = [], hoyF = d.hoy, h = hoja_('SALDOS'), v = datos_('SALDOS');
+  var porCta = {}; efs.forEach(function (e) { porCta[e.c] = Math.round(((porCta[e.c] || 0) + e.v) * 100) / 100; });
+  d.saldos.forEach(function (s) {
+    if (!(s.n in porCta)) return;
+    var i = -1; v.forEach(function (r, k) { if (txt_(r[0]) === s.n) i = k; }); if (i < 0) return;
+    h.getRange(i + 2, 7).setValue(hoyF);
+    if (txt_(v[i][7]) !== '' && Math.abs(s.imp - num_(v[i][7])) < 0.005) h.getRange(i + 2, 8, 1, 2).setValues([['', '']]);
+    var delta = s.fecha ? efs.filter(function (e) { return e.c === s.n && e.f >= s.fecha; }).reduce(function (a, e) { return a + e.v; }, 0) : porCta[s.n];
+    out.push({ cuenta: s.n, antes: Math.round((s.imp - delta) * 100) / 100, despues: s.imp });
+  });
+  escribirSaldosHoy_(d);
+  SpreadsheetApp.flush();
+  return out;
+}
+/** UNA VEZ, desde el editor: activa los saldos calculados sin cambiar ninguna cifra de hoy.
+ *  Para cada cuenta, partida = saldo actual − lo apuntado desde su fecha; así el saldo calculado
+ *  sale exactamente el mismo que ahora. Escribe el resultado en el registro de ejecución. */
+function activarSaldosCalculados() {
+  var d = leerTodo_();
+  if (saldosCalcOn_(d.ajustes)) { console.log('Ya estaban activados.'); return; }
+  var efs = efectosDe_(d.movs, d.casa.registro, d.traspasos), h = hoja_('SALDOS'), v = datos_('SALDOS'), antes = {};
+  v.forEach(function (r, i) {
+    var n = txt_(r[0]); if (!n) return;
+    var hoyS = num_(r[3]), f = iso_(r[4]), base = Math.round((hoyS - sumaDesde_(efs, n, f)) * 100) / 100;
+    antes[n] = hoyS;
+    h.getRange(i + 2, 4).setValue(base).setNumberFormat('#,##0.00" €"');
+  });
+  h.getRange(1, 4, 1, 2).setValues([['Saldo de partida (al empezar el día de la fecha)', 'Fecha (comprobado con el banco)']]);
+  AJ_SALDOS_ = null; olvidarContexto_();
+  hoja_('AJUSTES').appendRow(['saldos_calculados', 'SI', 'SI: el saldo de cada cuenta se calcula con tus apuntes desde su saldo de partida (SALDOS D-E). Nada se suma a mano']);
+  SpreadsheetApp.flush();
+  var d2 = leerTodo_(), mal = 0;
+  d2.saldos.forEach(function (s) { var ok = Math.abs(s.imp - antes[s.n]) < 0.005; if (!ok) mal++; console.log((ok ? '✓ ' : '✗ ') + s.n + ': antes ' + antes[s.n] + ' · ahora ' + s.imp + ' (partida ' + s.base + ' + apuntes ' + s.apuntes + ')'); });
+  escribirSaldosHoy_(d2);
+  console.log(mal ? '⚠️ ' + mal + ' cuentas cambian: revisa' : 'Saldos calculados activados: ninguna cifra ha cambiado.');
 }
 
 /** Si quedan menos de 90 días de periodos en CONFIG, añade 12 más (del 28 al 27, como los de siempre).
@@ -1328,12 +1411,16 @@ function guardarSaldo(token, cuenta, importe, fechaIso, forzar) {
   var res = null;
   try {
     var h = hoja_('SALDOS'), v = datos_('SALDOS');
+    var dC = leerTodo_(), calc = saldosCalcOn_(dC.ajustes), efsC = calc ? efectosDe_(dC.movs, dC.casa.registro, dC.traspasos) : [];
     for (var i = 0; i < v.length; i++) {
       if (txt_(v[i][0]) !== txt_(cuenta)) continue;
-      var app = num_(v[i][3]), dif = Math.round((app - imp) * 100) / 100, vivo = !!txt_(v[i][6]);
+      var sC = dC.saldos.filter(function (x) { return x.n === txt_(cuenta); })[0];
+      var app = calc && sC ? sC.imp : num_(v[i][3]), dif = Math.round((app - imp) * 100) / 100, vivo = !!txt_(v[i][6]);
+      // con saldos calculados se guarda la PARTIDA: lo del banco menos lo ya apuntado desde esa fecha
+      var guardar = calc ? Math.round((imp - sumaDesde_(efsC, txt_(cuenta), iso_(f))) * 100) / 100 : imp;
       if (txt_(h.getRange(1, 8).getValue()) === '') h.getRange(1, 8, 1, 2).setValues([['Saldo del banco (si no cuadra)', 'Visto el']]);
       if (forzar === true || !vivo || Math.abs(dif) < 0.005) {
-        h.getRange(i + 2, 4, 1, 2).setValues([[imp, f]]);
+        h.getRange(i + 2, 4, 1, 2).setValues([[guardar, f]]);
         h.getRange(i + 2, 4).setNumberFormat('#,##0.00" €"'); h.getRange(i + 2, 5).setNumberFormat('dd/mm/yyyy');
         h.getRange(i + 2, 7).setValue(Math.abs(dif) < 0.005 && vivo ? Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') : '');
         h.getRange(i + 2, 8, 1, 2).setValues([['', '']]);
@@ -1351,6 +1438,7 @@ function guardarSaldo(token, cuenta, importe, fechaIso, forzar) {
   } finally { try { lock.releaseLock(); } catch (e) {} }
   if (!res) return { ok: false, error: 'Esa cuenta no existe en SALDOS' };
   res.d = leerTodo_();
+  escribirSaldosHoy_(res.d);
   return res;
 }
 
@@ -2890,6 +2978,8 @@ function onEdit(e) {
   try {
     CacheService.getScriptCache().remove(CTX_INTERP_);
     PropertiesService.getScriptProperties().setProperty('ult_edicion_hoja', String(Date.now()));
+    var n = e && e.range ? e.range.getSheet().getName() : '';
+    if (/^(MOVIMIENTOS|CASA|TRASPASOS|SALDOS)$/.test(n)) escribirSaldosHoy_(leerTodo_());   // saldo de hoy al momento
   } catch (err) {}
 }
 /** La app pregunta si la hoja ha cambiado a mano desde que cargó los datos (ms). Barato: no lee la hoja. */

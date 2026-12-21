@@ -68,13 +68,13 @@ with sync_playwright() as p:
     ok(llam == ['guardarPresupuesto'], 'el presupuesto recarga más de la cuenta: ' + str(llam))
     # Traspaso con el asistente, doble pulsación = uno solo, y luego se puede corregir
     num = lambda v: v if isinstance(v, (int, float)) else float(str(v).replace('€', '').replace('.', '').replace(',', '.').strip())
-    nom0 = num({r[0]: r[3] for r in hojas()['SALDOS'][1:]}['Cuenta Nomina ING'])
+    nom0 = pg.evaluate("saldoDe('Cuenta Nomina ING').imp")   # lo que enseña la app (sirve con saldos calculados o no)
     pg.evaluate("S.asisItems=[{libro:'traspaso',f:hoy,imp:20,origen:'Cuenta Nomina ING',destino:'Cuenta NoCuenta ING',nota:'prueba'}];confirmarAsis()"); pg.wait_for_timeout(1500)
     pg.evaluate("S.asisItems=[{libro:'traspaso',f:hoy,imp:20,origen:'Cuenta Nomina ING',destino:'Cuenta NoCuenta ING',nota:'prueba'}];confirmarAsis()"); pg.wait_for_timeout(1500)
     H = hojas(); tr = [r for r in H['TRASPASOS'][1:] if r and r[4:5] == ['prueba']]
     ok(len(tr) == 1, 'la doble pulsación apunta el traspaso %d veces' % len(tr))
-    sal = {r[0]: r[3] for r in H['SALDOS'][1:]}
-    ok(abs(num(sal['Cuenta Nomina ING']) - (nom0 - 20)) < 0.001, 'el traspaso no mueve la Nómina: ' + str(sal['Cuenta Nomina ING']))
+    nom1 = pg.evaluate("saldoDe('Cuenta Nomina ING').imp")
+    ok(abs(nom1 - (nom0 - 20)) < 0.001, 'el traspaso no mueve la Nómina: %s → %s' % (nom0, nom1))
     # Descuadre: el banco dice 7,77 menos en la NoCuenta → sale el aviso con la diferencia
     pg.evaluate("cargar()"); pg.wait_for_timeout(2500)
     noc = pg.evaluate("saldoDe('Cuenta NoCuenta ING').imp")

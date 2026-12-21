@@ -1646,8 +1646,12 @@ function vAhorro(){
   var fechaS=ctas.reduce(function(f,x){ return x.fecha>f?x.fecha:f; },'');
 
   var h='<div class="card hero"><div class="lbl">🐷 Ahorro real hoy</div><div class="big">'+eur(real)+'</div>'+
-    '<div class="lbl">Saldos de tus cuentas de ahorro'+(fechaS?' a '+dmy(fechaS):'')+' · toca una para actualizarla</div>'+
-    ctas.map(function(c){ return '<div class="env" data-saldo="'+esc(c.n)+'"><div class="h"><b>'+esc(c.n.replace(/^Cuenta /,''))+'</b><span>'+eur(c.imp)+'</span></div></div>'; }).join('')+'</div>';
+    (ctas.some(function(c){ return c.calc; })
+      ?'<div class="lbl">Se calculan solos con tus apuntes · toca una para poner lo que dice el banco y comprobarla</div>'
+      :'<div class="lbl">Saldos de tus cuentas de ahorro'+(fechaS?' a '+dmy(fechaS):'')+' · toca una para actualizarla</div>')+
+    ctas.map(function(c){ return '<div class="env" data-saldo="'+esc(c.n)+'"><div class="h"><b>'+esc(c.n.replace(/^Cuenta /,''))+'</b><span>'+eur(c.imp)+'</span></div>'+
+      (c.calc?'<small class="mut">comprobado con el banco el '+dmy(c.fecha)+(Math.abs(c.apuntes||0)>0.004?' · '+(c.apuntes>0?'+':'−')+eur(Math.abs(c.apuntes))+' apuntado desde entonces':' · sin apuntes desde entonces')+'</small>':'')+
+      (c.calc&&c.banco!==null&&c.banco!==undefined&&Math.abs(c.banco-c.imp)>0.004?'<small class="warn"> · el banco dice '+eur(c.banco)+': en Inicio tienes qué apunte puede faltar o sobrar</small>':'')+'</div>'; }).join('')+'</div>';
 
   h+='<div class="cols"><div>';
   if(tr) h+='<h1>📈 Trade Republic por dentro</h1><div class="card">'+
