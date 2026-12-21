@@ -530,6 +530,9 @@ function apiFunciones_() {
     datosTodo: datosTodo,
     guardarMovimientos: guardarMovimientos,
     guardarCasa: guardarCasa,
+    cobrarRecibo: cobrarRecibo,
+    avisosActivar: avisosActivar,
+    avisosProbar: avisosProbar,
     guardarWidget: guardarWidget,
     guardarPresupuesto: guardarPresupuesto,
     guardarSaldo: guardarSaldo,
@@ -712,6 +715,7 @@ function leerTodo_() {
     bancos: agruparBancos_(saldos),
     agenteClave: agenteClave_(aj),
     walletPend: walletPend_(),
+    avisoClave: avisoClave_().pub,
     editado: parseInt(PropertiesService.getScriptProperties().getProperty('ult_edicion_hoja') || '0', 10),
     hoy: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')
   };
@@ -1114,6 +1118,171 @@ function guardarCasa(token, lista) {
   var movC = saldosAplicar_([].concat.apply([], filas.map(function (r) { return efectosCasa_({ f: r[0], tipo: r[3], cta: r[5], imp: r[4] }); })));
   widgetTrasApunte_(lista, 'casa');
   return { ok: true, n: filas.length, saldos: movC, d: datosFinal_() };
+}
+
+/** «Marcar como cobrado»: apunta el gasto del recibo en el libro de la casa. Si ese recibo ya tiene
+ *  un gasto ese mes no apunta otro (doble toque, o ya apuntado con el atajo). */
+function cobrarRecibo(token, nombre, fecha, importe) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var f = fechaValida_(fecha), imp = importe_(importe);
+  if (!f) return { ok: false, error: 'Fecha no válida' };
+  if (!imp || imp < 0 || /^\s*-/.test(String(importe))) return { ok: false, error: 'Importe no válido' };
+  var iso = iso_(f), lock = LockService.getScriptLock();
+  try { lock.waitLock(30000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  try {
+    var d = leerTodo_();
+    if (iso > d.hoy) return { ok: false, error: 'Ese día aún no ha llegado' };
+    var x = CALC_.recibos(d, iso.slice(0, 7)).filter(function (q) { return q.n === String(nombre) && q.recibo; })[0];
+    if (!x) return { ok: false, error: 'Ese recibo no existe' };
+    if (x.estado === 'cobrado') return { ok: false, error: 'Ya estaba cobrado ese mes: ' + eur_(x.pag) + ' el ' + x.fecha.split('-').reverse().join('/') };
+    var r = guardarCasa(token, [{ f: iso, concepto: x.n, cat: 'Gasto Casa', tipo: 'Gasto', imp: imp, cta: x.f.ctaPago,
+                                  quien: x.debeR && x.debeP ? 'Ambos' : x.debeP ? 'Paula' : 'Raúl' }]);
+    if (r.ok) registrar_('Recibo cobrado', x.n + ' · ' + eur_(imp) + ' · ' + iso, '');
+    return r;
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+/* ── Avisos de recibos ───────────────────────────────────────
+   avisoRecibosDiario la ejecuta un activador cada mañana. Envía una notificación a los dispositivos que
+   Raúl haya activado (Web Push, cifrada para cada uno) y, si no llega a ninguno, un correo.
+   Las claves y los dispositivos se guardan en las propiedades del script, nunca en el código ni en la hoja. */
+function avisoRecibosDiario() {
+  var p = PropertiesService.getScriptProperties(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (p.getProperty('AVISO_DIA') === hoy) return;          // una vez al día, aunque se ejecute dos
+  var L = CALC_.avisos(leerTodo_());
+  p.setProperty('AVISO_DIA', hoy);
+  L.forEach(function (a) {
+    if (avisoEnviar_(a)) return;
+    var para = correoAvisos_();
+    if (para) MailApp.sendEmail({ to: para, name: 'Mis Finanzas', subject: '🏡 ' + a.t, body: a.b + '.\n\nhttps://raulgarciaaguado22-dot.github.io/mis-finanzas/\n\n— Mis Finanzas' });
+  });
+  console.log('avisos de recibos: ' + L.length);
+}
+function avisosActivar(token, s) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  s = s || {}; var k = s.keys || {}, url = String(s.endpoint || '');
+  // solo los servicios de notificaciones de Apple, Google, Mozilla y Microsoft
+  if (url.length > 1000 || !/^https:\/\/(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)\/[^\s]+$/.test(url)) return { ok: false, error: 'Este navegador no admite avisos' };
+  try { if (deB64_(k.p256dh).length !== 65 || deB64_(k.auth).length !== 16) throw 0; p256Punto_(deB64_(k.p256dh)); } catch (e) { return { ok: false, error: 'Dispositivo no válido' }; }
+  var L = avisoSubs_().filter(function (x) { return x.u !== url; });
+  L.push({ u: url, k: String(k.p256dh), a: String(k.auth) });
+  avisoGuardar_(L.slice(-6));
+  registrar_('Avisos de recibos activados', L.length + ' dispositivo(s)', '');
+  return { ok: true };
+}
+function avisosProbar(token) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  return avisoEnviar_({ t: 'Mis Finanzas', b: 'Los avisos de recibos funcionan en este dispositivo' }) ? { ok: true } : { ok: false, error: 'No ha llegado a ningún dispositivo. Quítalos y vuelve a activarlos' };
+}
+function avisoSubs_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('AVISO_SUBS') || '[]'); } catch (e) { return []; } }
+function avisoGuardar_(L) { PropertiesService.getScriptProperties().setProperty('AVISO_SUBS', JSON.stringify(L)); }
+/** Envía a todos los dispositivos; quita los que ya no existen. Devuelve cuántos lo han aceptado. */
+function avisoEnviar_(a) {
+  var n = 0, L = avisoSubs_(), quedan = L.filter(function (s) {
+    try {
+      var c = UrlFetchApp.fetch(s.u, { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
+        headers: { TTL: '43200', Urgency: 'high', 'Content-Encoding': 'aes128gcm', Authorization: vapid_(s.u) },
+        payload: conSigno_(cifrarAviso_(JSON.stringify(a), s)) }).getResponseCode();
+      if (c >= 200 && c < 300) n++; else console.error('aviso: respuesta ' + c);
+      return c !== 404 && c !== 410;
+    } catch (e) { console.error('aviso: ' + e.message); return true; }
+  });
+  if (quedan.length !== L.length) avisoGuardar_(quedan);
+  return n;
+}
+function avisoClave_() {
+  var p = PropertiesService.getScriptProperties(), g = p.getProperty('AVISO_CLAVE');
+  if (g) return JSON.parse(g);
+  var d = azar_(32), k = { priv: aB64_(d), pub: aB64_(p256Bytes_(p256Por_(aNum_(d), P256_.G))) };
+  p.setProperty('AVISO_CLAVE', JSON.stringify(k));
+  return k;
+}
+function vapid_(url) {
+  var K = avisoClave_(), t = function (o) { return aB64_(utf8_(JSON.stringify(o))); };
+  var m = t({ typ: 'JWT', alg: 'ES256' }) + '.' + t({ aud: url.match(/^https:\/\/[^\/]+/)[0], exp: Math.floor(Date.now() / 1000) + 43200, sub: 'https://raulgarciaaguado22-dot.github.io/mis-finanzas/' });
+  return 'vapid t=' + m + '.' + aB64_(firmar_(utf8_(m), deB64_(K.priv))) + ', k=' + K.pub;
+}
+// Bytes 0-255 ↔ los bytes con signo de Apps Script, base64 para web y números grandes
+function sinSigno_(b) { return b.map(function (x) { return x & 255; }); }
+function conSigno_(b) { return b.map(function (x) { return x > 127 ? x - 256 : x; }); }
+function utf8_(s) { return sinSigno_(Utilities.newBlob(s).getBytes()); }
+function aB64_(b) { return Utilities.base64Encode(conSigno_(b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function deB64_(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, ''); while (s.length % 4) s += '='; return sinSigno_(Utilities.base64Decode(s)); }
+function hmac_(clave, b) { return sinSigno_(Utilities.computeHmacSha256Signature(conSigno_(b), conSigno_(clave))); }
+function azar_(n) { return sinSigno_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())).slice(0, n); }
+function aNum_(b) { return BigInt('0x' + b.map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('')); }
+function deNum_(n, l) { var h = n.toString(16), o = []; while (h.length < l * 2) h = '0' + h; for (var i = 0; i < h.length; i += 2) o.push(parseInt(h.substr(i, 2), 16)); return o; }
+// Curva P-256 (la que exigen las notificaciones web; Apps Script no la trae)
+var P256_ = (function () {
+  var p = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
+  return { p: p, a: p - BigInt(3), b: BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'),
+    n: BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+    G: [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')] };
+})();
+function mod_(x, m) { var r = x % m; return r < BigInt(0) ? r + m : r; }
+function inv_(x, m) { var a = mod_(x, m), b = m, u = BigInt(1), v = BigInt(0), q, t; while (a > BigInt(1)) { q = b / a; t = b - q * a; b = a; a = t; t = v - q * u; v = u; u = t; } return mod_(u, m); }
+function p256Suma_(A, B) {
+  if (!A) return B; if (!B) return A;
+  var p = P256_.p, l;
+  if (A[0] === B[0]) { if (mod_(A[1] + B[1], p) === BigInt(0)) return null; l = (BigInt(3) * A[0] * A[0] + P256_.a) * inv_(BigInt(2) * A[1], p); }
+  else l = (B[1] - A[1]) * inv_(B[0] - A[0], p);
+  l = mod_(l, p); var x = mod_(l * l - A[0] - B[0], p);
+  return [x, mod_(l * (A[0] - x) - A[1], p)];
+}
+function p256Por_(k, P) { var R = null, s = mod_(k, P256_.n).toString(2); for (var i = 0; i < s.length; i++) { R = p256Suma_(R, R); if (s[i] === '1') R = p256Suma_(R, P); } return R; }
+function p256Bytes_(P) { return [4].concat(deNum_(P[0], 32), deNum_(P[1], 32)); }
+function p256Punto_(b) {
+  var x = aNum_(b.slice(1, 33)), y = aNum_(b.slice(33)), p = P256_.p;
+  if (b[0] !== 4 || x >= p || y >= p || mod_(y * y - x * x * x - P256_.a * x - P256_.b, p) !== BigInt(0)) throw new Error('punto no válido');
+  return [x, y];
+}
+function firmar_(m, priv) {
+  var n = P256_.n, z = aNum_(sinSigno_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, conSigno_(m))));
+  for (;;) {
+    var k = mod_(aNum_(hmac_(priv, m.concat(azar_(32)))), n); if (k === BigInt(0)) continue;
+    var r = mod_(p256Por_(k, P256_.G)[0], n), s = mod_(inv_(k, n) * (z + r * aNum_(priv)), n);
+    if (r !== BigInt(0) && s !== BigInt(0)) return deNum_(r, 32).concat(deNum_(s, 32));
+  }
+}
+/** Cifrado de Web Push (RFC 8291): solo el dispositivo puede leer el texto. sal y priv fijos solo en pruebas. */
+function cifrarAviso_(texto, s, sal, priv) {
+  sal = sal || azar_(16); priv = priv || azar_(32);
+  var ua = deB64_(s.k), yo = p256Bytes_(p256Por_(aNum_(priv), P256_.G)), comun = deNum_(p256Por_(aNum_(priv), p256Punto_(ua))[0], 32);
+  var ikm = hmac_(hmac_(deB64_(s.a), comun), utf8_('WebPush: info').concat([0], ua, yo, [1]));
+  var prk = hmac_(sal, ikm), info = function (t) { return utf8_('Content-Encoding: ' + t).concat([0, 1]); };
+  var cek = hmac_(prk, info('aes128gcm')).slice(0, 16), nonce = hmac_(prk, info('nonce')).slice(0, 12);
+  return sal.concat([0, 0, 16, 0, 65], yo, gcm_(cek, nonce, utf8_(texto).concat([2])));
+}
+function aes_(clave) {
+  var S = [], x = 1, y = 1, i, d2 = function (a) { return (a << 1 ^ (a & 128 ? 27 : 0)) & 255; };
+  do { x = x ^ d2(x); y ^= y << 1; y ^= y << 2; y ^= y << 4; y &= 255; if (y & 128) y ^= 9; S[x] = (y ^ (y << 1 | y >> 7) ^ (y << 2 | y >> 6) ^ (y << 3 | y >> 5) ^ (y << 4 | y >> 4)) & 255 ^ 99; } while (x !== 1);
+  S[0] = 99;
+  var W = clave.slice(), rc = 1;
+  for (i = 16; i < 176; i += 4) {
+    var t = W.slice(i - 4, i);
+    if (i % 16 === 0) { t = [S[t[1]] ^ rc, S[t[2]], S[t[3]], S[t[0]]]; rc = d2(rc); }
+    for (var j = 0; j < 4; j++) W[i + j] = W[i - 16 + j] ^ t[j];
+  }
+  return function (b) {
+    var e = b.map(function (v, k) { return v ^ W[k]; });
+    for (var r = 1; r <= 10; r++) {
+      var o = e.map(function (_, k) { return S[e[(k + 4 * (k % 4)) % 16]]; });
+      if (r < 10) o = o.map(function (v, k) { var c = k - k % 4, q = k % 4, a1 = o[c + (q + 1) % 4]; return d2(v ^ a1) ^ a1 ^ o[c + (q + 2) % 4] ^ o[c + (q + 3) % 4]; });
+      e = o.map(function (v, k) { return v ^ W[r * 16 + k]; });
+    }
+    return e;
+  };
+}
+function gcm_(clave, nonce, m) {
+  var E = aes_(clave), H = aNum_(E([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])), R = BigInt('0xe1000000000000000000000000000000'), U0 = BigInt(0), U1 = BigInt(1);
+  var bloque = function (i) { return E(nonce.concat([0, 0, i >> 8, i & 255])); }, c = [], i;
+  for (i = 0; i < m.length; i += 16) { var k = bloque(2 + i / 16); m.slice(i, i + 16).forEach(function (v, j) { c.push(v ^ k[j]); }); }
+  var g = U0, por = function (x) { var z = U0, v = H; for (var b = 127; b >= 0; b--) { if (x >> BigInt(b) & U1) z ^= v; v = v & U1 ? v >> U1 ^ R : v >> U1; } return z; };
+  var d = c.slice(); while (d.length % 16) d.push(0);
+  d = d.concat([0, 0, 0, 0, 0, 0, 0, 0], deNum_(BigInt(c.length * 8), 8));
+  for (i = 0; i < d.length; i += 16) g = por(g ^ aNum_(d.slice(i, i + 16)));
+  var t = bloque(1), G = deNum_(g, 16);
+  return c.concat(G.map(function (v, j) { return v ^ t[j]; }));
 }
 
 /* ── Presupuestos por mes ────────────────────────────────────
@@ -3669,9 +3838,24 @@ function permitirAgente() {
 var CALC_ = (function () {
   var D, A, CAT, PER, hoy, S = {};
   function eur(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; }
+var SIN_FIJO={luz:'luz|electricidad|repsol|iberdrola|endesa|naturgy|potencia',agua:'agua|canal',internet:'internet|fibra|digi|wifi',basuras:'basuras?',hipoteca:'hipoteca|cuota del piso',ibi:'ibi',imprevistos:'imprevistos?'};
 function U(s){ var p=s.split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
 function aj(k,def){ var v=A[k]; return (v===undefined||v===''||v===null)?def:v; }
 function ajn(k,def){ var v=parseFloat(String(A[k]).replace(',','.')); return isFinite(v)?v:def; }
+function avisosRecibos(){
+  var A2=recibosAbiertos(), R=[], dia=new Date(U(hoy)).getUTCDay();
+  function nombres(L){ var n=L.map(function(x){ return limpia(x.n); }); return n.length>1?n.slice(0,-1).join(', ')+(/^h?i(?!e)/i.test(n[n.length-1])?' e ':' y ')+n[n.length-1]:n[0]; }
+  function el(f){ return f.slice(8)+'/'+f.slice(5,7); }
+  var H=A2.filter(function(x){ return x.fecha===hoy; });
+  if(H.length){ var P=problemasRecibos(H), t=H.reduce(function(a,x){ return a+x.imp; },0);
+    R.push({t:'Hoy se cobra'+(H.length>1?'n ':' ')+nombres(H)+' de Casa',
+            b:(P.length?'⚠️ '+P.join('. '):'Todo aportado y en orden')+'. Previsto: '+eur(t)+(dia===0||dia===6?'. Es fin de semana: puede pasar el lunes':'')}); }
+  var L3=A2.filter(function(x){ return x.fecha===masDias(hoy,3); }), P3=L3.length?problemasRecibos(L3):[];
+  if(P3.length) R.push({t:'El '+el(L3[0].fecha)+' se cobra'+(L3.length>1?'n ':' ')+nombres(L3)+' de Casa',b:'⚠️ '+P3.join('. ')});
+  var T=A2.filter(function(x){ return x.fecha===masDias(hoy,-3); });
+  if(T.length) R.push({t:'¿Se ha cobrado ya '+nombres(T)+'?',b:'Se esperaba el '+el(T[0].fecha)+'. Míralo en el banco y márcalo como cobrado en Casa'});
+  return R;
+}
 function calc(p){
   var PM=presMes(p), PB=presBase(p);
   function pr(n){ return PM[n]!==undefined?PM[n]:presOrig(PB,n); }
@@ -3758,8 +3942,24 @@ function destinoMov(m){
   if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
 }
+function fijoDeApunte(r){
+  if(r.fijo) return r.fijo;
+  var f=fijoDeConcepto(r.concepto,D.casa.fijos);
+  return f&&(!/fondo/i.test(norm(r.cat))||/imprevist/i.test(f.n))?f.n:'';
+}
+function fijoDeConcepto(t,fijos){
+  var s=normPal(t), mejor=null, pts=0;
+  fijos.forEach(function(x){
+    var ws=normPal(x.n).split(' ').filter(function(w){ return w.length>2&&!/^(del|las|los|una|casa)$/.test(w); }), n=0;   // «casa» sale en todo: no distingue
+    ws.forEach(function(w){ if(new RegExp('\\b('+(SIN_FIJO[w]||w)+')\\b').test(s)) n++; });
+    if(!n) return; var p=n+n/ws.length+(/raul/.test(normPal(x.n))?0.01:0); if(p>pts){ pts=p; mejor=x; }
+  });
+  return mejor;
+}
 function limpia(s){ return String(s).replace(/\p{Extended_Pictographic}️?/gu,'').trim(); }
 function masDias(iso,n){ return new Date(U(iso)+n*864e5).toISOString().slice(0,10); }
+function norm(s){ return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
+function normPal(s){ return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
 function ocioBanco(p,R){
   var cta=aj('ocio_cuenta','Cuenta NoCuenta ING'), s=saldoDe(cta);
   if(!s || !(hoy>=p.ini&&hoy<=p.fin)) return;
@@ -3854,6 +4054,64 @@ function presMes(p){
   return o;
 }
 function presOrig(PB,n){ return PB[n]!==undefined?PB[n]:((CAT[n]||{}).p||0); }
+function problemasRecibos(L){
+  var P=[], r2=function(v){ return Math.round(v*100)/100; };
+  [['Raúl','faR'],['Paula','faP']].forEach(function(q){
+    var F=L.filter(function(x){ return x[q[1]]>0; }), t=F.reduce(function(a,x){ return a+x[q[1]]; },0);
+    if(t>0) P.push('Falta '+q[0]+' por aportar '+eur(t)+' ('+F.map(function(x){ return limpia(x.n); }).join(', ')+')');
+  });
+  L.forEach(function(x){ if(!x.faR&&!x.faP&&x.sobre<x.imp-0.005) P.push('Lo aportado para '+limpia(x.n)+' ('+eur(Math.max(0,x.sobre))+') no llega a los '+eur(x.imp)+' previstos'); });
+  var ctas={}; L.forEach(function(x){ ctas[x.f.ctaPago]=(ctas[x.f.ctaPago]||0)+x.imp; });
+  Object.keys(ctas).forEach(function(c){
+    var s=saldoDe(c); if(!s) return;
+    if(s.imp<ctas[c]-0.005) P.push('En la cuenta hay '+eur(s.imp)+' y hacen falta '+eur(ctas[c]));
+    if(s.banco!=null&&Math.abs(s.imp-s.banco)>=0.005) P.push('La cuenta no cuadra con el banco: '+eur(Math.abs(r2(s.imp-s.banco)))+' de diferencia');
+  });
+  return P;
+}
+function recibosAbiertos(){
+  var m=hoy.slice(0,7);
+  return [-1,0,1].reduce(function(a,n){ return a.concat(recibosCasa(sumaMes(m,n))); },[]).filter(function(x){
+    return x.estado==='pendiente'&&!D.casa.registro.some(function(r){ return r.tipo==='Gasto'&&r.f>x.fecha&&fijoDeApunte(r)===x.n; });
+  }).filter(function(x,i,L){ return L.findIndex(function(y){ return y.n===x.n&&y.fecha===x.fecha; })===i; });
+}
+function recibosCasa(mes){
+  var r2=function(v){ return Math.round(v*100)/100; }, nm=function(s){ return +s.slice(0,4)*12+ +s.slice(5,7)-1; };
+  var CADA={mensual:1,bimensual:2,trimestral:3,semestral:6,anual:12}, M=nm(mes), MH=nm(hoy);
+  var per=PER.filter(function(p){ return p.anio*12+p.mes-1===M; })[0], de={};
+  D.casa.registro.forEach(function(r){ var k=fijoDeApunte(r); if(k) (de[k]=de[k]||[]).push(r); });
+  return D.casa.fijos.map(function(f,ix){
+    var L=de[f.n]||[], X={ix:ix,n:f.n,f:f,mes:mes,cada:CADA[norm(f.per)]||1,recibo:!/imprevist/i.test(f.n),pag:0,sobre:0,apR:0,apP:0,estado:'',fecha:''}, H={};
+    var dR=r2(f.debeR), dP=r2(f.debeP); X.debeR=dR; X.debeP=dP;
+    L.forEach(function(r){
+      if(r.tipo!=='Gasto'){
+        X.sobre+=r.imp;
+        if(per&&r.f>=per.ini&&r.f<=per.fin){
+          var pR=r.quien==='Raúl'?1:r.quien==='Paula'?0:dR/((dR+dP)||1); X.apR+=r.imp*pR; X.apP+=r.imp*(1-pR);
+        }
+        return;
+      }
+      X.sobre-=r.imp; var k=r.f.slice(0,7);
+      if(k===mes) X.pag+=r.imp;
+      if(k<=mes&&(!H[k]||r.imp>H[k].imp)) H[k]=r;      // si hubo dos cargos ese mes, el recibo es el mayor
+    });
+    X.sobre=r2(X.sobre); X.pag=r2(X.pag); X.apR=r2(X.apR); X.apP=r2(X.apP);
+    X.faR=Math.max(0,r2(dR-X.apR)); X.faP=Math.max(0,r2(dP-X.apP)); if(X.faR<=0.011) X.faR=0; if(X.faP<=0.011) X.faP=0;
+    X.toca=!!per&&per.ini<=hoy&&M>=MH;                 // meses pasados y los que aún no han empezado no avisan
+    if(!X.recibo) return X;
+    if(H[mes]){ X.estado='cobrado'; X.ult=H[mes]; X.fecha=H[mes].f; return X; }
+    var ks=Object.keys(H).sort(), n=ks.length;
+    if(!n){ X.estado='nunca'; X.imp=r2(f.objetivo*X.cada); return X; }
+    var ult=nm(ks[n-1]), dias=ks.slice(-3).map(function(k){ return +H[k].f.slice(8); }).sort(function(a,b){ return a-b; });
+    X.imp=r2(n>1?H[ks[n-1]].imp:Math.max(H[ks[0]].imp,f.objetivo*X.cada));
+    X.d1=dias[0]; X.d2=dias[dias.length-1];
+    var pasa=M<=MH?M-ult>=X.cada:(M-ult)%X.cada===0, mv=X.cada>1&&(!pasa||M<=MH)?sumaMes(ks[n-1],X.cada):mes;
+    var fin=new Date(Date.UTC(+mv.slice(0,4),+mv.slice(5,7),0)).getUTCDate();
+    X.fecha=mv+'-'+('0'+Math.min(dias[Math.floor((dias.length-1)/2)],fin)).slice(-2);
+    X.estado=pasa?'pendiente':'otromes';
+    return X;
+  }).filter(function(X){ return X.f.activo; });
+}
 function saldoDe(n){ return (D.saldos||[]).filter(function(s){ return s.n===n; })[0]||null; }
 function semana(f,p){
   var dow=new Date(U(p.ini)).getUTCDay(), iso=((dow+6)%7)+1;
@@ -3861,6 +4119,7 @@ function semana(f,p){
   if(t<=dom1) return 1;
   return Math.min(5, 1+Math.ceil((t-dom1)/(7*864e5)));
 }
+function sumaMes(mes,n){ var k=+mes.slice(0,4)*12+ +mes.slice(5,7)-1+n; return Math.floor(k/12)+'-'+('0'+(k%12+1)).slice(-2); }
 function textoDestino(m){
   var d=destinoMov(m);
   if(d.k==='cat'&&!d.ah&&!d.aviso){
@@ -3884,6 +4143,9 @@ function textoDestino(m){
     coche: function (aj, hasta) { cargar(JSON.parse(JSON.stringify({ cats: [], ajustes: aj || {}, hoy: hasta, periodos: [] }))); return cuotasCoche(hasta); },
     // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)
     mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },
-    funciones: ["U", "aj", "ajn", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "saldoDe", "semana", "textoDestino"] };
+    // recibos de la casa de un mes y avisos de hoy
+    recibos: function (d, mes) { cargar(JSON.parse(JSON.stringify(d))); return recibosCasa(mes); },
+    avisos: function (d) { cargar(JSON.parse(JSON.stringify(d))); return avisosRecibos(); },
+    funciones: ["U", "aj", "ajn", "avisosRecibos", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "fijoDeApunte", "fijoDeConcepto", "limpia", "masDias", "norm", "normPal", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "problemasRecibos", "recibosAbiertos", "recibosCasa", "saldoDe", "semana", "sumaMes", "textoDestino"] };
 })();
 // ===FIN-CALC-GENERADO===

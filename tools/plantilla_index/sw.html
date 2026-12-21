@@ -1,6 +1,9 @@
 </script>
 <script>
 if ('serviceWorker' in navigator) {
+  // Al tocar un aviso de recibos se abre Casa
+  if (/[?&]ver=casa/.test(location.search)) S.tab = 'casa';
+  navigator.serviceWorker.addEventListener('message', function(e){ if (e.data === 'casa'){ S.tab = 'casa'; if (S.token && D && !S.modal) render(); } });
   window.addEventListener('load', function(){
     navigator.serviceWorker.register('sw.js').catch(function(e){ console.warn('SW:', e); });
   });

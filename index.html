@@ -1203,7 +1203,7 @@ function vInicio(){
   var est=R.semQueda!==undefined?(R.semQueda<0?'bad':R.semQueda<R.semA[R.semNow-1]*0.25?'warn':'ok'):R.ocioQueda<0?'bad':R.ocioQueda<R.resto*0.25?'warn':'ok';
   var DA=deudasAh();
   var nLote=(S.asisItems||[]).length;
-  var h=avisoFallidos()+avisoCobro()+cardsDescuadre()+'<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
+  var h=avisoFallidos()+avisoCobro()+cardsDescuadre()+tarjetaRecibos()+'<button class="asisbar" id="as_open"><i>'+(nLote?'📝':'✨')+'</i><span>'+(nLote?'<b style="color:var(--warn)">Tienes '+nLote+' apunte'+(nLote>1?'s':'')+' sin guardar</b> · toca para verlos':'Habla con tu agente… «cené 31 € y pasé 50 al fondo»')+'</span><i>🎤</i></button>'+
     '<button class="asis2" id="as_libre">✍️ Apuntar sin IA <small>· gratis, como antes</small></button>'+
     ((D.agenteClave&&D.agenteClave.quedan<=7)?tarjetaClave():'')+
     tarjetaWallet()+
@@ -1538,6 +1538,92 @@ function fijoDeConcepto(t,fijos){
   });
   return mejor;
 }
+/* ═══ Recibos de la casa ═══
+   «Cobrado» no es una marca aparte: es que hay un Gasto de ese gasto fijo ese mes en el libro. Así el recibo,
+   el dinero de cada gasto y la cuenta conjunta salen siempre del mismo apunte.
+   Día previsto = el del medio de los 3 últimos cobros. Importe previsto = el último (con un solo cobro, lo que
+   toque según el coste anual si es más). Lo aportado se cuenta de nómina a nómina: lo que ponéis el 28 es del mes siguiente. */
+function fijoDeApunte(r){
+  if(r.fijo) return r.fijo;
+  var f=fijoDeConcepto(r.concepto,D.casa.fijos);
+  return f&&(!/fondo/i.test(norm(r.cat))||/imprevist/i.test(f.n))?f.n:'';
+}
+function sumaMes(mes,n){ var k=+mes.slice(0,4)*12+ +mes.slice(5,7)-1+n; return Math.floor(k/12)+'-'+('0'+(k%12+1)).slice(-2); }
+function recibosCasa(mes){
+  var r2=function(v){ return Math.round(v*100)/100; }, nm=function(s){ return +s.slice(0,4)*12+ +s.slice(5,7)-1; };
+  var CADA={mensual:1,bimensual:2,trimestral:3,semestral:6,anual:12}, M=nm(mes), MH=nm(hoy);
+  var per=PER.filter(function(p){ return p.anio*12+p.mes-1===M; })[0], de={};
+  D.casa.registro.forEach(function(r){ var k=fijoDeApunte(r); if(k) (de[k]=de[k]||[]).push(r); });
+  return D.casa.fijos.map(function(f,ix){
+    var L=de[f.n]||[], X={ix:ix,n:f.n,f:f,mes:mes,cada:CADA[norm(f.per)]||1,recibo:!/imprevist/i.test(f.n),pag:0,sobre:0,apR:0,apP:0,estado:'',fecha:''}, H={};
+    var dR=r2(f.debeR), dP=r2(f.debeP); X.debeR=dR; X.debeP=dP;
+    L.forEach(function(r){
+      if(r.tipo!=='Gasto'){
+        X.sobre+=r.imp;
+        if(per&&r.f>=per.ini&&r.f<=per.fin){
+          var pR=r.quien==='Raúl'?1:r.quien==='Paula'?0:dR/((dR+dP)||1); X.apR+=r.imp*pR; X.apP+=r.imp*(1-pR);
+        }
+        return;
+      }
+      X.sobre-=r.imp; var k=r.f.slice(0,7);
+      if(k===mes) X.pag+=r.imp;
+      if(k<=mes&&(!H[k]||r.imp>H[k].imp)) H[k]=r;      // si hubo dos cargos ese mes, el recibo es el mayor
+    });
+    X.sobre=r2(X.sobre); X.pag=r2(X.pag); X.apR=r2(X.apR); X.apP=r2(X.apP);
+    X.faR=Math.max(0,r2(dR-X.apR)); X.faP=Math.max(0,r2(dP-X.apP)); if(X.faR<=0.011) X.faR=0; if(X.faP<=0.011) X.faP=0;
+    X.toca=!!per&&per.ini<=hoy&&M>=MH;                 // meses pasados y los que aún no han empezado no avisan
+    if(!X.recibo) return X;
+    if(H[mes]){ X.estado='cobrado'; X.ult=H[mes]; X.fecha=H[mes].f; return X; }
+    var ks=Object.keys(H).sort(), n=ks.length;
+    if(!n){ X.estado='nunca'; X.imp=r2(f.objetivo*X.cada); return X; }
+    var ult=nm(ks[n-1]), dias=ks.slice(-3).map(function(k){ return +H[k].f.slice(8); }).sort(function(a,b){ return a-b; });
+    X.imp=r2(n>1?H[ks[n-1]].imp:Math.max(H[ks[0]].imp,f.objetivo*X.cada));
+    X.d1=dias[0]; X.d2=dias[dias.length-1];
+    var pasa=M<=MH?M-ult>=X.cada:(M-ult)%X.cada===0, mv=X.cada>1&&(!pasa||M<=MH)?sumaMes(ks[n-1],X.cada):mes;
+    var fin=new Date(Date.UTC(+mv.slice(0,4),+mv.slice(5,7),0)).getUTCDate();
+    X.fecha=mv+'-'+('0'+Math.min(dias[Math.floor((dias.length-1)/2)],fin)).slice(-2);
+    X.estado=pasa?'pendiente':'otromes';
+    return X;
+  }).filter(function(X){ return X.f.activo; });
+}
+/** Lo que hay que vigilar de unos recibos: quién no ha aportado, si llega el dinero y si la cuenta cuadra. Vacío = en orden. */
+function problemasRecibos(L){
+  var P=[], r2=function(v){ return Math.round(v*100)/100; };
+  [['Raúl','faR'],['Paula','faP']].forEach(function(q){
+    var F=L.filter(function(x){ return x[q[1]]>0; }), t=F.reduce(function(a,x){ return a+x[q[1]]; },0);
+    if(t>0) P.push('Falta '+q[0]+' por aportar '+eur(t)+' ('+F.map(function(x){ return limpia(x.n); }).join(', ')+')');
+  });
+  L.forEach(function(x){ if(!x.faR&&!x.faP&&x.sobre<x.imp-0.005) P.push('Lo aportado para '+limpia(x.n)+' ('+eur(Math.max(0,x.sobre))+') no llega a los '+eur(x.imp)+' previstos'); });
+  var ctas={}; L.forEach(function(x){ ctas[x.f.ctaPago]=(ctas[x.f.ctaPago]||0)+x.imp; });
+  Object.keys(ctas).forEach(function(c){
+    var s=saldoDe(c); if(!s) return;
+    if(s.imp<ctas[c]-0.005) P.push('En la cuenta hay '+eur(s.imp)+' y hacen falta '+eur(ctas[c]));
+    if(s.banco!=null&&Math.abs(s.imp-s.banco)>=0.005) P.push('La cuenta no cuadra con el banco: '+eur(Math.abs(r2(s.imp-s.banco)))+' de diferencia');
+  });
+  return P;
+}
+/** Recibos sin marcar de este mes, el anterior y el siguiente. */
+function recibosAbiertos(){
+  var m=hoy.slice(0,7);
+  return [-1,0,1].reduce(function(a,n){ return a.concat(recibosCasa(sumaMes(m,n))); },[]).filter(function(x){
+    return x.estado==='pendiente'&&!D.casa.registro.some(function(r){ return r.tipo==='Gasto'&&r.f>x.fecha&&fijoDeApunte(r)===x.n; });
+  }).filter(function(x,i,L){ return L.findIndex(function(y){ return y.n===x.n&&y.fecha===x.fecha; })===i; });
+}
+/** Avisos de hoy (los envía el servidor cada mañana): el día del cobro, 3 días antes si algo falla y 3 después si no está marcado. */
+function avisosRecibos(){
+  var A2=recibosAbiertos(), R=[], dia=new Date(U(hoy)).getUTCDay();
+  function nombres(L){ var n=L.map(function(x){ return limpia(x.n); }); return n.length>1?n.slice(0,-1).join(', ')+(/^h?i(?!e)/i.test(n[n.length-1])?' e ':' y ')+n[n.length-1]:n[0]; }
+  function el(f){ return f.slice(8)+'/'+f.slice(5,7); }
+  var H=A2.filter(function(x){ return x.fecha===hoy; });
+  if(H.length){ var P=problemasRecibos(H), t=H.reduce(function(a,x){ return a+x.imp; },0);
+    R.push({t:'Hoy se cobra'+(H.length>1?'n ':' ')+nombres(H)+' de Casa',
+            b:(P.length?'⚠️ '+P.join('. '):'Todo aportado y en orden')+'. Previsto: '+eur(t)+(dia===0||dia===6?'. Es fin de semana: puede pasar el lunes':'')}); }
+  var L3=A2.filter(function(x){ return x.fecha===masDias(hoy,3); }), P3=L3.length?problemasRecibos(L3):[];
+  if(P3.length) R.push({t:'El '+el(L3[0].fecha)+' se cobra'+(L3.length>1?'n ':' ')+nombres(L3)+' de Casa',b:'⚠️ '+P3.join('. ')});
+  var T=A2.filter(function(x){ return x.fecha===masDias(hoy,-3); });
+  if(T.length) R.push({t:'¿Se ha cobrado ya '+nombres(T)+'?',b:'Se esperaba el '+el(T[0].fecha)+'. Míralo en el banco y márcalo como cobrado en Casa'});
+  return R;
+}
 function casaDesglose(){
   var F=D.casa.fijos.filter(function(f){ return !/imprevist/i.test(f.n); }), B={}, orden=[];
   F.forEach(function(f){ B[f.n]={n:f.n,ap:0,gas:0,f:f}; orden.push(f.n); });
@@ -1617,6 +1703,65 @@ function cardsDescuadre(soloConj){
   }).join('');
 }
 
+function reciboHTML(X,conMes){
+  var f=X.f, dd=X.fecha?diasEntre(hoy,X.fecha)-1:0, chip='', sub=[], falta=X.toca&&(X.faR||X.faP);
+  var pronto=X.estado==='pendiente'&&dd<=3;
+  if(X.estado==='cobrado') chip='<span class="chip ok">✓ cobrado el '+dcorta(X.fecha)+'</span>';
+  else if(X.estado==='pendiente') chip='<span class="chip '+(dd<0||(pronto&&falta)?'bad':pronto?'warn':'')+'">'+(dd<0?'se esperaba el '+dcorta(X.fecha):dd===0?'se cobra hoy':'se cobra el '+dcorta(X.fecha))+'</span>';
+  else if(X.estado==='otromes') chip='<span class="chip">próximo: '+dcorta(X.fecha)+' '+X.fecha.slice(0,4)+'</span>';
+  else if(X.estado==='nunca') chip='<span class="chip">sin cobros todavía</span>';
+  else chip='<span class="chip">fondo</span>';
+  sub.push(esc(f.per)+' · '+eur(f.objetivo)+'/mes');
+  if(X.estado==='cobrado') sub.push('pagado '+eur(X.pag));
+  if(X.estado==='pendiente') sub.push('previsto '+eur(X.imp)+(X.d1!==X.d2?' · suele pasar entre el '+X.d1+' y el '+X.d2:''));
+  if(X.estado==='nunca') sub.push('aprenderé el día con el primer cobro');
+  if(X.recibo) sub.push('guardado para esto '+eur(X.sobre));
+  return '<div class="env" data-fijo="'+X.ix+'"><div class="h"><b>'+esc(X.n)+'</b>'+chip+'</div>'+
+    '<div class="lbl" style="margin-top:4px">'+sub.join(' · ')+'</div>'+
+    '<div class="row" style="margin-top:6px;font-size:13px">'+[['Raúl',X.debeR,X.apR,X.faR],['Paula',X.debeP,X.apP,X.faP]].map(function(q){
+      return '<span class="'+(!q[1]?'mut':!q[3]?'ok':X.toca?'bad':'mut')+'">'+q[0]+' '+(q[1]?(q[3]?'':'✓ ')+eur(q[2])+' / '+eur(q[1]):'—')+'</span>'; }).join('')+'</div>'+
+    (falta?'<div class="bad" style="margin-top:6px;font-size:13px">⚠️ Falta por aportar: '+[X.faR?'Raúl '+eur(X.faR):'',X.faP?'Paula '+eur(X.faP):''].filter(Boolean).join(' y ')+'</div>':'')+
+    (X.recibo&&X.estado!=='cobrado'&&X.mes<=hoy.slice(0,7)?'<button class="btn sm'+(pronto?'':' sec')+'" style="margin-top:8px" data-cobro="'+X.ix+'">✓ Marcar como cobrado</button>':'')+
+    (X.estado==='cobrado'&&X.ult.fila?'<button class="linkb" style="margin-top:6px" data-mov="c'+X.ult.fila+'">Ver o corregir el cobro</button>':'')+'</div>';
+}
+/** En Inicio: lo que se cobra hoy, lo que no está marcado y lo que se cobra en 3 días si falta algo. */
+function tarjetaRecibos(){
+  var L=recibosAbiertos().filter(function(x){ return x.fecha<=hoy||(x.fecha<=masDias(hoy,3)&&problemasRecibos([x]).length); });
+  if(!L.length) return '';
+  var mal=L.some(function(x){ return problemasRecibos([x]).length; });
+  return '<div class="card" style="border-color:var(--'+(mal?'bad':'ok')+')"><div class="row"><b>🏡 Recibos de la casa</b><button class="linkb" data-tab="casa">Ver en Casa</button></div>'+
+    L.map(function(x){ var P=problemasRecibos([x]).map(function(t){ return esc(t.replace(' ('+limpia(x.n)+')','')); });
+      return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+(x.fecha===hoy?'se cobra hoy':x.fecha<hoy?'se esperaba el '+dcorta(x.fecha):'se cobra el '+dcorta(x.fecha))+' · previsto '+eur(x.imp)+'</small>'+
+        '<small class="'+(P.length?'bad':'ok')+'">'+(P.length?'⚠️ '+P.join('<br>⚠️ '):'✓ Todo aportado y en orden')+'</small></div>'+
+        (x.fecha<=hoy?'<div class="v"><button class="mini" data-cobro="'+x.ix+'" data-cobromes="'+x.mes+'">Cobrado</button></div>':'')+'</div>'; }).join('')+'</div>';
+}
+/* Notificaciones en este dispositivo (Web Push): solo en la app instalada. Sin ellas, el aviso llega por correo. */
+function avisosPosible(){ return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&typeof API_DEF!=='undefined'; }
+function avisosAqui(){ try{ return avisosPosible()&&Notification.permission==='granted'&&localStorage.getItem('avisosRecibos')==='1'; }catch(e){ return false; } }
+function avisosHTML(){
+  var on=avisosAqui();
+  return '<div class="card"><div class="row"><b>🔔 Avisos de recibos</b><span class="chip '+(on?'ok':'')+'">'+(on?'activados aquí':'por correo')+'</span></div>'+
+    '<div class="note" style="margin:6px 0 10px">Te aviso por la mañana el día que se cobra un recibo, 3 días antes si falta dinero y 3 días después si no lo has marcado.'+
+      (on?'':avisosPosible()?' Actívalos para recibirlos como notificación.':' Para recibirlos como notificación, ábreme desde el icono instalado en tu iPhone o Mac.')+'</div>'+
+    (on?'<div class="row" style="gap:8px"><button class="btn sm sec" id="av_probar">Enviar una de prueba</button><button class="btn sm sec" id="av_quitar">Quitar de aquí</button></div>'
+       :avisosPosible()?'<button class="btn sm" id="av_activar">Activar en este dispositivo</button>':'')+'</div>';
+}
+function avisosActivarAqui(){
+  boton('#av_activar','Activando…');
+  function mal(t){ boton('#av_activar'); aviso(t,true); }
+  Notification.requestPermission().then(function(p){
+    if(p!=='granted') return mal('No has dado permiso. Puedes darlo en Ajustes › Notificaciones › Mis Finanzas');
+    var b=atob(D.avisoClave.replace(/-/g,'+').replace(/_/g,'/')), k=new Uint8Array(b.length); for(var i=0;i<b.length;i++) k[i]=b.charCodeAt(i);
+    return navigator.serviceWorker.ready.then(function(r){ return r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k}); }).then(function(q){
+      google.script.run.withSuccessHandler(function(r){
+        if(!r||!r.ok) return mal((r&&r.error)||'No se ha podido activar');
+        try{ localStorage.setItem('avisosRecibos','1'); }catch(e){}
+        render(); aviso('✓ Avisos activados en este dispositivo');
+      }).withFailureHandler(function(e){ mal('Error: '+e.message); }).avisosActivar(S.token,JSON.parse(JSON.stringify(q)));
+    });
+  }).catch(function(e){ mal('No se ha podido activar: '+e.message); });
+}
+
 function vCasa(){
   var C=D.casa, pr=S.cm.split('-'), y=+pr[0], m=+pr[1];
   var enMes=C.registro.filter(function(r){ return r.f.slice(0,7)===S.cm; });
@@ -1639,27 +1784,16 @@ function vCasa(){
   h+=casaDesgloseHTML(K);
 
   h+='<div class="cols"><div>';
-  h+='<div class="row" style="margin:18px 0 8px"><h1 style="margin:0">Aportaciones de '+MES[m-1]+' '+y+'</h1>'+
-     '<span><button class="nav" data-cm="-1" style="width:34px;height:34px">‹</button> <button class="nav" data-cm="1" style="width:34px;height:34px">›</button></span></div><div class="card">';
-  var tD=0,tA=0;
-  C.fijos.forEach(function(f,ix){
-    if(!f.activo) return;
-    function ap(q){ return enMes.filter(function(r){
-      return r.quien===q && (r.tipo==='Ingreso'||r.tipo==='Ahorro') && norm(r.concepto)===norm(f.n); })
-      .reduce(function(s,r){return s+r.imp;},0); }
-    var aR=ap('Raúl'), aP=ap('Paula'), amb=ap('Ambos');
-    if(amb){ aR+=amb*(f.debeR/((f.debeR+f.debeP)||1)); aP+=amb*(f.debeP/((f.debeR+f.debeP)||1)); }
-    var pag=enMes.filter(function(r){ return r.tipo==='Gasto'&&norm(r.concepto)===norm(f.n); }).reduce(function(s,r){return s+r.imp;},0);
-    tD+=f.debeR+f.debeP; tA+=aR+aP;
-    var okR=f.debeR<0.005||aR>=f.debeR-0.01, okP=f.debeP<0.005||aP>=f.debeP-0.01;
-    h+='<div class="env" data-fijo="'+ix+'"><div class="h"><b>'+esc(f.n)+'</b><span class="mut">'+eur(f.objetivo)+'/mes</span></div>'+
-      '<div class="lbl" style="margin-top:4px">'+esc(f.per)+' · '+eur(f.anual)+' al año'+(pag?' · pagado '+eur(pag):'')+'</div>'+
-      '<div class="row" style="margin-top:6px;font-size:13px">'+
-        '<span class="'+(okR?'ok':'bad')+'">Raúl '+(f.debeR?eur(aR)+' / '+eur(f.debeR):'—')+'</span>'+
-        '<span class="'+(okP?'ok':'bad')+'">Paula '+(f.debeP?eur(aP)+' / '+eur(f.debeP):'—')+'</span></div></div>';
-  });
-  h+='<div class="line"><div class="n"><b>Total aportado</b><small>objetivo '+eur(tD)+'</small></div>'+
-     '<div class="v"><b>'+eur(tA)+'</b><br><small class="'+(tA>=tD-0.05?'ok':'warn')+'">'+(tA>=tD-0.05?'completo':'faltan '+eur(tD-tA))+'</small></div></div></div>'+
+  var RC=recibosCasa(S.cm), orden={pendiente:0,nunca:2,otromes:3,cobrado:1,'':4};
+  RC.sort(function(a,b){ return orden[a.estado]-orden[b.estado]||(a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.ix-b.ix); });
+  var deb=RC.filter(function(x){ return x.estado==='cobrado'||x.estado==='pendiente'; }), cobr=deb.filter(function(x){ return x.estado==='cobrado'; }).length;
+  var sm=function(k){ return RC.reduce(function(t,x){ return t+x[k]; },0); }, tA=sm('apR')+sm('apP'), tD=sm('debeR')+sm('debeP'), fR=sm('faR'), fP=sm('faP');
+  h+='<div class="row" style="margin:18px 0 8px"><h1 style="margin:0">Recibos de '+MES[m-1]+' '+y+'</h1>'+
+     '<span><button class="nav" data-cm="-1" style="width:34px;height:34px">‹</button> <button class="nav" data-cm="1" style="width:34px;height:34px">›</button></span></div><div class="card">'+
+     '<div class="line"><div class="n"><b>Cobrados</b><small>se marca con el botón o al apuntar el gasto</small></div><div class="v"><b>'+cobr+' de '+deb.length+'</b></div></div>';
+  h+=RC.map(function(x){ return reciboHTML(x); }).join('');
+  h+='<div class="line"><div class="n"><b>Total aportado</b><small>objetivo '+eur(tD)+' · de nómina a nómina</small></div>'+
+     '<div class="v"><b>'+eur(tA)+'</b><br><small class="'+(fR+fP<0.05?'ok':RC.some(function(x){ return x.toca; })?'warn':'mut')+'">'+(fR+fP<0.05?'completo':!RC.some(function(x){ return x.toca; })?(S.cm>hoy.slice(0,7)?'aún no ha empezado':'mes cerrado'):'faltan '+[fR?'Raúl '+eur(fR):'',fP?'Paula '+eur(fP):''].filter(Boolean).join(' · '))+'</small></div></div></div>'+avisosHTML()+
      '<button class="btn sec" id="nuevoFijo">＋ Añadir gasto fijo</button>';
 
   h+='</div><div>';
@@ -1920,7 +2054,7 @@ function vInicioPC(){
   var p=PER[S.p], R=calc(p), DA=deudasAh(), F=fondoPanel(), X=patrimonio();
   var esActual=hoy>=p.ini&&hoy<=p.fin, sNow=esActual?semana(hoy,p):0;
   function kpi(t,v,sub,cl,tab){ return '<div class="kpi-c"'+(tab?' data-tab="'+tab+'"':'')+'><span>'+t+'</span><b class="'+(cl||'')+'">'+v+'</b><small>'+(sub||'&nbsp;')+'</small></div>'; }
-  var h=avisoFallidos()+avisoCobro()+cardsDescuadre()+'<div class="kpis">'+
+  var h=avisoFallidos()+avisoCobro()+cardsDescuadre()+tarjetaRecibos()+'<div class="kpis">'+
     kpi('Ingresos',eur(R.ingresos),'nómina y otros','ok')+
     kpi('Gastos',eur(R.gastos),R.retiradas>0?eur(R.retiradas)+' de ahorros':'fijos, variables y ocio')+
     kpi('Ahorro + inversión',eur(R.ahorro),pc(R.tasa)+' de tus ingresos','pur','ahorro')+
@@ -2399,6 +2533,14 @@ function modal(){
       '<label>Saldo actual (€)</label><input id="s_imp" class="amt" inputmode="decimal" value="'+String(s.imp).replace('.',',')+'">'+
       '<label>Fecha del saldo</label><input id="s_fecha" type="date" value="'+(s.fecha||hoy)+'">'+
       '<button class="btn" id="guardarS"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar saldo')+'</button></div></div>';
+  }
+  if(S.modal==='cobro'){
+    var q=S.cobro, sc=saldoDe(q.cta);
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">✓ '+esc(q.n)+' cobrado</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note">Pon lo que ha cobrado el banco. Se apunta como gasto en el libro de la casa y sale de la cuenta conjunta'+(sc?' (ahora '+eur(sc.imp)+')':'')+'.</div>'+
+      '<label>Importe del recibo</label><input id="co_imp" class="amt" inputmode="decimal" value="'+String(q.imp.toFixed(2)).replace('.',',')+'">'+
+      '<label>Día del cobro</label><input id="co_f" type="date" max="'+hoy+'" value="'+q.f+'">'+
+      '<button class="btn" id="co_ok"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Marcar como cobrado')+'</button></div></div>';
   }
   if(S.modal==='fijo'){
     var f=S.fijoEd;
@@ -3323,7 +3465,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -3338,6 +3480,18 @@ document.addEventListener('click', function(e){
   if(d.tab==='revisar'){ S.fil={q:'',per:'p'+S.p,tipo:'',cat:'',cta:'',libro:'revisar'}; S.tab='movs'; window.scrollTo(0,0); return render(); }
   if(d.tab){ if(d.tab==='movs'&&!S.fil) S.fil={q:'',per:'p'+S.p,tipo:'',cat:'',cta:'',libro:'todos'}; S.tab=d.tab; window.scrollTo(0,0); return render(); }
   if(d.p){ S.p=Math.min(PER.length-1,Math.max(0,S.p+ +d.p)); return render(); }
+  if(d.cobro!==undefined){
+    var mc=d.cobromes||S.cm, xc=recibosCasa(mc).filter(function(x){ return x.ix===+d.cobro; })[0]; if(!xc) return;
+    var fc=xc.fecha&&xc.fecha<=hoy&&xc.estado==='pendiente'?xc.fecha:mc<hoy.slice(0,7)?masDias(sumaMes(mc,1)+'-01',-1):hoy;
+    S.cobro={n:xc.n,imp:xc.imp,f:fc,cta:xc.f.ctaPago}; S.modal='cobro'; return render();
+  }
+  if(t.id==='co_ok'){
+    var ci=$('#co_imp').value, cf=$('#co_f').value; S.cobro.imp=parseFloat(ci.replace(/\./g,'').replace(',','.'))||0; S.cobro.f=cf;
+    return enviar('cobrarRecibo',[S.cobro.n,cf,ci],'✓ '+limpia(S.cobro.n)+' marcado como cobrado');
+  }
+  if(t.id==='av_activar') return avisosActivarAqui();
+  if(t.id==='av_probar'){ boton('#av_probar','Enviando…'); google.script.run.withSuccessHandler(function(r){ boton('#av_probar'); aviso(r&&r.ok?'✓ Enviada. Te llega en unos segundos':(r&&r.error)||'No se ha podido enviar',!(r&&r.ok)); }).withFailureHandler(function(e){ boton('#av_probar'); aviso('Error: '+e.message,true); }).avisosProbar(S.token); return; }
+  if(t.id==='av_quitar'){ try{ localStorage.removeItem('avisosRecibos'); }catch(e){} navigator.serviceWorker.ready.then(function(r){ return r.pushManager.getSubscription(); }).then(function(q){ return q&&q.unsubscribe(); }).then(function(){ render(); aviso('Avisos quitados de aquí: te llegarán por correo'); }); return; }
   if(d.cm){ var q=S.cm.split('-'), yy=+q[0], mm=+q[1]+ +d.cm; if(mm<1){mm=12;yy--;} if(mm>12){mm=1;yy++;} S.cm=yy+'-'+('0'+mm).slice(-2); return render(); }
   if(d.an){ S.anio+= +d.an; return render(); }
   if(d.af){ S.anioF+= +d.af; return render(); }
@@ -3718,6 +3872,9 @@ setInterval(comprobarInactividad, 30000);
 </script>
 <script>
 if ('serviceWorker' in navigator) {
+  // Al tocar un aviso de recibos se abre Casa
+  if (/[?&]ver=casa/.test(location.search)) S.tab = 'casa';
+  navigator.serviceWorker.addEventListener('message', function(e){ if (e.data === 'casa'){ S.tab = 'casa'; if (S.token && D && !S.modal) render(); } });
   window.addEventListener('load', function(){
     navigator.serviceWorker.register('sw.js').catch(function(e){ console.warn('SW:', e); });
   });

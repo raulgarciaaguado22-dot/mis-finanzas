@@ -5,7 +5,7 @@
    - La página: se pide a la red, pero si tarda más de 1,5 s se abre la copia
      guardada (arranque rápido con poca cobertura) y la red la actualiza detrás.
    - Iconos y manifiesto: se sirven de la copia guardada (no cambian). */
-const CACHE = 'finanzas-v47';
+const CACHE = 'finanzas-v48';
 const SHELL = ['./', './index.html', './manifest.webmanifest',
                './icons/icon-192.png', './icons/icon-512.png',
                './icons/apple-touch-icon.png', './icons/favicon-32.png'];
@@ -46,4 +46,17 @@ self.addEventListener('fetch', e => {
   }
 
   e.respondWith(caches.match(req).then(c => c || fetch(req).then(r => guardar(req, r))));
+});
+
+/* Avisos de recibos: el texto llega cifrado desde tu servidor */
+self.addEventListener('push', e => {
+  let a = {}; try { a = e.data.json(); } catch (x) {}
+  e.waitUntil(self.registration.showNotification(a.t || 'Mis Finanzas', { body: a.b || 'Tienes un aviso de recibos', icon: './icons/icon-192.png', tag: a.t }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(L => {
+    if (L[0]) { L[0].postMessage('casa'); return L[0].focus(); }
+    return self.clients.openWindow('./?ver=casa');
+  }));
 });

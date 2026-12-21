@@ -25,7 +25,7 @@ def fuente(nombre):
         k += 1
 todas = set(re.findall(r'\nfunction ([A-Za-z_$][\w$]*)\(', script))
 NO = {'render', 'aviso', 'esc', 'eur', 'eur0', 'enviarWidget', 'preparar', 'marcarConflictos', 'fechaCorta', 'pc'}
-pend, hechas = ['cifrasWidget', 'textoDestino', 'cuotasCoche'], {}
+pend, hechas = ['cifrasWidget', 'textoDestino', 'cuotasCoche', 'avisosRecibos'], {}
 while pend:
     f = pend.pop()
     if f in hechas or f in NO: continue
@@ -39,6 +39,7 @@ bloque = ('// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.
  'var CALC_ = (function () {\n'
  '  var D, A, CAT, PER, hoy, S = {};\n'
  '  function eur(n) { return (Math.round(n * 100) / 100).toFixed(2).replace(\'.\', \',\') + \' €\'; }\n'
+ + re.search(r'\nvar SIN_FIJO=.*', script).group(0)[1:] + '\n'
  + cuerpo + '\n'
  '  function cargar(d) { D = d; A = d.ajustes || {}; hoy = d.hoy; CAT = {}; (d.cats || []).forEach(function (c) { CAT[c.n] = c; });\n'
  '    PER = (d.periodos || []).slice().sort(function (a, b) { return a.ini < b.ini ? -1 : 1; }); D.ocioCat = aj(\'ocio_categoria\', \'Ocio Personal 💲\'); }\n'
@@ -51,6 +52,9 @@ bloque = ('// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.
  '    coche: function (aj, hasta) { cargar(JSON.parse(JSON.stringify({ cats: [], ajustes: aj || {}, hoy: hasta, periodos: [] }))); return cuotasCoche(hasta); },\n'
  '    // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)\n'
  '    mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },\n'
+ '    // recibos de la casa de un mes y avisos de hoy\n'
+ '    recibos: function (d, mes) { cargar(JSON.parse(JSON.stringify(d))); return recibosCasa(mes); },\n'
+ '    avisos: function (d) { cargar(JSON.parse(JSON.stringify(d))); return avisosRecibos(); },\n'
  '    funciones: ' + str(sorted(hechas)).replace("'", '"') + ' };\n'
  '})();\n// ===FIN-CALC-GENERADO===\n')
 if '// ===CALC-GENERADO===' in GS:
