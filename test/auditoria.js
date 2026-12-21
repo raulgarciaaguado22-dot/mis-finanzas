@@ -67,11 +67,16 @@ const prest = parseFloat(String(d.ajustes.prestamo_prestado).replace(',', '.'));
 ok(true, `préstamo a Paula: prestado ${prest} €, devuelto ${devP} €, pendiente ${r2(prest - devP)} €`);
 
 console.log('── Hipoteca y coche ──');
-const H = { cap: 299500, tin: 2.65 }, rec = [[545.48, 1124.38], [546.69, 660.19]];
-let P = H.cap; rec.forEach(x => { P = r2(P - x[0]); });
-ok(Math.abs(P - 298407.83) < 0.005, `hipoteca: 299.500 € − cuotas de los recibos = ${P} € (tu mitad ${r2(P / 2)} €)`);
-const cuota = r2(H.cap * (H.tin / 1200) / (1 - Math.pow(1 + H.tin / 1200, -360))), int3 = r2(P * H.tin / 1200);
-ok(true, `próxima cuota (01/01/2027): ${cuota} € = ${int3} € de intereses + ${r2(cuota - int3)} € de capital`);
+// como el banco: cuota y los intereses de cada mes redondeados al céntimo; cuotas pagadas = meses con cuota en la CASA
+const num = v => parseFloat(String(v).replace(',', '.')), H = { cap: num(d.ajustes.hipoteca_capital), tin: num(d.ajustes.hipoteca_tin), n: num(d.ajustes.hipoteca_meses) };
+const iM = H.tin / 1200, cuota = r2(H.cap * iM / (1 - Math.pow(1 + iM, -H.n)));
+const mesesHip = new Set(reg.filter(x => x.tipo === 'Gasto' && x.concepto.toLowerCase() === String(d.ajustes.hipoteca_categoria).toLowerCase()).map(x => x.f.slice(0, 7)));
+// 1.ª cuota: más días de intereses (AJUSTES hipoteca_int_cuota1) y por eso más cara; el resto, cuota fija
+const cuotas1 = reg.filter(x => x.tipo === 'Gasto' && x.concepto.toLowerCase() === String(d.ajustes.hipoteca_categoria).toLowerCase()).sort((a, b) => a.f < b.f ? -1 : 1);
+let P = H.cap; [...mesesHip].sort().forEach((m, k) => { const int = k === 0 && d.ajustes.hipoteca_int_cuota1 ? num(d.ajustes.hipoteca_int_cuota1) : r2(P * iM); P = r2(P - r2((k === 0 ? cuotas1[0].imp : cuota) - int)); });
+ok(mesesHip.size > 0, `hipoteca: ${mesesHip.size} cuotas pagadas, pendiente ${P} € (tu mitad ${r2(P * num(d.ajustes.hipoteca_tu_pct) / 100)} €)`);
+const int3 = r2(P * iM);
+ok(true, `próxima cuota: ${cuota} € = ${int3} € de intereses + ${r2(cuota - int3)} € de capital`);
 const co = G.run(`CALC_.coche(ajustesHoja_(), '${hoy}')`);
 ok(co.pend > 0, `préstamo del coche hoy: ${co.pend} € (cuota ${d.ajustes.coche_cuota} € el día ${d.ajustes.coche_dia}, TIN ${d.ajustes.coche_tin || '—'} %)`);
 

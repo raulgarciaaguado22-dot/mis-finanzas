@@ -27,11 +27,11 @@ with sync_playwright() as p:
         ok('0,00 € de presupuesto' in t2 or '0 € de presupuesto' in t2, f'{nom}: al cambiar a Imprevistos avisa ({t2})')
         ok(pg.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), f'{nom}: sin desplazamiento lateral en el formulario')
         pg.screenshot(path=f'{OUT}/destino_form_{nom}.png')
-        # ventana «Repuesto» de los Airpods
-        pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return /Airpods/.test(x.n);})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
+        # ventana «Repuesto» de una deuda con presupuesto propio y de otra sin él
+        pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return x.pres&&x.pend>0;})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
         tr = pg.inner_text('.sheet')
         ok('Regalo Navidad' in tr, f'{nom}: «Repuesto» dice que gasta Regalo Navidad')
-        pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return /Robot/.test(x.n);})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
+        pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return !x.pres&&x.pend>0;})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
         ok('sale de tu ocio' in pg.inner_text('.sheet'), f'{nom}: una deuda sin presupuesto sale del ocio')
         # filtro de movimientos
         pg.evaluate("()=>{ S.modal=null; S.fil={q:'',per:'todos',tipo:'',cat:'',cta:'',libro:'revisar'}; S.tab='movs'; render(); }"); pg.wait_for_timeout(300)

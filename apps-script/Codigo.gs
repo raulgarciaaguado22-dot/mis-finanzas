@@ -2474,7 +2474,7 @@ function regaloConPresupuesto_(it, d) {
     if (mejor) x.cat = mejor.n;
   });
 }
-/** «Repongo 58,85 de las entradas de Nochevieja»: si la frase nombra una deuda con el ahorro (pestaña
+/** «Repongo 40 de las entradas del concierto»: si la frase nombra una deuda con el ahorro (pestaña
  *  DEUDAS AHORRO), al guardar se marca como repuesta allí además de apuntar la devolución. */
 function enlazarDeudas_(it, texto, d) {
   var tn = norm_(texto);
