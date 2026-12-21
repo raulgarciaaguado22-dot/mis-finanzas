@@ -87,5 +87,16 @@ for (const hoy of ['2026-12-21', '2027-01-10']) {
   const malo = dic.run(`editarCasa(${JSON.stringify(tk)}, ${fila.fila}, huella_(diaDe_('${fila.f}'), ${fila.imp}, '${fila.cat}'), ${JSON.stringify(Object.assign({}, base, { fijo: 'Inventado' }))})`);
   ok(!malo.ok && /no válido/.test(malo.error), 'CASA: no deja poner un gasto fijo que no existe');
 }
+// Presupuestos congelados: los meses de antes del congelado usan el primer presupuesto guardado después
+// (diciembre); cambiar un presupuesto para enero «y siguientes» no toca los meses anteriores.
+{
+  const G = M(dir, { hoy: '2026-12-21' }), tk = G.run('nuevaSesion_()');
+  const p = (cat, f) => G.run(`CALC_.pres(${JSON.stringify(cat)}, '${f}', leerTodo_())`);
+  const oct0 = p('Cronos 📚', '2026-10-15'), dic0 = p('Cronos 📚', '2026-12-21');
+  G.run(`guardarPresupuesto(${JSON.stringify(tk)}, 'Cronos 📚', 77, '', '2027-01', false)`);
+  ok(p('Cronos 📚', '2027-01-10') === 77, 'enero «y siguientes»: enero pasa a 77 €');
+  ok(p('Cronos 📚', '2026-10-15') === oct0 && p('Cronos 📚', '2026-12-21') === dic0, `octubre (${oct0}) y diciembre (${dic0}) no cambian`);
+  ok(p('Cronos 📚', '2027-03-10') === 77, 'los meses que aún no tienen presupuesto siguen el nuevo');
+}
 console.log(fallos ? fallos + ' FALLAN' : 'todo bien');
 process.exit(fallos ? 1 : 0);

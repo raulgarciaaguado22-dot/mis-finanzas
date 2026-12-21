@@ -24,6 +24,34 @@
 :root{color-scheme:dark}
 @media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f3f5fa;--card:#fff;--card2:#eef1f8;--line:#dde3f0;
  --txt:#111a2e;--mut:#5d6a86;--ok:#059669;--warn:#b7791f;--bad:#dc2626;--acc:#2563eb;--pur:#7c3aed;color-scheme:light}}
+:root{--s1:#338ced;--s2:#e76624;--s3:#00a888}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--s1:#257de0;--s2:#f47230;--s3:#00b894}}
+:root[data-theme=light]{--s1:#257de0;--s2:#f47230;--s3:#00b894}
+.yc-ley{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--mut);margin:0 0 6px}
+.yc-ley span{display:inline-flex;align-items:center;gap:6px}.yc-ley i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.yc-area{position:relative;height:250px;margin:14px 0 0 40px}
+.yc-ejes{position:absolute;left:0;right:0;top:0;bottom:24px;pointer-events:none}
+.yc-t{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.yc-t span{position:absolute;right:100%;margin-right:8px;transform:translateY(-50%);font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.yc-t.cero{border-top-color:color-mix(in srgb,var(--mut) 55%,transparent)}
+.yc-cols{position:absolute;inset:0;display:flex}
+.yc-g{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.yc-b{height:calc(100% - 24px);display:flex;align-items:flex-end;justify-content:center;gap:2px;padding:0 2px;border-radius:8px;transition:background .2s}
+.yc-b i{display:block;width:min(14px,30%);border-radius:4px 4px 0 0;transform-origin:bottom;animation:ycSube .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ycSube{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.yc-b i{animation:none}}
+.yc-g:hover .yc-b,.yc-g:focus .yc-b{background:color-mix(in srgb,var(--txt) 7%,transparent)}
+.yc-m{height:24px;line-height:24px;text-align:center;font-size:11px;color:var(--mut);overflow:hidden}
+.yc-g.act .yc-m{color:var(--txt);font-weight:700}
+.yc-tip{display:none;position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:5;width:190px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px #0003;font-size:12px;pointer-events:none;color:var(--txt)}
+.yc-tip.izq{left:0;transform:none}.yc-tip.der{left:auto;right:0;transform:none}
+.yc-tip b{display:block;margin-bottom:6px;font-size:13px}
+.yc-tip div{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-variant-numeric:tabular-nums}
+.yc-tip div span:first-child{display:inline-flex;align-items:center;gap:6px;color:var(--mut)}
+.yc-tip i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.yc-tip .bal{border-top:1px solid var(--line);margin-top:4px;padding-top:6px}
+.yc-g:hover .yc-tip,.yc-g:focus .yc-tip{display:block}
+.yc-sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:baseline}
 :root[data-theme=light]{--bg:#f3f5fa;--card:#fff;--card2:#eef1f8;--line:#dde3f0;
  --txt:#111a2e;--mut:#5d6a86;--ok:#059669;--warn:#b7791f;--bad:#dc2626;--acc:#2563eb;--pur:#7c3aed;color-scheme:light}
 :root[data-theme=light] .card,:root[data-theme=light] .kpi-c,:root[data-theme=light] .nav{box-shadow:0 1px 2px #0f172a0f,0 4px 14px #0f172a08}
@@ -820,8 +848,13 @@ function presMes(p){
 }
 /** Presupuestos con los que empezó el mes (congelados): así cambiar los de otro mes no lo toca. */
 function presBase(p){
-  var o={}, k='presupuesto_base_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes;
-  String(A[k]||'').split(';').forEach(function(x){
+  var o={}, k='presupuesto_base_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes, txt=String(A[k]||'').trim();
+  if(!txt){   // meses de antes de que existiera el congelado: usan el primer presupuesto guardado que venga
+              // después (era el que tenían). Así cambiar los de un mes nuevo no toca los antiguos.
+    var sig=Object.keys(A).filter(function(x){ return /^presupuesto_base_\d{4}-\d{2}$/.test(x)&&x>k&&String(A[x]||'').trim(); }).sort()[0];
+    if(sig) txt=String(A[sig]);
+  }
+  txt.split(';').forEach(function(x){
     var i=x.lastIndexOf('='); if(i<0) return;
     var n=x.slice(0,i).trim(), v=parseFloat(x.slice(i+1).split('@')[0].trim().replace(/\./g,'').replace(',','.'));
     if(n&&isFinite(v)) o[n]=v;
@@ -1695,20 +1728,34 @@ function vAhorro(){
   return h+'</div></div>';
 }
 
+/** Gráfico del año: columnas agrupadas por mes (ingresos, gastos, ahorro) en un solo eje en euros,
+ *  líneas guía con su escala y una ficha con las cifras del mes al pasar o tocar. HTML, no un SVG
+ *  estirado: el texto mantiene su tamaño en cualquier pantalla. */
+function graficoAnual(rows){
+  if(!rows.length) return '<div class="mut">Sin meses este año</div>';
+  var ser=[['ingresos','Ingresos','--s1'],['gastos','Gastos','--s2'],['ahorro','Ahorro e inversión','--s3']];
+  var mx=Math.max.apply(null,[1].concat(rows.map(function(x){ return Math.max(x.R.ingresos,x.R.gastos,x.R.ahorro); })));
+  var paso=[50,100,200,250,500,1000,1500,2000,2500,5000,10000].filter(function(v){ return v*4>=mx; })[0]||Math.ceil(mx/4/1000)*1000, tope=paso*4;
+  var corto=function(v){ return v>=1000?(v/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' k€':v+' €'; };
+  var act=perIdx(hoy), h='<div class="yc"><div class="yc-ley">'+ser.map(function(z){ return '<span><i style="background:var('+z[2]+')"></i>'+z[1]+'</span>'; }).join('')+'</div>'+
+    '<div class="yc-area" role="img" aria-label="Ingresos, gastos y ahorro de cada mes de '+S.anio+'"><div class="yc-ejes">';
+  for(var k=0;k<=4;k++) h+='<div class="yc-t'+(k?'':' cero')+'" style="bottom:'+(k*25)+'%"><span>'+corto(k*paso)+'</span></div>';
+  h+='</div><div class="yc-cols">';
+  rows.forEach(function(x,i){
+    var R=x.R, pos=i<2?' izq':(i>rows.length-3?' der':'');
+    h+='<div class="yc-g'+(PER.indexOf(x.p)===act?' act':'')+'" tabindex="0" aria-label="'+esc(x.p.nombre)+'"><div class="yc-b">'+
+      ser.map(function(z,j){ var v=Math.max(R[z[0]],0); return '<i style="height:'+(v/tope*100).toFixed(2)+'%;background:var('+z[2]+');animation-delay:'+(i*25+j*40)+'ms"></i>'; }).join('')+
+      '</div><div class="yc-m">'+x.p.nombre.slice(0,3)+'</div>'+
+      '<div class="yc-tip'+pos+'"><b>'+esc(x.p.nombre)+' '+x.p.anio+'</b>'+
+      ser.map(function(z){ return '<div><span><i style="background:var('+z[2]+')"></i>'+z[1]+'</span><span>'+eur0(R[z[0]])+'</span></div>'; }).join('')+
+      '<div class="bal"><span>Balance</span><span class="'+(R.balance<0?'bad':'ok')+'">'+eur0(R.balance)+'</span></div></div></div>';
+  });
+  return h+'</div></div></div>';
+}
 function vAnual(){
   var rows=PER.filter(function(p){return p.anio===S.anio;}).map(function(p){ return {p:p,R:calc(p)}; });
   var T=rows.reduce(function(a,x){ return {i:a.i+x.R.ingresos,g:a.g+x.R.gastos,s:a.s+x.R.ahorro,o:a.o+x.R.ocio,b:a.b+x.R.balance,r:a.r+x.R.retiradas}; },{i:0,g:0,s:0,o:0,b:0,r:0});
-  var mx=Math.max.apply(null,[1].concat(rows.map(function(x){ return Math.max(Math.abs(x.R.gastos)+Math.max(x.R.ahorro,0),x.R.ingresos); })));
-  var BASE=112, ALTO=96, W=rows.length?400/rows.length:400;
-  var svg='<svg viewBox="0 0 400 150" width="100%" role="img" aria-label="Ingresos frente a gastos y ahorro por mes">'+rows.map(function(x,i){
-    var xx=i*W+4, w=W-8, g=x.R.gastos/mx*ALTO, s2=Math.max(x.R.ahorro,0)/mx*ALTO, hi=x.R.ingresos/mx*ALTO;
-    var base=g>=0?BASE-g:BASE;
-    return (g>=0?'<rect x="'+xx+'" y="'+(BASE-g)+'" width="'+w+'" height="'+g+'" rx="3" fill="var(--acc)"/>'
-                :'<rect x="'+xx+'" y="'+BASE+'" width="'+w+'" height="'+Math.min(-g,30)+'" rx="3" fill="var(--ok)" opacity=".5"/>')+
-      '<rect x="'+xx+'" y="'+(base-s2)+'" width="'+w+'" height="'+s2+'" rx="3" fill="var(--pur)"/>'+
-      '<line x1="'+(xx-1)+'" x2="'+(xx+w+1)+'" y1="'+(BASE-hi)+'" y2="'+(BASE-hi)+'" stroke="var(--ok)" stroke-width="2"/>'+
-      '<text x="'+(xx+w/2)+'" y="145" text-anchor="middle" font-size="9" fill="var(--mut)">'+x.p.nombre.slice(0,3)+'</text>';
-  }).join('')+'</svg>';
+  var svg=graficoAnual(rows);
   var porCat={}, ahorroCat={};
   D.movs.forEach(function(m){
     var pi=perIdx(m.f); if(pi<0||PER[pi].anio!==S.anio||m.amb==='Casa') return;
@@ -1720,11 +1767,11 @@ function vAnual(){
   var h='<div class="top" style="position:static"><button class="nav" data-an="-1">‹</button>'+
     '<div class="t"><b>Año '+S.anio+'</b><small>cuentas anuales de nómina a nómina</small></div><button class="nav" data-an="1">›</button></div>'+
   '<div class="grid">'+
-    '<div class="card"><div class="lbl">Ingresos</div><div class="kpi ok">'+eur0(T.i)+'</div></div>'+
-    '<div class="card"><div class="lbl">Gastos</div><div class="kpi">'+eur0(T.g)+'</div>'+(T.r?'<div class="lbl">'+eur0(T.r)+' de ahorros</div>':'')+'</div>'+
-    '<div class="card"><div class="lbl">Ahorro + inversión</div><div class="kpi" style="color:var(--pur)">'+eur0(T.s)+'</div><div class="lbl">'+pc(T.i?T.s/T.i:0)+' de lo ingresado</div></div>'+
+    '<div class="card"><div class="lbl"><span class="yc-sw" style="background:var(--s1)"></span>Ingresos</div><div class="kpi">'+eur0(T.i)+'</div></div>'+
+    '<div class="card"><div class="lbl"><span class="yc-sw" style="background:var(--s2)"></span>Gastos</div><div class="kpi">'+eur0(T.g)+'</div>'+(T.r?'<div class="lbl">'+eur0(T.r)+' de ahorros</div>':'')+'</div>'+
+    '<div class="card"><div class="lbl"><span class="yc-sw" style="background:var(--s3)"></span>Ahorro + inversión</div><div class="kpi">'+eur0(T.s)+'</div><div class="lbl">'+pc(T.i?T.s/T.i:0)+' de lo ingresado</div></div>'+
     '<div class="card"><div class="lbl">Balance</div><div class="kpi '+(T.b<0?'bad':'ok')+'">'+eur0(T.b)+'</div></div></div>'+
-  '<div class="card">'+svg+'<div class="note"><span style="color:var(--acc)">■</span> gastos &nbsp;<span style="color:var(--pur)">■</span> ahorro e inversión &nbsp;<span style="color:var(--ok)">━</span> ingresos</div></div>'+
+  '<div class="card"><div class="lbl" style="margin-bottom:8px">Mes a mes · toca o pasa por un mes para ver sus cifras</div>'+svg+'</div>'+
   '<div class="cols"><div><h1>Mes a mes</h1><div class="card scroll"><table><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Ahorro</th><th>Ocio</th><th>Balance</th></tr>'+
   rows.map(function(x){ return '<tr><td>'+x.p.nombre.slice(0,3)+'</td><td>'+eur0(x.R.ingresos)+'</td><td>'+eur0(x.R.gastos)+'</td><td>'+eur0(x.R.ahorro)+'</td><td>'+eur0(x.R.ocio)+'</td><td class="'+(x.R.balance<0?'bad':'')+'">'+eur0(x.R.balance)+'</td></tr>'; }).join('')+
   '<tr><td><b>Total</b></td><td><b>'+eur0(T.i)+'</b></td><td><b>'+eur0(T.g)+'</b></td><td><b>'+eur0(T.s)+'</b></td><td><b>'+eur0(T.o)+'</b></td><td><b>'+eur0(T.b)+'</b></td></tr></table></div></div><div>'+

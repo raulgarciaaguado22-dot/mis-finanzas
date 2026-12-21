@@ -3793,8 +3793,13 @@ function ocioSemanas(p,R,PM){
 }
 function perIdx(f){ for(var i=0;i<PER.length;i++) if(f>=PER[i].ini&&f<=PER[i].fin) return i; return -1; }
 function presBase(p){
-  var o={}, k='presupuesto_base_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes;
-  String(A[k]||'').split(';').forEach(function(x){
+  var o={}, k='presupuesto_base_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes, txt=String(A[k]||'').trim();
+  if(!txt){   // meses de antes de que existiera el congelado: usan el primer presupuesto guardado que venga
+              // después (era el que tenían). Así cambiar los de un mes nuevo no toca los antiguos.
+    var sig=Object.keys(A).filter(function(x){ return /^presupuesto_base_\d{4}-\d{2}$/.test(x)&&x>k&&String(A[x]||'').trim(); }).sort()[0];
+    if(sig) txt=String(A[sig]);
+  }
+  txt.split(';').forEach(function(x){
     var i=x.lastIndexOf('='); if(i<0) return;
     var n=x.slice(0,i).trim(), v=parseFloat(x.slice(i+1).split('@')[0].trim().replace(/\./g,'').replace(',','.'));
     if(n&&isFinite(v)) o[n]=v;
