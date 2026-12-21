@@ -25,7 +25,17 @@ const aporta = (G, f, sin) => { const L = []; rec(G, '2027-01').forEach(x => { [
     const d = Object.keys(g).sort().slice(-3).map(k => +g[k].f.slice(8)).sort((a, b) => a - b); ok(+x.fecha.slice(8) === d[Math.floor((d.length - 1) / 2)], `${x.n}: cobros los días ${d.join(', ')} → ${x.fecha}`);
   });
   ok(de(L, /agua/i).estado === 'otromes' && de(rec(G, '2027-02'), /agua/i).estado === 'pendiente', 'agua (cada dos meses): enero no toca, febrero sí');
-  ok(de(L, /ibi/i).fecha.slice(0, 4) === '2027' && de(L, /ibi/i).estado === 'otromes', 'IBI (anual): avisa al año siguiente');
+  // impuestos con fechas del ayuntamiento (AJUSTES recibo_fechas)
+  const cal = G.run('ajustesHoja_().recibo_fechas'), anual = re => G.run('leerCasa_().fijos').filter(f => re.test(f.n))[0].anual;
+  for (const [re, m1, m2] of [[/ibi/i, '2027-07', '2027-10'], [/basura/i, '2027-06', '2027-09']]) {
+    const a = de(rec(G, m1), re), b = de(rec(G, m2), re), c = de(L, re);
+    ok(cal && a.estado === 'pendiente' && b.estado === 'pendiente' && c.estado === 'otromes' && c.fecha === a.fecha, `${a.n}: dos pagos, ${a.fecha} y ${b.fecha}`);
+    ok(Math.abs(a.imp + b.imp - anual(re)) < 0.011, `${a.n}: los dos pagos suman el coste anual`);
+    ok(de(rec(G, '2027-11'), re).fecha.slice(0, 4) === '2028', `${a.n}: después, al año siguiente`);
+  }
+  ok(de(rec(G, '2026-11'), /ibi/i).estado === 'cobrado' && de(rec(G, '2026-10'), /basura/i).estado === 'otromes', 'el IBI pagado al comprar sigue cobrado en noviembre; no reclama plazos de 2026');
+  { const J = M(dir, { hoy: '2027-07-01' }), i = de(rec(J, '2027-07'), /ibi/i); ok(avisos(J).some(a => /IBI/.test(a.t) && /orientativa/.test(a.b)), 'el 1/7 avisa del IBI y dice que la fecha es orientativa');
+    J.call('cobrarRecibo', ['tk', i.n, '2027-07-01', '200']); const q = rec(J, '2027-08'); ok(de(rec(J, '2027-07'), /ibi/i).estado === 'cobrado' && de(q, /ibi/i).fecha.slice(5, 7) === '10', 'cobrado el primero, el siguiente es octubre'); }
   ok(de(L, /comunidad/i).estado === 'nunca', 'comunidad: sin cobros no se inventa el día');
 }
 { // falta uno, faltan los dos y todo en orden

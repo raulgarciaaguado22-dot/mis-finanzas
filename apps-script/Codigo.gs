@@ -3849,7 +3849,7 @@ function avisosRecibos(){
   var H=A2.filter(function(x){ return x.fecha===hoy; });
   if(H.length){ var P=problemasRecibos(H), t=H.reduce(function(a,x){ return a+x.imp; },0);
     R.push({t:'Hoy se cobra'+(H.length>1?'n ':' ')+nombres(H)+' de Casa',
-            b:(P.length?'⚠️ '+P.join('. '):'Todo aportado y en orden')+'. Previsto: '+eur(t)+(dia===0||dia===6?'. Es fin de semana: puede pasar el lunes':'')}); }
+            b:(P.length?'⚠️ '+P.join('. '):'Todo aportado y en orden')+'. Previsto: '+eur(t)+(dia===0||dia===6?'. Es fin de semana: puede pasar el lunes':'')+(H.some(function(x){ return x.orient; })?'. Fecha orientativa del ayuntamiento':'')}); }
   var L3=A2.filter(function(x){ return x.fecha===masDias(hoy,3); }), P3=L3.length?problemasRecibos(L3):[];
   if(P3.length) R.push({t:'El '+el(L3[0].fecha)+' se cobra'+(L3.length>1?'n ':' ')+nombres(L3)+' de Casa',b:'⚠️ '+P3.join('. ')});
   var T=A2.filter(function(x){ return x.fecha===masDias(hoy,-3); });
@@ -4079,6 +4079,12 @@ function recibosCasa(mes){
   var r2=function(v){ return Math.round(v*100)/100; }, nm=function(s){ return +s.slice(0,4)*12+ +s.slice(5,7)-1; };
   var CADA={mensual:1,bimensual:2,trimestral:3,semestral:6,anual:12}, M=nm(mes), MH=nm(hoy);
   var per=PER.filter(function(p){ return p.anio*12+p.mes-1===M; })[0], de={};
+  // recibo_fechas: «IBI 🏠=07-01*60,10-15*40;…» → mes-día y qué parte del coste anual se paga ese día
+  var CAL={}; String(aj('recibo_fechas','')||'').split(';').forEach(function(x){
+    var i=x.indexOf('='); if(i<0) return;
+    var L=x.slice(i+1).split(',').map(function(q){ var m=q.trim().match(/^(\d{2}-\d{2})\*(\d+(?:\.\d+)?)$/); return m&&{d:m[1],p:+m[2]}; }).filter(Boolean);
+    if(L.length) CAL[x.slice(0,i).trim()]=L;
+  });
   D.casa.registro.forEach(function(r){ var k=fijoDeApunte(r); if(k) (de[k]=de[k]||[]).push(r); });
   return D.casa.fijos.map(function(f,ix){
     var L=de[f.n]||[], X={ix:ix,n:f.n,f:f,mes:mes,cada:CADA[norm(f.per)]||1,recibo:!/imprevist/i.test(f.n),pag:0,sobre:0,apR:0,apP:0,estado:'',fecha:''}, H={};
@@ -4100,6 +4106,12 @@ function recibosCasa(mes){
     X.toca=!!per&&per.ini<=hoy&&M>=MH;                 // meses pasados y los que aún no han empezado no avisan
     if(!X.recibo) return X;
     if(H[mes]){ X.estado='cobrado'; X.ult=H[mes]; X.fecha=H[mes].f; return X; }
+    if(CAL[f.n]){                                      // impuestos: fechas del ayuntamiento, no lo aprendido (AJUSTES recibo_fechas)
+      var pagado=L.reduce(function(a,r){ return r.tipo==='Gasto'&&r.f>a?r.f:a; },D.casa.registro.reduce(function(a,r){ return r.f<a?r.f:a; },hoy));
+      var F=[0,1].reduce(function(a,k){ return a.concat(CAL[f.n].map(function(c){ return {f:(+mes.slice(0,4)+k)+'-'+c.d,p:c.p}; })); },[])
+        .filter(function(c){ return c.f>pagado&&c.f.slice(0,7)>=mes; }).sort(function(a,b){ return a.f<b.f?-1:1; })[0];
+      if(F){ X.fecha=F.f; X.imp=r2(f.anual*F.p/100); X.orient=true; X.estado=F.f.slice(0,7)===mes?'pendiente':'otromes'; return X; }
+    }
     var ks=Object.keys(H).sort(), n=ks.length;
     if(!n){ X.estado='nunca'; X.imp=r2(f.objetivo*X.cada); return X; }
     var ult=nm(ks[n-1]), dias=ks.slice(-3).map(function(k){ return +H[k].f.slice(8); }).sort(function(a,b){ return a-b; });
