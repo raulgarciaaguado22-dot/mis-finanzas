@@ -1611,7 +1611,7 @@ function avisosPosible(){ return 'serviceWorker' in navigator&&'PushManager' in 
 function avisosAqui(){ try{ return avisosPosible()&&Notification.permission==='granted'&&localStorage.getItem('avisosRecibos')==='1'; }catch(e){ return false; } }
 function avisosHTML(){
   var on=avisosAqui();
-  return '<div class="card"><div class="row"><b>🔔 Avisos de recibos</b><span class="chip '+(on?'ok':'')+'">'+(on?'activados aquí':'por correo')+'</span></div>'+
+  return '<div class="card" style="margin-top:14px"><div class="row"><b>🔔 Avisos de recibos</b><span class="chip '+(on?'ok':'')+'">'+(on?'activados aquí':'por correo')+'</span></div>'+
     '<div class="note" style="margin:6px 0 10px">Te aviso por la mañana el día que se cobra un recibo, 3 días antes si falta dinero y 3 días después si no lo has marcado.'+
       (on?'':avisosPosible()?' Actívalos para recibirlos como notificación.':' Para recibirlos como notificación, ábreme desde el icono instalado en tu iPhone o Mac.')+'</div>'+
     (on?'<div class="row" style="gap:8px"><button class="btn sm sec" id="av_probar">Enviar una de prueba</button><button class="btn sm sec" id="av_quitar">Quitar de aquí</button></div>'
