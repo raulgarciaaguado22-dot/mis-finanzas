@@ -1265,8 +1265,18 @@ function ajustesHoja_() {
 }
 function saldosCalcOn_(aj) { return txt_((aj || {}).saldos_calculados).toUpperCase() === 'SI'; }
 function efectosDe_(movs, casaReg, tras) {
-  var out = [];
-  (movs || []).forEach(function (m) { efectosMov_(m).forEach(function (e) { out.push(e); }); });
+  var out = [], aj = ajustesHoja_(), ccta = txt_(aj.coche_cuenta), ccat = txt_(aj.coche_categoria) || 'Coche 🚙';
+  (movs || []).forEach(function (m) {
+    efectosMov_(m).forEach(function (e) { out.push(e); });
+    // la cuota del coche que apuntas desde otra cuenta es dinero que pasa a la cuenta del coche (Revolut)
+    if (ccta && m.tipo === 'Gasto' && txt_(m.cat) === ccat && txt_(m.cta) !== ccta) out.push({ c: ccta, v: Math.abs(num_(m.imp)), f: iso_(m.f) });
+  });
+  // y cada día de cuota el banco la cobra de esa cuenta
+  // (si un mes la apuntaste ya como gasto en esa misma cuenta, ese apunte es el cobro: no se cuenta dos veces)
+  if (ccta) {
+    var yaMes = {}; (movs || []).forEach(function (m) { if (m.tipo === 'Gasto' && txt_(m.cat) === ccat && txt_(m.cta) === ccta) yaMes[iso_(m.f).slice(0, 7)] = 1; });
+    try { CALC_.coche(aj, Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')).cuotas.forEach(function (q) { if (!yaMes[q.f.slice(0, 7)]) out.push({ c: ccta, v: -q.imp, f: q.f }); }); } catch (e) {}
+  }
   (casaReg || []).forEach(function (r) { efectosCasa_(r).forEach(function (e) { out.push(e); }); });
   (tras || []).forEach(function (t) { if (t.de && t.a && t.imp) out.push({ c: t.de, v: -t.imp, f: t.f }, { c: t.a, v: t.imp, f: t.f }); });
   return out;
@@ -1287,6 +1297,11 @@ function escribirSaldosHoy_(d) {
     v.forEach(function (r) { var s = d.saldos.filter(function (x) { return x.n === txt_(r[0]); })[0]; col.push([s ? s.imp : '']); });
     if (txt_(h.getRange(1, 10).getValue()) !== 'Saldo hoy (según tus apuntes)') h.getRange(1, 10).setValue('Saldo hoy (según tus apuntes)');
     if (col.length) h.getRange(2, 10, col.length, 1).setValues(col).setNumberFormat('#,##0.00" €"');
+    // préstamo del coche a hoy, para PATRIMONIO
+    var pc = CALC_.coche(ajustesHoja_(), d.hoy).pend, ha = hoja_('AJUSTES'), va = datos_('AJUSTES'), fila = -1;
+    va.forEach(function (r, i) { if (txt_(r[0]) === 'coche_pendiente_hoy') fila = i + 2; });
+    if (fila < 0) ha.appendRow(['coche_pendiente_hoy', pc, 'Préstamo del coche pendiente hoy (lo calcula la app con coche_pendiente, coche_fecha, coche_tin y la cuota; no lo toques)']);
+    else ha.getRange(fila, 2).setValue(pc);
   } catch (e) {}
 }
 /** Tras guardar, editar o borrar un apunte: no se toca la columna D. Devuelve cómo quedan las cuentas
@@ -1635,6 +1650,8 @@ function revisarWidget() {
   console.log('Hoy: ' + d.hoy + '\nAPP (cálculo de la app):\n' + JSON.stringify(w, null, 1) + '\nPESTAÑA WIDGET:\n' + JSON.stringify(h, null, 1));
   recalcularWidget_(d);
   console.log('WIDGET puesta al día:\n' + JSON.stringify(leerWidget_(hojaWidget_()), null, 1));
+  escribirSaldosHoy_(d);   // SALDOS!J y el préstamo del coche de hoy (PATRIMONIO) también al día
+  console.log('Saldos de hoy: ' + d.saldos.map(function (x) { return x.n + ' ' + x.imp; }).join(' · ') + ' · coche ' + CALC_.coche(ajustesHoja_(), d.hoy).pend);
 }
 function normalizarWidget_(w) {
   var c = {};
@@ -3654,6 +3671,7 @@ var CALC_ = (function () {
   function eur(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; }
 function U(s){ var p=s.split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
 function aj(k,def){ var v=A[k]; return (v===undefined||v===''||v===null)?def:v; }
+function ajn(k,def){ var v=parseFloat(String(A[k]).replace(',','.')); return isFinite(v)?v:def; }
 function calc(p){
   var PM=presMes(p), PB=presBase(p);
   function pr(n){ return PM[n]!==undefined?PM[n]:presOrig(PB,n); }
@@ -3698,6 +3716,21 @@ function cifrasWidget(){
   return { semana_queda:R.semQueda, semana_toca:R.semA[k-1], semana_llevas:R.sem[k-1], semana_n:k, semanas:W, semana_fin:fin,
            mes_queda:R.resto-R.ocio, mes_total:R.resto, mes_gastado:R.ocio, periodo:p.nombre, cobro:masDias(p.fin,1),
            nocuenta:R.nc?R.nc.saldo:'', sem_toca:R.semA.slice(0,W), sem_gastado:R.sem.slice(0,W) };
+}
+function cuotasCoche(hasta){
+  var P=ajn('coche_pendiente',0), tin=ajn('coche_tin',0), q=ajn('coche_cuota',0), dia=ajn('coche_dia',17);
+  var f0=aj('coche_fecha',''), d0=f0?new Date(String(f0).length>10?f0:String(f0)+'T12:00:00'):null;
+  var out=[], r2=function(x){ return Math.round(x*100)/100; };
+  if(!d0||isNaN(d0)||!q) return {pend:P,cuotas:out};
+  var y=d0.getFullYear(), m=d0.getMonth()+1, ff=function(y,m){ return y+'-'+(m<10?'0':'')+m+'-'+(dia<10?'0':'')+dia; };
+  out.push({f:ff(y,m),imp:q,pend:P,ya:true});
+  for(var k=0;k<600&&P>0.004;k++){
+    m++; if(m>12){ m=1; y++; }
+    var f=ff(y,m); if(f>hasta) break;
+    var it=r2(P*tin/1200), c=Math.min(P,r2(q-it));
+    P=r2(P-c); out.push({f:f,imp:r2(c+it),int:it,cap:c,pend:P});
+  }
+  return {pend:P,cuotas:out};
 }
 function destinoMov(m){
   var c=CAT[m.cat], b=c&&c.b, t=m.tipo, n=limpia(m.cat||'');
@@ -3847,8 +3880,10 @@ function textoDestino(m){
     destino: function (m, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return textoDestino(m); },
     // presupuesto de una categoría en el mes de una fecha (el intérprete elige con él la categoría de regalos)
     pres: function (n, f, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return presDe(n, f); },
+    // préstamo del coche: pendiente y cuotas hasta una fecha (saldos de Revolut y PATRIMONIO)
+    coche: function (aj, hasta) { cargar(JSON.parse(JSON.stringify({ cats: [], ajustes: aj || {}, hoy: hasta, periodos: [] }))); return cuotasCoche(hasta); },
     // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)
     mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },
-    funciones: ["U", "aj", "calc", "cifrasWidget", "destinoMov", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "saldoDe", "semana", "textoDestino"] };
+    funciones: ["U", "aj", "ajn", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "limpia", "masDias", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "saldoDe", "semana", "textoDestino"] };
 })();
 // ===FIN-CALC-GENERADO===

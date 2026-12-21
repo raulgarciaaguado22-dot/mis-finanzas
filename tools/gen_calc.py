@@ -25,7 +25,7 @@ def fuente(nombre):
         k += 1
 todas = set(re.findall(r'\nfunction ([A-Za-z_$][\w$]*)\(', script))
 NO = {'render', 'aviso', 'esc', 'eur', 'eur0', 'enviarWidget', 'preparar', 'marcarConflictos', 'fechaCorta', 'pc'}
-pend, hechas = ['cifrasWidget', 'textoDestino'], {}
+pend, hechas = ['cifrasWidget', 'textoDestino', 'cuotasCoche'], {}
 while pend:
     f = pend.pop()
     if f in hechas or f in NO: continue
@@ -47,6 +47,8 @@ bloque = ('// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.
  '    destino: function (m, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return textoDestino(m); },\n'
  '    // presupuesto de una categoría en el mes de una fecha (el intérprete elige con él la categoría de regalos)\n'
  '    pres: function (n, f, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return presDe(n, f); },\n'
+ '    // préstamo del coche: pendiente y cuotas hasta una fecha (saldos de Revolut y PATRIMONIO)\n'
+ '    coche: function (aj, hasta) { cargar(JSON.parse(JSON.stringify({ cats: [], ajustes: aj || {}, hoy: hasta, periodos: [] }))); return cuotasCoche(hasta); },\n'
  '    // el mes en curso tal como lo calcula la app (pruebas y mantenimiento)\n'
  '    mes: function (d) { cargar(JSON.parse(JSON.stringify(d))); var i = perIdx(hoy); return i < 0 ? null : calc(PER[i]); },\n'
  '    funciones: ' + str(sorted(hechas)).replace("'", '"') + ' };\n'

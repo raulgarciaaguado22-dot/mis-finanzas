@@ -661,6 +661,24 @@ var D=null, CAT={}, PER=[], A={}, hoy='';
 var S={ tab:'inicio', p:0, cm:'', anio:0, anioF:0, modal:null, toast:'', err:false, cargando:false, token:null };
 
 function aj(k,def){ var v=A[k]; return (v===undefined||v===''||v===null)?def:v; }
+/** Préstamo del coche (sistema francés): lo pendiente baja solo cada día de cuota. AJUSTES: coche_pendiente =
+ *  lo que quedaba tras la cuota de coche_fecha; coche_tin (%), coche_cuota y coche_dia. Devuelve lo pendiente a
+ *  la fecha «hasta» y las cuotas desde coche_fecha (la primera, ya descontada en coche_pendiente). */
+function cuotasCoche(hasta){
+  var P=ajn('coche_pendiente',0), tin=ajn('coche_tin',0), q=ajn('coche_cuota',0), dia=ajn('coche_dia',17);
+  var f0=aj('coche_fecha',''), d0=f0?new Date(String(f0).length>10?f0:String(f0)+'T12:00:00'):null;
+  var out=[], r2=function(x){ return Math.round(x*100)/100; };
+  if(!d0||isNaN(d0)||!q) return {pend:P,cuotas:out};
+  var y=d0.getFullYear(), m=d0.getMonth()+1, ff=function(y,m){ return y+'-'+(m<10?'0':'')+m+'-'+(dia<10?'0':'')+dia; };
+  out.push({f:ff(y,m),imp:q,pend:P,ya:true});
+  for(var k=0;k<600&&P>0.004;k++){
+    m++; if(m>12){ m=1; y++; }
+    var f=ff(y,m); if(f>hasta) break;
+    var it=r2(P*tin/1200), c=Math.min(P,r2(q-it));
+    P=r2(P-c); out.push({f:f,imp:r2(c+it),int:it,cap:c,pend:P});
+  }
+  return {pend:P,cuotas:out};
+}
 function ajn(k,def){ var v=parseFloat(String(A[k]).replace(',','.')); return isFinite(v)?v:def; }
 
 var ultCarga=0;
@@ -676,7 +694,7 @@ function preparar(d){
             fijoHasta:aj('hipoteca_fijo_hasta',''), dif:ajn('hipoteca_diferencial',0),
             int1:ajn('hipoteca_int_cuota1',0) };
   D.prest = { cat:aj('prestamo_categoria',''), prestado:ajn('prestamo_prestado',0), cuota:ajn('prestamo_cuota',200) };
-  D.coche = { pendiente:ajn('coche_pendiente',0), cuota:ajn('coche_cuota',0), dia:ajn('coche_dia',1) };
+  D.coche = { pendiente:cuotasCoche(hoy).pend, cuota:ajn('coche_cuota',0), dia:ajn('coche_dia',1) };
   D.fnd   = { objetivo:ajn('fondo_objetivo',7000), meses:ajn('fondo_meses',48) };
   D.vivPct= ajn('vivienda_pct',50);
   if (!S.cm){ var i=perIdx(hoy); if(i<0) i=(PER.length&&hoy>PER[PER.length-1].fin)?PER.length-1:0; S.p=Math.max(0,i); S.cm=hoy.slice(0,7); S.anio=+hoy.slice(0,4); S.anioF=+hoy.slice(0,4); }
@@ -985,7 +1003,9 @@ function hipoteca(){
   D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) vistos[r.f.slice(0,7)]=1; });
   var pagado=0; D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) pagado+=r.imp; });
   var pagadas=Object.keys(vistos).length, saldo=h.capital, intT=0, capT=0;
-  for(var k=0;k<pagadas;k++){ var it=saldo*i, cp=cuota-it; saldo-=cp; intT+=it; capT+=cp; }
+  // como el banco: cuota redondeada al céntimo y los intereses de cada mes también
+  var cuotaR=Math.round(cuota*100)/100, r2=function(x){ return Math.round(x*100)/100; };
+  for(var k=0;k<pagadas;k++){ var it=r2(saldo*i), cp=r2(cuotaR-it); saldo=r2(saldo-cp); intT+=it; capT+=cp; }
   var intTotal=cuota*n-h.capital, intPend=Math.max(0,intTotal-intT);
   // La 1ª cuota real (recibo del banco) cubrió más días: sus intereses reales sustituyen a los teóricos.
   if(pagadas>0&&h.int1>0) intT+=h.int1-h.capital*i;
