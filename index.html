@@ -1292,7 +1292,7 @@ function vSobres(){
   var acu=0;
   h+='<h1>🍿 Ocio personal · reparto semanal</h1>'+(R.nc?ocioCuadre(R,sNow):ocioHistorico(R,sNow,p));
   h+='<div class="note" style="margin:-4px 0 10px">Toca una categoría para cambiar su presupuesto.</div>'+
-     '<button class="btn sec" id="nuevoSobre">＋ Asignar presupuesto a otra categoría</button>';
+     '<button class="btn sec" id="nuevoSobre">＋ Añadir presupuesto o categoría nueva</button>';
   return h+'</div></div>';
 }
 
@@ -2372,6 +2372,7 @@ document.addEventListener('input', function(e){
     var pos=e.target.selectionStart; render(); var q=$('#fl_q'); if(q){ q.focus(); try{ q.setSelectionRange(pos,pos); }catch(x){} } }, 160);
 });
 document.addEventListener('change', function(e){
+  if(e.target.id==='n_cat'){ var nn=$('#n_nueva'); if(nn) nn.style.display=e.target.value?'none':''; return; }
   var id=e.target.id, mapa={fl_per:'per',fl_libro:'libro',fl_tipo:'tipo',fl_cat:'cat',fl_cta:'cta'};
   if(mapa[id]){ S.fil[mapa[id]]=e.target.value; S.limite=200; return render(); }
   if(e.target.dataset&&e.target.dataset.pres!==undefined){
@@ -2553,11 +2554,17 @@ function modal(){
       '<button class="btn" id="guardarE"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar')+'</button></div></div>';
   }
   if(S.modal==='nuevoSobre'){
-    var libres=D.cats.filter(function(c){ return c.p===0 && ['fijo','variable','ahorro'].indexOf(c.b)>=0; });
-    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Asignar presupuesto</b><button class="nav" data-close>✕</button></div>'+
-      '<label>Categoría</label><select id="n_cat">'+libres.map(function(c){ return '<option>'+esc(c.n)+'</option>'; }).join('')+'</select>'+
-      '<label>Presupuesto mensual (€)</label><input id="n_p" class="amt" inputmode="decimal" placeholder="0,00 €">'+
-      '<button class="btn" id="crearS"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Asignar')+'</button></div></div>';
+    var Pn=PER[S.p], PMn=presMes(Pn), PBn=presBase(Pn);
+    var libres=D.cats.filter(function(c){ return ['fijo','variable','ahorro'].indexOf(c.b)>=0&&!((PMn[c.n]!==undefined?PMn[c.n]:presOrig(PBn,c.n))>0); });
+    var N=S.nc||(S.nc={cat:'',n:'',b:'variable',p:'',solo:'0'}), gr={fijo:'Gastos fijos',variable:'Gastos variables',ahorro:'Ahorro e inversión'};
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">Añadir presupuesto</b><button class="nav" data-close>✕</button></div>'+
+      '<label>Categoría</label><select id="n_cat"><option value="">➕ Crear categoría nueva</option>'+Object.keys(gr).map(function(b){ var L=libres.filter(function(c){ return c.b===b; });
+        return L.length?'<optgroup label="'+gr[b]+' sin presupuesto">'+L.map(function(c){ return '<option value="'+esc(c.n)+'"'+(N.cat===c.n?' selected':'')+'>'+esc(c.n)+'</option>'; }).join('')+'</optgroup>':''; }).join('')+'</select>'+
+      '<div id="n_nueva"'+(N.cat?' style="display:none"':'')+'><label>Nombre (puedes ponerle un emoji)</label><input id="n_n" maxlength="40" placeholder="Gimnasio 💪" autocomplete="off" value="'+esc(N.n)+'">'+
+      '<label>Tipo</label><select id="n_b">'+[['fijo','Gasto fijo'],['variable','Gasto variable'],['ahorro','Ahorro / inversión']].map(function(x){ return '<option value="'+x[0]+'"'+(N.b===x[0]?' selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div>'+
+      '<label>Presupuesto mensual (€)</label><input id="n_p" class="amt" inputmode="decimal" placeholder="0,00" value="'+esc(N.p)+'">'+
+      '<label>Aplicar a</label><select id="n_solo">'+(Pn.fin<hoy?'':'<option value="0">'+esc(Pn.nombre)+' y los meses siguientes</option>')+'<option value="1"'+(N.solo==='1'?' selected':'')+'>Solo '+esc(Pn.nombre+' '+Pn.anio)+'</option></select>'+
+      '<button class="btn" id="crearS"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Añadir')+'</button></div></div>';
   }
   if(S.modal==='periodo'){
     var pp=PER[S.pe.k], pv=pePrev(), esHoy=hoy>=pp.ini&&hoy<=pp.fin&&PER[S.pe.k+1]&&diasEntre(pp.ini,hoy)>=8;
@@ -3629,8 +3636,15 @@ document.addEventListener('click', function(e){
   }
   if(d.edit){ var Pe=PER[S.p], PMe=presMes(Pe), PBe=presBase(Pe), ne=CAT[d.edit].n; S.edit={n:ne,p:PMe[ne]!==undefined?PMe[ne]:presOrig(PBe,ne),base:PBe[ne],b:CAT[d.edit].b}; S.modal='edit'; return render(); }
   if(t.id==='guardarE'){ return cambiarPresupuesto(S.edit.n,num($('#e_p').value),$('#e_b').value,$('#e_solo').value==='1'); }
-  if(t.id==='nuevoSobre'){ S.modal='nuevoSobre'; return render(); }
-  if(t.id==='crearS'){ return cambiarPresupuesto($('#n_cat').value,num($('#n_p').value),null,false); }
+  if(t.id==='nuevoSobre'){ S.nc=null; S.modal='nuevoSobre'; return render(); }
+  if(t.id==='crearS'){
+    var N2=S.nc={cat:$('#n_cat').value,n:$('#n_n').value.replace(/\s+/g,' ').trim(),b:$('#n_b').value,p:$('#n_p').value.trim(),solo:$('#n_solo').value}, vN=num(N2.p.replace(/[€\s]/g,''));
+    if(!/^\d[\d.]*(,\d{1,2})?$|^\d+\.\d{1,2}$/.test(N2.p.replace(/[€\s]/g,''))) return aviso('Revisa el importe',true);
+    if(/^\d+\.\d{1,2}$/.test(N2.p)) vN=parseFloat(N2.p);
+    if(N2.cat){ S.nc=null; return cambiarPresupuesto(N2.cat,vN,null,N2.solo==='1'); }
+    if(limpia(N2.n).length<2) return aviso('Escribe el nombre de la categoría',true);
+    var PN=PER[S.p]; return enviar('crearCategoria',[N2.n,N2.b,vN,mesDe(PN),N2.solo==='1'],'✓ '+limpia(N2.n)+': '+eur(vN)+' de presupuesto');
+  }
   if(d.paso!==undefined){ return hacerPaso(+d.paso); }
   if(t.id==='fl_reint'){ return reintentarFallidos(); }
   if(t.id==='fl_desc'){ FALLIDOS=[]; fallidosGuardar(); return render(); }

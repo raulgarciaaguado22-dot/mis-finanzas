@@ -535,6 +535,7 @@ function apiFunciones_() {
     avisosProbar: avisosProbar,
     guardarWidget: guardarWidget,
     guardarPresupuesto: guardarPresupuesto,
+    crearCategoria: crearCategoria,
     guardarSaldo: guardarSaldo,
     guardarColchon: guardarColchon,
     guardarFijoCasa: guardarFijoCasa,
@@ -1320,6 +1321,39 @@ function ponerAjuste_(aj, clave, valor, que) {
   else { var f = h.getLastRow() + 1; h.getRange(f, 1, 1, 3).setValues([[clave, valor, que || '']]); aj[clave] = { fila: f, valor: valor }; }
   aj[clave].valor = valor;
 }
+/** Categoría nueva con su presupuesto. Se añade a PRESUPUESTOS y a LISTAS; en los meses ya empezados queda a 0
+ *  (así no cambia ninguno pasado) y el importe se pone con las mismas reglas que cualquier otro presupuesto. */
+function crearCategoria(token, nombre, bloque, importe, mes, solo) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var n = String(nombre || '').replace(/\s+/g, ' ').trim(), imp = importe_(importe), i = BLOQUES_PRES_.indexOf(bloque);
+  var clave = function (x) { return norm_(x).replace(/[^a-z0-9]/g, ''); };
+  if (n.length > 40 || clave(n).length < 2) return { ok: false, error: 'Pon un nombre de 2 a 40 letras' };
+  if (/[;=@<>"'\\]/.test(n) || /^[+\-]/.test(n)) return { ok: false, error: 'El nombre no puede llevar ; = @ < > ni comillas' };
+  if (i < 0) return { ok: false, error: 'Elige el tipo de gasto' };
+  if (imp === null || imp > 100000 || /^\s*-/.test(String(importe))) return { ok: false, error: 'Importe no válido' };
+  if (!/^\d{4}-\d{2}$/.test(String(mes))) return { ok: false, error: 'Mes no válido' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'La hoja está ocupada, prueba otra vez' }; }
+  try {
+    var ya = datos_('PRESUPUESTOS').filter(function (r) { return clave(txt_(r[0])) === clave(n); })[0];
+    if (ya) return { ok: false, error: 'Ya existe «' + txt_(ya[0]) + '»' + (txt_(ya[4]).toUpperCase() === 'NO' ? ' (está desactivada en la hoja PRESUPUESTOS)' : ': búscala en la lista') };
+    var g = ['Fijo', 'Variable', 'Ahorro'][i], h = hoja_('PRESUPUESTOS');
+    h.appendRow([n, g, bloque, 0, 'SI']);
+    try { h.getRange(h.getLastRow(), 4).setNumberFormat('#,##0.00" €"'); } catch (e) {}
+    hoja_('LISTAS').appendRow(['', n, g]);
+    var aj = mapaAjustes_();
+    Object.keys(aj).forEach(function (k) {
+      var m = k.match(/^presupuesto_base_(\d{4}-\d{2})$/); if (!m || !txt_(aj[k].valor)) return;
+      ponerAjuste_(aj, k, txt_(aj[k].valor) + ';' + n + '=' + String(solo !== true && m[1] > mes ? imp : 0).replace('.', ','));
+    });
+    ponerAjuste_(aj, 'categorias_nuevas', [txt_((aj.categorias_nuevas || {}).valor), n].filter(String).join(';'), 'Categorías creadas desde la app: al decir su nombre en el atajo o el asistente se usan estas');
+    var r = guardarPresupuesto(token, n, imp, null, mes, solo === true);
+    if (!r.ok) return r;
+    registrar_('Categoría creada', n + ' · ' + g, '');
+    return { ok: true, cat: r.cat, d: datosFinal_() };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
 function guardarPresupuesto(token, categoria, importe, bloque, mes, solo) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   olvidarContexto_();
@@ -2190,6 +2224,11 @@ function interpretarTexto_(texto, d, hoy) {
     var sReg = s.replace(/\b(con|desde|de|del|en|a|al|por) (la |el |mi )?(cuenta (de (la )?)?)?nomina\b/g, ' ');   // «con la nómina» es la cuenta, no un ingreso
     REGLAS_.forEach(function (r) {
       if (r[0].test(sReg)) { var c = catPorClave_(cats, r[1]); if (c) { puntos[c] = (puntos[c] || 0) + (r[3] || 4); if (r[2] && !tipoRegla[c]) tipoRegla[c] = r[2]; } }
+    });
+    // Las categorías que has creado tú en la app mandan cuando dices su nombre (el historial aún no las conoce)
+    var limpioN = function (x) { return ' ' + norm_(x).replace(/[^a-z0-9]+/g, ' ').replace(/\b(de|del|la|el|los|las|para|en)\b/g, ' ').replace(/\s+/g, ' ').trim() + ' '; }, fraseN = limpioN(sReg);
+    txt_((d.ajustes || {}).categorias_nuevas).split(';').forEach(function (n) {
+      n = n.trim(); if (n && limpioN(n).trim() && catBloque_(cats, n) && fraseN.indexOf(limpioN(n)) >= 0) puntos[n] = (puntos[n] || 0) + 20 + n.length;
     });
     sinCta.split(' ').forEach(function (w) {
       var h = saber.palabras[w]; if (!h) return;
