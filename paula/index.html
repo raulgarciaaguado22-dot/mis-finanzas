@@ -1186,6 +1186,16 @@ function fondoPanel(){
            prestamo:{ prestado:D.prest.prestado, cuota:D.prest.cuota, devuelto:devTotal, pendiente:D.prest.prestado-devTotal } };
 }
 
+function deudaViva(x){
+  if(!(x.prestado>0)) return {pend:x.imp};
+  var dev=x.ya+D.movs.filter(function(m){ return m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
+  dev=Math.round(dev*100)/100; return {pend:Math.max(0,Math.round((x.prestado-dev)*100)/100),dev:dev};
+}
+function filaDeuda(x){
+  var v=deudaViva(x); if(v.dev===undefined) return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b></div><div class="v">'+eur(v.pend)+'</div></div>';
+  var q=x.cuota>0?Math.ceil(v.pend/x.cuota-1e-9):0;
+  return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+eur(x.prestado)+' prestados · '+eur(v.dev)+' devueltos'+(v.pend<0.005?' · ✓ terminado':q?' · quedan '+q+' cuota'+(q>1?'s':'')+' de '+eur(x.cuota):'')+'</small></div><div class="v">'+eur(v.pend)+'</div></div>'+bar(v.dev,x.prestado,true);
+}
 function patrimonio(){
   var P=D.patrimonio, H=hipoteca();
   var liq=D.saldos.filter(function(s){return !s.conjunta;}).reduce(function(s,x){return s+x.imp;},0);
@@ -1195,7 +1205,7 @@ function patrimonio(){
   var deben=P.tedeben.reduce(function(s,x,i){ return s+x.prestado-x.devuelto; },0);
   var viv=P.vivienda.valor*D.vivPct/100;
   var hipPend=H.saldo*D.hip.tuPct/100;
-  var otras=P.deudas.filter(function(x){return !/coche/i.test(x.n);}).reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente;
+  var otras=P.deudas.filter(function(x){return !/coche/i.test(x.n);}).reduce(function(s,x){return s+deudaViva(x).pend;},0)+D.coche.pendiente;
   var activos=liq+inv+deben+viv, deudas=hipPend+otras;
   return {liq:liq,inv:inv,invA:invA,deben:deben,viv:viv,hipPend:hipPend,coche:D.coche.pendiente,
           otras:otras,activos:activos,deudas:deudas,neto:activos-deudas,H:H};
@@ -2137,7 +2147,7 @@ function vPatrimonio(){
        'Plazo '+(H.meses/12)+' años. Las cuotas se cuentan solas, el día 1 de cada mes.</div></div>';
   h+='<h1>Lo que debes · '+eur(X.deudas)+'</h1><div class="card">'+fila('Hipoteca: capital pendiente (tu '+D.hip.tuPct+' %)',X.hipPend)+
      (D.coche.pendiente>0?'<div class="line"><div class="n"><b>Préstamo del coche</b><small>cuota '+eur(D.coche.cuota)+' el día '+D.coche.dia+'</small></div><div class="v">'+eur(D.coche.pendiente)+'</div></div>':'')+
-     P.deudas.filter(function(x){return !/coche/i.test(x.n);}).map(function(x){ return fila(x.n,x.imp); }).join('')+'</div>';
+     P.deudas.filter(function(x){return !/coche/i.test(x.n);}).map(filaDeuda).join('')+'<div class="note">Apunta cada cuota como gasto en su categoría («Préstamo Raúl», «Préstamo Papá») y lo que debes baja solo.</div></div>';
   return h+'</div></div>';
 }
 

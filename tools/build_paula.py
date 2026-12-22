@@ -7,6 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
+VER = 2          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -87,6 +88,21 @@ function editarFondo(){
   enviar('guardarFondo',[v],'✓ Objetivo del fondo: '+eur0(v));
 }
 function vInicio(){''')
+    # préstamos (PATRIMONIO 45-46): lo pendiente baja con cada gasto en «Préstamo <quién>»
+    a.una("\nfunction patrimonio(){", '''
+function deudaViva(x){
+  if(!(x.prestado>0)) return {pend:x.imp};
+  var dev=x.ya+D.movs.filter(function(m){ return m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
+  dev=Math.round(dev*100)/100; return {pend:Math.max(0,Math.round((x.prestado-dev)*100)/100),dev:dev};
+}
+function filaDeuda(x){
+  var v=deudaViva(x); if(v.dev===undefined) return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b></div><div class="v">'+eur(v.pend)+'</div></div>';
+  var q=x.cuota>0?Math.ceil(v.pend/x.cuota-1e-9):0;
+  return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+eur(x.prestado)+' prestados · '+eur(v.dev)+' devueltos'+(v.pend<0.005?' · ✓ terminado':q?' · quedan '+q+' cuota'+(q>1?'s':'')+' de '+eur(x.cuota):'')+'</small></div><div class="v">'+eur(v.pend)+'</div></div>'+bar(v.dev,x.prestado,true);
+}
+function patrimonio(){''')
+    a.una(".reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente;", ".reduce(function(s,x){return s+deudaViva(x).pend;},0)+D.coche.pendiente;")
+    a.una(".map(function(x){ return fila(x.n,x.imp); }).join('')+'</div>';", ".map(filaDeuda).join('')+'<div class=\"note\">Apunta cada cuota como gasto en su categoría («Préstamo Raúl», «Préstamo Papá») y lo que debes baja solo.</div></div>';")
     # primera vez: Paula crea su usuario y su contraseña con el código de un solo uso de su hoja (AJUSTES, codigo_alta)
     a.una('\nfunction pintarLogin(msg, pedirCodigo){', '''
 var ALTA_VISTA=false;
@@ -201,13 +217,14 @@ function guardarColchon(''')
     s.una('\nfunction rellenarFormulas_(', '\nvar FORMULAS_MOV_ = [' + ',\n  '.join("'" + f + "'" for f in forms) + '];\nfunction rellenarFormulas_(')
     # lo que se dice al apuntar
     s.linea('var PRESTAMO_PAULA_RE_ =', 'var PRESTAMO_PAULA_RE_ = /(?!)/;').linea('var PRESTAR_PAULA_RE_ =', 'var PRESTAR_PAULA_RE_ = /(?!)/;')
-    s.linea("[PRESTAR_PAULA_RE_, 'ahorro para casa'", r"  [/\b(prestamo|cuota) (de |a |con |para )?raul\b|\braul\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\braul\b/, 'prestamo raul', 'Gasto', 40],")
+    s.linea("[PRESTAR_PAULA_RE_, 'ahorro para casa'", r"  [/\b(prestamo|cuota) (de |a |con |para )?raul\b|\braul\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\braul\b/, 'prestamo raul', 'Gasto', 40]," + "\n" + r"  [/\b(prestamo|cuota) (de |del |a |al |con |para )?(mi )?(padre|papa)\b|\b(padre|papa)\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\b(padre|papa)\b/, 'prestamo papa', 'Gasto', 40],")
     s.linea("[PRESTAMO_PAULA_RE_, 'prestamo paula'", r"  [/\b(gastos|mi parte)( de)?( la)? casa\b|\b(a|para|en) (la )?(cuenta )?(de (la )?)?(casa|conjunta)\b/, 'gastos casa', 'Gasto', 12],")
     s.linea(r"\bprestamo\b.{0,20}\bpaula\b/, 'prestamo paula', 'Ingreso'],", None)
     s.una(r'\bpor (paula|mi (madre', r'\bpor (raul|mi (madre').una(r'[/\b(paula|[a-z]+) me (ha |han )?(devuelto', r'[/\b(raul|[a-z]+) me (ha |han )?(devuelto')
     s.linea("'seguro de vida paula'], [", "  [/\\b(luz|electricidad|agua|internet|fibra|comunidad|ibi|basuras?|hipoteca|seguro de vida|seguro (de )?(hogar|casa))\\b/, 'gastos casa', 'Gasto', 3],")
     s.una("var tipo = tipoDelTexto_(s) || tipoGlobal,", "var tipo = tipoDelTexto_(s) || (cat && tipoRegla[cat]) || tipoGlobal,")   # «la nómina 1500 y cena 20»
     s.una("saldos.push({ n: txt_(r[0]), banco: txt_(r[1]),", "saldos.push({ n: txt_(r[0]), ent: txt_(r[1]),").una("var b = s.banco || 'Otros';", "var b = s.ent || 'Otros';")
+    s.una("aquien: txt_(x[1]), imp: num_(x[3]) }", "aquien: txt_(x[1]), imp: num_(x[3]), prestado: num_(x[2]), ya: num_(x[4]), cuota: num_(x[5]) }")
     # agente (solo si algún día se le pone clave)
     s.linea("'Eres el agente de finanzas de Raúl", "    'Eres el agente de finanzas de Paula en su app «Finanzas de Paula». Español de España, de tú, breve.',")
     s.una('traspasos, aportaciones a la casa, devoluciones de Paula)', 'traspasos)')
@@ -233,6 +250,6 @@ if __name__ == '__main__':
     guardar(i.t, 'paula', 'index.html')
     m = T(leer('manifest.webmanifest')).todas('Mis Finanzas', NOMBRE).una('Control de gastos, ahorro, casa y patrimonio', 'Gastos, presupuestos, ahorro y patrimonio de Paula'); guardar(m.t, 'paula', 'manifest.webmanifest')
     # el service worker de cada app solo limpia sus propias copias
-    w = T(leer('sw.js')).todas('Mis Finanzas', NOMBRE).una("'finanzas-v", "'paula-v").una('ks.filter(k => k !== CACHE)', "ks.filter(k => k !== CACHE && k.startsWith('paula-'))").todas("'casa'", "'inicio'")
+    w = T(leer('sw.js')).todas('Mis Finanzas', NOMBRE).una("'finanzas-v", "'paula-%s-v" % VER).una('ks.filter(k => k !== CACHE)', "ks.filter(k => k !== CACHE && k.startsWith('paula-'))").todas("'casa'", "'inicio'")
     guardar(w.t, 'paula', 'sw.js')
     print('paula/ generada' + ('' if API else ' (FALTA paula/servidor.txt con la dirección /exec)'))

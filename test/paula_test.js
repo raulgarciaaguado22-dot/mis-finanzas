@@ -10,7 +10,8 @@ ok(G.call('guardarSaldo', ['t', 'Cuenta Nomina ING', 50, '2026-12-27']).ok && s(
 for (const [f, tipo, cat, cta, imp] of [
   ['me han pagado la nómina 1500', 'Ingreso', 'Ingreso 1', 'Nomina', 1500], ['he pasado 600 a la cuenta de la casa', 'Gasto', 'Gastos Casa', 'Nomina', 600],
   ['mi parte de la casa 610', 'Gasto', 'Gastos Casa', 'Nomina', 610], ['cine 8,73 con la nocuenta', 'Gasto', 'Ocio', 'NoCuenta', 8.73],
-  ['cena 20', 'Gasto', 'Ocio', 'NoCuenta', 20], ['200 del préstamo de Raúl', 'Gasto', 'Préstamo Raúl', 'Nomina', 200], ['40 de gasolina', 'Gasto', 'Gasolina', 'Nomina', 40],
+  ['cena 20', 'Gasto', 'Ocio', 'NoCuenta', 20], ['200 del préstamo de Raúl', 'Gasto', 'Préstamo Raúl', 'Nomina', 200], ['200 del préstamo de mi padre', 'Gasto', 'Préstamo Papá', 'Nomina', 200], ['he pagado la cuota a mi padre 200', 'Gasto', 'Préstamo Papá', 'Nomina', 200], ['le he pagado a raúl 200 del préstamo', 'Gasto', 'Préstamo Raúl', 'Nomina', 200],
+  ['40 de gasolina', 'Gasto', 'Gasolina', 'Nomina', 40],
   ['he metido 100 en la naranja', 'Ahorro', 'Ahorro ING', 'Naranja', 100], ['raúl me ha devuelto 27,89 del alcampo', 'Ingreso', 'Adelantos', 'Nomina', 27.89],
   ['luz 63,20', 'Gasto', 'Gastos Casa', 'Nomina', 63.2], ['45 en mercadona', 'Gasto', 'Comida Casa', 'Nomina', 45], ['traspaso de 100 a trade republic', 'Ahorro', 'Ahorro Trade', 'Trade', 100],
   ['luz 63 con la conjunta', 'Gasto', 'Gastos Casa', 'Nomina', 63]]) {

@@ -886,7 +886,7 @@ function leerPatrimonio_() {
   var inversiones = [], tedeben = [], deudas = [];
   for (var r = 20; r <= 25; r++) { var x = en(r); if (txt_(x[0])) inversiones.push({ n: txt_(x[0]), ent: txt_(x[1]), aportado: num_(x[2]), valor: num_(x[3]) }); }
   for (r = 31; r <= 32; r++)     { x = en(r); if (txt_(x[0])) tedeben.push({ n: txt_(x[0]), quien: txt_(x[1]), prestado: num_(x[2]), devuelto: num_(x[3]) }); }
-  for (r = 45; r <= 46; r++)     { x = en(r); if (txt_(x[0])) deudas.push({ n: txt_(x[0]), aquien: txt_(x[1]), imp: num_(x[3]) }); }
+  for (r = 45; r <= 46; r++)     { x = en(r); if (txt_(x[0])) deudas.push({ n: txt_(x[0]), aquien: txt_(x[1]), imp: num_(x[3]), prestado: num_(x[2]), ya: num_(x[4]), cuota: num_(x[5]) }); }
 
   return {
     inversiones: inversiones, tedeben: tedeben, deudas: deudas,
@@ -1908,6 +1908,7 @@ var REGLAS_ = [
   [/\b(nomina|sueldo|salario|paga extra|ingreso_uno)\b/, 'ingreso 1', 'Ingreso'],
   [/\b(suscripcion|suscripciones|spotify|netflix|hbo|max|disney|prime video|amazon prime|icloud|youtube premium|chatgpt|claude pro|together price|apple one|movistar plus|dazn|filmin)\b/, 'suscripciones', 'Gasto'],
   [/\b(prestamo|cuota) (de |a |con |para )?raul\b|\braul\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\braul\b/, 'prestamo raul', 'Gasto', 40],
+  [/\b(prestamo|cuota) (de |del |a |al |con |para )?(mi )?(padre|papa)\b|\b(padre|papa)\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\b(padre|papa)\b/, 'prestamo papa', 'Gasto', 40],
   [/\b(gastos|mi parte)( de)?( la)? casa\b|\b(a|para|en) (la )?(cuenta )?(de (la )?)?(casa|conjunta)\b/, 'gastos casa', 'Gasto', 12],
   [/\b(he pagado|pague|pagado|adelantado|adelanto|adelante)\b.{0,40}\bpor (raul|mi (madre|padre|hermano|hermana|abuela|abuelo)|[a-z]+ que me lo devuelve)\b|\b(me lo devolvera|me lo devuelve|para que me lo devuelva)\b/, 'adelantos que se compensan', 'Gasto', 30],
   [/\b(raul|[a-z]+) me (ha |han )?(devuelto|devuelve|ha pasado|ha hecho un bizum)\b(?!.{0,40}\bprestamo\b)/, 'adelantos que se compensan', 'Ingreso', 30],

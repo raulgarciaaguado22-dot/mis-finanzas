@@ -47,6 +47,11 @@ with sync_playwright() as pw:
     p.evaluate("S.modal=null;abrirEdicion('m'+D.movs.filter(m=>m.imp===5)[0].fila)"); p.wait_for_timeout(200); p.fill('#em_imp','7') if p.locator('#em_imp').count() else ok(False,'sin #em_imp'); p.click('#em_ok'); p.wait_for_timeout(1200); ok(p.evaluate("D.movs.some(m=>m.imp===7)"),'editar')
     tab(p,'ahorro'); p.click('text=Cambiar el objetivo'); p.wait_for_timeout(900); ok(p.evaluate("D.fnd.objetivo")==3000,'objetivo del fondo')
     ok(p.evaluate("hipoteca().pagadas")==2 and abs(p.evaluate("hipoteca().saldo")-298407.83)<0.02,'hipoteca: '+str(p.evaluate("[hipoteca().pagadas,hipoteca().saldo,hipoteca().pagado]")))
+    n0=p.evaluate("patrimonio().neto"); tab(p,'patrimonio'); tx=p.inner_text('#app'); ok('1.224,15' in tx and '5.700,00' in tx,'deudas con Raúl y papá')
+    ok(abs(p.evaluate("patrimonio().otras")-6924.15)<0.005,'suman 6.924,15')
+    for c2 in ['Préstamo Raúl 💶','Préstamo Papá 💶']:
+        p.evaluate("c=>{google.script.run.withSuccessHandler(r=>{preparar(r.d);render()}).guardarMovimientos(S.token,[{f:hoy,tipo:'Gasto',cat:c,cta:'Cuenta Nomina ING',imp:200,nota:'cuota'}])}",c2); p.wait_for_timeout(700)
+    tx=p.inner_text('#app'); ok('1.024,15' in tx and '5.500,00' in tx,'bajan al pagar'); ok(abs(p.evaluate("patrimonio().neto")-n0)<0.005,'pagar una cuota no cambia el patrimonio neto'); p.screenshot(path=OUT+'/deudas.png',full_page=True)
     for m in ['cuenta','guia','seguridad','siriAp','applepay']:
         p.evaluate("m=>{S.modal=m;render()}",m); p.wait_for_timeout(150); tx=p.inner_text('#app'); ok('undefined' not in tx,m); p.screenshot(path=f'{OUT}/m-{m}.png')
     p.evaluate("S.modal=null;render();agAbrir()"); p.wait_for_timeout(900); p.screenshot(path=OUT+'/agente.png')
