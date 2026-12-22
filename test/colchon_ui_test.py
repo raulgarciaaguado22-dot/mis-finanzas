@@ -19,7 +19,7 @@ with sync_playwright() as p:
         g.evaluate("()=>{S.tab='sobres';render();}"); g.wait_for_timeout(300)
         x=g.evaluate(PLAN); print(nom,x)
         suma=g.evaluate("()=>Math.round(D.movs.filter(m=>/colch/i.test(m.cat)).reduce((a,m)=>a+(m.tipo==='Gasto'?-1:1)*m.imp,0)*100)/100")
-        ok(x['M']==suma, f'{nom}: el colchón es lo que queda de él ({suma})')
+        ok(x['M']==suma or abs(x['U'])<0.005, f'{nom}: el colchón es lo que queda de él ({suma}) o el resto del mes anterior')
         ok(x['mal']==0, f'{nom}: ningún paso saca más de lo que hay en la cuenta')
         t=g.inner_text('#app'); ok('sin apuntar' not in t and 'por apuntar' not in t, f'{nom}: no dice que falten apuntes')
         ok((x['ex']>=.5)==('más de lo que has cobrado' in t), f'{nom}: avisa si los presupuestos superan lo cobrado')
@@ -28,6 +28,9 @@ with sync_playwright() as p:
         g.locator('[data-colchon]').click(); g.wait_for_timeout(250)
         ok(float(g.evaluate("getComputedStyle(document.querySelector('#cl_imp')).fontSize").replace('px',''))>=16, f'{nom}: sin zoom')
         if g.locator('#cl_cuadra').count(): g.click('#cl_cuadra')
+        else:                                   # ya cuadra: se cambia a otro importe, se comprueba y se vuelve a dejar
+            g.fill('#cl_imp','7,25'); g.click('#cl_ok'); g.wait_for_function("!S.modal&&!S.cargando",timeout=15000)
+            ok(g.evaluate(PLAN)['M']==7.25, f'{nom}: guarda el importe a mano'); g.locator('[data-colchon]').click(); g.wait_for_timeout(250); g.click('#cl_cuadra')
         g.screenshot(path=f'{OUT}/colm_{nom}.png')
         g.click('#cl_ok'); g.wait_for_function("!S.modal&&!S.cargando",timeout=15000)
         y=g.evaluate(PLAN); ok(abs(y['U'])<0.005 and y['N']==x['N'], f"{nom}: cuadra exacto y la Nómina no cambia ({y['M']}, {y['U']})")

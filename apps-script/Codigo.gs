@@ -702,7 +702,8 @@ function leerTodo_() {
   if (periodos.length && asegurarPeriodos_(periodos)) return leerTodo_();
 
   var casaL = leerCasa_(), trasL = leerTraspasos_();
-  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efectosDe_(movs, casaL.registro, trasL));
+  var hoyIso = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efectosDe_(movs, casaL.registro, trasL), (periodos.filter(function (p) { return hoyIso >= p.ini && hoyIso <= p.fin; })[0] || {}).ini);
 
   return {
     ajustes: aj, cats: cats, saldos: saldos, movs: movs, periodos: periodos,
@@ -1456,8 +1457,10 @@ function sumaDesde_(efs, cuenta, desde) {
   var d = 0; efs.forEach(function (e) { if (e.c === cuenta && (!desde || e.f >= desde)) d += e.v; });
   return Math.round(d * 100) / 100;
 }
-function aplicarCalculo_(saldos, efs) {
-  saldos.forEach(function (s) { s.base = s.imp; s.apuntes = sumaDesde_(efs, s.n, s.fecha); s.imp = Math.round((s.base + s.apuntes) * 100) / 100; s.calc = true; });
+// ini = primer día del mes financiero: s.ini es lo que había en la cuenta antes de cobrar (resto del mes anterior)
+function aplicarCalculo_(saldos, efs, ini) {
+  saldos.forEach(function (s) { s.base = s.imp; s.apuntes = sumaDesde_(efs, s.n, s.fecha); s.imp = Math.round((s.base + s.apuntes) * 100) / 100; s.calc = true;
+    if (ini) s.ini = Math.round((s.imp - sumaDesde_(efs, s.n, ini)) * 100) / 100; });
 }
 /** SALDOS!J = saldo de hoy según los apuntes (solo para verlo en la hoja; la app lo calcula ella). */
 function escribirSaldosHoy_(d) {
@@ -1643,10 +1646,11 @@ function guardarAjuste(token, clave, valor) {
 }
 
 /** Corrección a mano del colchón de la Nómina (AJUSTES nomina_colchon_ajuste). No mueve dinero ni apunta nada. */
-function guardarColchon(token, ajuste) {
+function guardarColchon(token, ajuste, mes) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (typeof ajuste !== 'number' || !isFinite(ajuste) || Math.abs(ajuste) > 100000) return { ok: false, error: 'Importe no válido' };
-  return guardarAjuste(token, 'nomina_colchon_ajuste', Math.round(ajuste * 100) / 100);
+  if (!/^\d{4}-\d{2}$/.test(String(mes))) return { ok: false, error: 'Mes no válido' };
+  return guardarAjuste(token, 'nomina_colchon_ajuste', mes + ': ' + Math.round(ajuste * 100) / 100);   // vale solo ese mes
 }
 
 /** Gasto fijo de la casa: cambia nombre, periodicidad, coste anual o si está activo.
@@ -3890,6 +3894,8 @@ function calc(p){
     R.resto=R.ingresos-R.presFijo-R.presVar-R.ahorro-R.devol; R.base=R.resto; R.extras=[]; R.extSem=[0,0,0,0,0];
     R.semA=[0,0,0,0,0].map(function(){ return R.resto/5; }); R.semNow=(hoy>=p.ini&&hoy<=p.fin)?semana(hoy,p):0;
   }
+  R.espera=esperaNomina(p,ms);
+  if(R.espera){ R.base=0; R.resto=0; R.extras=[]; R.extSem=[0,0,0,0,0]; R.semA=[0,0,0,0,0]; R.semQueda=0; }
   R.semPres  = R.base/(R.semW||5);
   R.gastos   = R.fijo+R.variable+R.otros+R.ocio+R.retiradas;
   R.balance  = R.ingresos-R.gastos-R.ahorro-R.devol;
@@ -3950,6 +3956,11 @@ function destinoMov(m){
   if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
   if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
+}
+function esperaNomina(p,ms){
+  if(p.ini<'2026-12-22'||hoy<p.ini||hoy>p.fin) return false;
+  var re=/trabajo|n[oó]mina/i, C=D.cats.filter(function(c){ return c.b==='ingreso'&&re.test(c.n); });
+  return C.length>0&&!ms.some(function(m){ return m.tipo==='Ingreso'&&C.some(function(c){ return c.n===m.cat; }); });
 }
 function fijoDeApunte(r){
   if(r.fijo) return r.fijo;
@@ -4167,6 +4178,6 @@ function textoDestino(m){
     // recibos de la casa de un mes y avisos de hoy
     recibos: function (d, mes) { cargar(JSON.parse(JSON.stringify(d))); return recibosCasa(mes); },
     avisos: function (d) { cargar(JSON.parse(JSON.stringify(d))); return avisosRecibos(); },
-    funciones: ["U", "aj", "ajn", "avisosRecibos", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "fijoDeApunte", "fijoDeConcepto", "limpia", "masDias", "norm", "normPal", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "problemasRecibos", "recibosAbiertos", "recibosCasa", "saldoDe", "semana", "sumaMes", "textoDestino"] };
+    funciones: ["U", "aj", "ajn", "avisosRecibos", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "esperaNomina", "fijoDeApunte", "fijoDeConcepto", "limpia", "masDias", "norm", "normPal", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "problemasRecibos", "recibosAbiertos", "recibosCasa", "saldoDe", "semana", "sumaMes", "textoDestino"] };
 })();
 // ===FIN-CALC-GENERADO===

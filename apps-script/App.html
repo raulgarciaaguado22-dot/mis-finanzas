@@ -751,6 +751,12 @@ function presBase(p){
   return o;
 }
 function presOrig(PB,n){ return PB[n]!==undefined?PB[n]:((CAT[n]||{}).p||0); }
+/* Desde este cobro el mes se reparte solo al apuntar la nómina: antes de apuntarla no hay nada que repartir. */
+function esperaNomina(p,ms){
+  if(p.ini<'2026-12-22'||hoy<p.ini||hoy>p.fin) return false;
+  var re=/trabajo|n[oó]mina/i, C=D.cats.filter(function(c){ return c.b==='ingreso'&&re.test(c.n); });
+  return C.length>0&&!ms.some(function(m){ return m.tipo==='Ingreso'&&C.some(function(c){ return c.n===m.cat; }); });
+}
 function calc(p){
   var PM=presMes(p), PB=presBase(p);
   function pr(n){ return PM[n]!==undefined?PM[n]:presOrig(PB,n); }
@@ -777,6 +783,8 @@ function calc(p){
     R.resto=R.ingresos-R.presFijo-R.presVar-R.ahorro-R.devol; R.base=R.resto; R.extras=[]; R.extSem=[0,0,0,0,0];
     R.semA=[0,0,0,0,0].map(function(){ return R.resto/5; }); R.semNow=(hoy>=p.ini&&hoy<=p.fin)?semana(hoy,p):0;
   }
+  R.espera=esperaNomina(p,ms);
+  if(R.espera){ R.base=0; R.resto=0; R.extras=[]; R.extSem=[0,0,0,0,0]; R.semA=[0,0,0,0,0]; R.semQueda=0; }
   R.semPres  = R.base/(R.semW||5);
   R.gastos   = R.fijo+R.variable+R.otros+R.ocio+R.retiradas;
   R.balance  = R.ingresos-R.gastos-R.ahorro-R.devol;
@@ -1081,7 +1089,7 @@ function vInicio(){
     tarjetaWallet()+
     '<div class="card hero">'+
     '<div class="row"><span class="lbl">🍿 Ocio · '+(R.semQueda!==undefined?'te queda esta semana':'te queda')+'</span><span class="chip '+est+'">'+
-      (R.resto<-0.005?'Presupuesto de más':est==='bad'?'Te has pasado':est==='warn'?'Ojo':'Vas bien')+'</span></div>'+
+      (R.espera?'Esperando la nómina':R.resto<-0.005?'Presupuesto de más':est==='bad'?'Te has pasado':est==='warn'?'Ojo':'Vas bien')+'</span></div>'+
     (R.semQueda!==undefined
       ?'<div class="big '+(R.semQueda<0?'bad':'')+'" id="ini_ocio">'+eur(R.semQueda)+'</div>'+
        '<div class="lbl">semana '+R.semNow+' · te tocan '+eur(R.semA[R.semNow-1])+(R.nc?' · en tu '+esc(R.nc.cta.replace(/^Cuenta /,''))+' '+eur(R.nc.saldo):'')+'</div>'+bar(R.sem[R.semNow-1],Math.max(R.semA[R.semNow-1],0.01))
@@ -1254,14 +1262,22 @@ function avisoCobro(){
    Reparto U = T − (P+M) − Q   → 0 cuadra · > 0 dinero sin repartir · < 0 repartido de más
    Si has presupuestado más de lo cobrado (ocio negativo, X.exceso) se dice eso: no hay nada que pasar entre cuentas.
    Pasos: el efectivo va primero a la Nómina hasta P+M, lo que quede a la NoCuenta; luego Nómina ↔ NoCuenta. */
-/** Colchón de la Nómina que te queda de verdad: lo que has puesto − lo que has gastado de él, más lo que corrijas a mano
- *  (AJUSTES nomina_colchon_ajuste). Sin apuntes de colchón vale el margen fijo de AJUSTES. */
+/** Resto del mes anterior (colchón): lo que había en Nómina + NoCuenta + efectivo antes de cobrar, menos lo que gastes del
+ *  colchón y más lo que le añadas este mes. Sale de los saldos, así que al apuntar la nómina el mes cuadra solo.
+ *  La corrección a mano (AJUSTES nomina_colchon_ajuste «AAAA-MM: importe») vale solo para su mes. */
+function mesDe(P){ return P?P.anio+'-'+('0'+P.mes).slice(-2):''; }
 function colchonApuntes(){
-  var L=D.movs.filter(function(m){ return /colch/i.test(m.cat); });
-  if(!L.length) return parseFloat(String(aj('nomina_margen','10')).replace(',','.'))||0;
-  return L.reduce(function(a,m){ return a+(m.tipo==='Gasto'?-m.imp:m.imp); },0);
+  var P=PER[perIdx(hoy)], L=D.movs.filter(function(m){ return /colch/i.test(m.cat); });
+  var S3=[aj('nomina_cuenta','Cuenta Nomina ING'),aj('ocio_cuenta','Cuenta NoCuenta ING'),'Efectivo'].map(saldoDe).filter(Boolean), ini=0;
+  if(P&&P.ini>='2026-12-22'&&S3.length&&S3.every(function(s){ return s.ini!==undefined; })){
+    L=L.filter(function(m){ return m.f>=P.ini&&m.f<=P.fin; }); ini=S3.reduce(function(a,s){ return a+s.ini; },0);
+  } else if(!L.length) return parseFloat(String(aj('nomina_margen','10')).replace(',','.'))||0;
+  return L.reduce(function(a,m){ return a+(m.tipo==='Gasto'?-m.imp:m.imp); },ini);
 }
-function colchonHoy(){ return Math.round((colchonApuntes()+(parseFloat(String(aj('nomina_colchon_ajuste','0')).replace(',','.'))||0))*100)/100; }
+function colchonHoy(){
+  var x=String(aj('nomina_colchon_ajuste','')).match(/^(\d{4}-\d{2}): (-?[\d.]+)$/);
+  return Math.round((colchonApuntes()+(x&&x[1]===mesDe(PER[perIdx(hoy)])?+x[2]:0))*100)/100;
+}
 function dineroPlan(R){
   var K=R.nc, nomN=aj('nomina_cuenta','Cuenta Nomina ING'), sN=saldoDe(nomN), sE=saldoDe('Efectivo'), AD=adelantos();
   var M=colchonHoy();
@@ -1277,25 +1293,26 @@ function dineroPlan(R){
   var needN=r2(X.P+X.M-X.N-X.exceso), needO=r2(X.Q+X.exceso-X.O), oN=X.ocioN.replace(/^Cuenta /,'');
   // menos de 5 céntimos no merece un traspaso: no se propone
   function paso(tipo,de,a,imp,t,sub){ X.pasos.push({tipo:tipo,de:de,a:a,imp:r2(imp),t:t,s:sub}); }
-  if(needN>=0.05&&E>=0.05){ var d1=Math.min(E,needN); paso('eN','Efectivo',nomN,d1,'💵 → 🏦 Ingresa <b>'+eur(d1)+'</b> de efectivo en la Nómina','Para que tenga lo que queda de gasolina y demás ('+eur(X.P)+') más tu margen de '+eur(X.M)+'.'); needN=r2(needN-d1); E=r2(E-d1); }
+  if(needN>=0.05&&E>=0.05){ var d1=Math.min(E,needN); paso('eN','Efectivo',nomN,d1,'💵 → 🏦 Ingresa <b>'+eur(d1)+'</b> de efectivo en la Nómina','Para que tenga lo que queda de gasolina y demás ('+eur(X.P)+') más el resto del mes anterior, '+eur(X.M)+'.'); needN=r2(needN-d1); E=r2(E-d1); }
   if(needO>=0.05&&E>=0.05){ var d2=Math.min(E,needO); paso('eO','Efectivo',X.ocioN,d2,'💵 → 🍿 Ingresa <b>'+eur(d2)+'</b> de efectivo en la '+esc(oN),'Es tu dinero para ocio hasta la nómina. Si el cajero solo deja ingresar en la Nómina, mételo ahí y pásalo después.'); needO=r2(needO-d2); E=r2(E-d2); }
-  if(needO>=0.05&&needN<=-0.05){ var x=Math.min(needO,-needN); paso('NO',nomN,X.ocioN,x,'🏦 → 🍿 Pasa <b>'+eur(x)+'</b> de la Nómina a la '+esc(oN),'Lo que sobra en la Nómina es de tu ocio.'); needO=r2(needO-x); needN=r2(needN+x); }
-  if(needN>=0.05&&needO<=-0.05&&X.O>=0.05){ var y=Math.min(needN,-needO,X.O); paso('ON',X.ocioN,nomN,y,'🍿 → 🏦 Pasa <b>'+eur(y)+'</b> de la '+esc(oN)+' a la Nómina','A la Nómina le falta para los gastos que quedan y tu margen.'); needN=r2(needN-y); needO=r2(needO+y); }
-  X.sobraE=E;
+  if(needO>=0.05&&needN<=-0.05){ var x=Math.min(needO,-needN); paso('NO',nomN,X.ocioN,x,'🏦 → 🍿 Pasa <b>'+eur(x)+'</b> de la Nómina a la '+esc(oN),'De lo que has cobrado, '+eur(X.Q)+' son para tu ocio hasta la próxima nómina y en la '+esc(oN)+' hay '+eur(X.O)+'.'); needO=r2(needO-x); needN=r2(needN+x); }
+  if(needN>=0.05&&needO<=-0.05&&X.O>=0.05){ var y=Math.min(needN,-needO,X.O); paso('ON',X.ocioN,nomN,y,'🍿 → 🏦 Pasa <b>'+eur(y)+'</b> de la '+esc(oN)+' a la Nómina','En la Nómina hacen falta '+eur(r2(X.P+X.M))+' ('+eur(X.P)+' de gastos y ahorro presupuestados'+(X.M?' + '+eur(X.M)+' del mes anterior':'')+') y hay '+eur(X.N)+'. '+(function(){ var L=R.ms.filter(function(m){ return m.tipo==='Ingreso'&&m.cta===X.ocioN; }), t=L.reduce(function(a,m){ return a+m.imp; },0); return t>0.005?'El dinero está en la '+esc(oN)+' porque ahí entraron '+eur(t)+' ('+L.map(function(m){ return esc(limpia(m.cat)); }).join(', ')+'), y no todo es para ocio. ':'En la '+esc(oN)+' hay más de lo que toca para ocio. '; })()+'Si no quieres moverlo, baja un presupuesto en ese importe.'); needN=r2(needN-y); needO=r2(needO+y); }
+  X.sobraE=E; X.espera=R.espera; if(R.espera) X.pasos=[];
   return X;
 }
 function dineroAhora(R){
   var X=dineroPlan(R), sinE=X.hayE&&!X.eConocido, n=X.pasos.length;
-  var est=sinE?'warn':X.exceso>=0.5&&Math.abs(X.U)<0.5?'warn':Math.abs(X.U)>=0.5?(X.U>0?'warn':'bad'):n?'warn':'ok';
+  var est=R.espera?'':sinE?'warn':X.exceso>=0.5&&Math.abs(X.U)<0.5?'warn':Math.abs(X.U)>=0.5?(X.U>0?'warn':'bad'):n?'warn':'ok';
   function tile(ico,nm,v,sub,cls){ return '<div class="din-t'+(cls?' '+cls:'')+'"><span>'+ico+' '+nm+'</span><b>'+v+'</b><small>'+sub+'</small></div>'; }
   var h='<div class="card hero dinero"><div class="row"><div class="lbl">💶 Tu dinero ahora</div><span class="chip '+est+'">'+
-      (sinE?'Falta el efectivo':Math.abs(X.U)>=0.5?(X.U>0?'Sin repartir '+eur(X.U):'Repartido de más '+eur(-X.U)):X.exceso>=0.5?'Presupuesto de más':n?(n===1?'1 paso pendiente':n+' pasos pendientes'):'✓ Todo cuadra')+'</span></div>'+
+      (R.espera?'Esperando la nómina':sinE?'Falta el efectivo':Math.abs(X.U)>=0.5?(X.U>0?'Sin repartir '+eur(X.U):'Repartido de más '+eur(-X.U)):X.exceso>=0.5?'Presupuesto de más':n?(n===1?'1 paso pendiente':n+' pasos pendientes'):'✓ Todo cuadra')+'</span></div>'+
     '<div class="din-g">'+
       tile('🏦','Nómina',eur(X.N),'banco a '+fechaCorta(X.fN))+
       tile('🍿','NoCuenta',eur(X.O),'banco a '+fechaCorta(X.fO))+
       (X.hayE?tile('💵','Efectivo',X.eConocido?eur(X.E):'—',X.eConocido?'a '+fechaCorta(X.fE):'sin contar','' ):'')+
       '<div class="din-t tot"><span>Total</span><b>'+eur(X.T)+'</b><small>'+(sinE?'sin el efectivo':'banco + efectivo')+'</small></div>'+
     '</div>'+
+    (R.espera?'<div class="note" style="margin-top:10px">Aún no has apuntado la nómina de '+esc(PER[S.p].nombre)+'. En cuanto la apuntes se reparte sola entre presupuestos, ahorro y ocio, y te digo qué pasar de una cuenta a otra.</div>':'')+
     '<div class="din-sec">Para qué es cada euro</div>'+
     '<div class="line"><div class="n"><b>🏦 Por gastar y ahorrar</b><small>en la Nómina'+(X.ahorroQ>0.005?' · Ahorro por pasar '+eur(X.ahorroQ):'')+(X.quedan.length?' · '+X.quedan.map(function(c){ return esc(limpia(c.n))+' '+eur(c.pres-c.act); }).join(' · '):'')+'</small></div><div class="v">'+eur(X.P)+'</div></div>'+
     '<div class="line" data-colchon="1" style="cursor:pointer"><div class="n"><b>🛟 Colchón de la Nómina</b><small>resto del mes anterior · toca para cambiarlo</small></div><div class="v">'+eur(X.M)+' ✏️</div></div>'+
@@ -2434,7 +2451,7 @@ function modal(){
   if(S.modal==='colchon'){
     var Xc=S.dinero||{U:0}, ch=colchonHoy(), cu=Math.round((ch+Xc.U)*100)/100;
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">🛟 Colchón de la Nómina</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note">Pon lo que te queda de verdad. No mueve dinero ni apunta nada: solo corrige el reparto. Baja solo cuando apuntas un gasto del colchón y sube cuando le añades.</div>'+
+      '<div class="note">Pon lo que te queda de verdad. No mueve dinero ni apunta nada: solo corrige el reparto de este mes. Sale de lo que había en tus cuentas antes de cobrar y baja cuando apuntas un gasto del colchón.</div>'+
       '<label>Colchón ahora</label><input id="cl_imp" class="amt" inputmode="decimal" value="'+ch.toFixed(2).replace('.',',')+'">'+
       (Math.abs(Xc.U)>=0.01&&cu>=0?'<button class="linkb" id="cl_cuadra" data-v="'+cu.toFixed(2).replace('.',',')+'">Poner '+eur(cu)+' para que cuadre exacto</button>':'')+
       '<button class="btn" id="cl_ok"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar')+'</button></div></div>';
@@ -3395,7 +3412,7 @@ document.addEventListener('click', function(e){
   if(t.id==='cl_ok'){
     var cv=$('#cl_imp').value.trim(), cn=/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(cv)?parseFloat(/,/.test(cv)?cv.replace(/\./g,'').replace(',','.'):cv):NaN;
     if(!(cn>=0)) return aviso('Revisa el importe',true);
-    return enviar('guardarColchon',[Math.round((cn-colchonApuntes())*100)/100],'✓ Colchón: '+eur(cn));
+    return enviar('guardarColchon',[Math.round((cn-colchonApuntes())*100)/100,mesDe(PER[perIdx(hoy)])],'✓ Colchón: '+eur(cn));
   }
   if(t.id==='co_ok'){
     var ci=$('#co_imp').value, cf=$('#co_f').value; S.cobro.imp=parseFloat(ci.replace(/\./g,'').replace(',','.'))||0; S.cobro.f=cf;
