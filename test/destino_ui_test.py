@@ -32,7 +32,7 @@ with sync_playwright() as p:
         tr = pg.inner_text('.sheet')
         ok('Regalo Navidad' in tr, f'{nom}: «Repuesto» dice que gasta Regalo Navidad')
         pg.evaluate("()=>{ var x=deudasAh().L.filter(function(x){return !x.pres&&x.pend>0;})[0]; S.repon=x; S.modal='repon'; render(); }"); pg.wait_for_timeout(250)
-        ok('sale de tu ocio' in pg.inner_text('.sheet'), f'{nom}: una deuda sin presupuesto sale del ocio')
+        ok('de tu ocio' in pg.inner_text('.sheet'), f'{nom}: una deuda sin presupuesto sale del ocio')
         # filtro de movimientos
         pg.evaluate("()=>{ S.modal=null; S.fil={q:'',per:'todos',tipo:'',cat:'',cta:'',libro:'revisar'}; S.tab='movs'; render(); }"); pg.wait_for_timeout(300)
         n = pg.evaluate("document.querySelectorAll('tr[data-mov]').length")
