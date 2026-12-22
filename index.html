@@ -2472,7 +2472,7 @@ function modal(){
   if(S.modal==='repon'){
     var X=S.repon||{};
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">↩️ Reponer a tus ahorros</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note" style="margin:8px 0">'+esc(X.n)+' · quedan '+eur(X.pend)+'. Se apunta como <b>Devolución</b> a '+esc(X.cta)+(X.pres?' y gasta el presupuesto de <b>'+esc(limpia(X.pres))+'</b> de este mes.':' y sale de tu ocio de este mes.')+'</div>'+
+      '<div class="note" style="margin:8px 0">'+esc(X.n)+' · quedan '+eur(X.pend)+'. Se apunta como <b>Devolución</b> a '+esc(X.cta)+((X.pres||presDevolucion({cta:X.cta,f:hoy}))?' y gasta el presupuesto de <b>'+esc(limpia(X.pres||presDevolucion({cta:X.cta,f:hoy})))+'</b> de este mes.':' y sale de tu ocio de este mes.')+'</div>'+
       '<label>Importe que repones (€)</label><input id="rp_imp" class="amt" inputmode="decimal" value="'+String(X.pend).replace('.',',')+'">'+
       '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
       '<button class="btn" id="rp_ok">✓ Ya lo he repuesto</button></div></div>';
