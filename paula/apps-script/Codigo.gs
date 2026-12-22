@@ -4154,6 +4154,7 @@ function destinoMov(m){
   if(m.cat===D.ocioCat) return {k:'ocio',txt:'Tu ocio de la semana'};
   if(b==='ahorro'&&/colch/i.test(m.cat)) return {k:'hucha',txt:'Sale del colchón de la Nómina; no gasta el mes ni hay que devolverlo'};
   if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
+  if((D.movs||[]).some(function(q){ return q.tipo==='Gasto'&&q.cat===m.cat&&q.de&&q.de===m.cta&&q.cta!==m.cta&&q.amb!=='No cuenta'&&q.f<=m.f; })) return {k:'fuera',txt:'Sale de lo que ya apartaste para '+n+': no vuelve a gastar el presupuesto'};
   if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n+(/^gastos casa/i.test(n)?'':'')};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
 }

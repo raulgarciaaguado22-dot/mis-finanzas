@@ -837,6 +837,7 @@ function destinoMov(m){
   if(m.cat===D.ocioCat) return {k:'ocio',txt:'Tu ocio de la semana'};
   if(b==='ahorro'&&/colch/i.test(m.cat)) return {k:'hucha',txt:'Sale del colchón de la Nómina; no gasta el mes ni hay que devolverlo'};
   if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
+  if((D.movs||[]).some(function(q){ return q.tipo==='Gasto'&&q.cat===m.cat&&q.de&&q.de===m.cta&&q.cta!==m.cta&&q.amb!=='No cuenta'&&q.f<=m.f; })) return {k:'fuera',txt:'Sale de lo que ya apartaste para '+n+': no vuelve a gastar el presupuesto'};
   if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n+(/^gastos casa/i.test(n)?'':'')};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
 }
@@ -2256,11 +2257,11 @@ function selC(id,lista,val){
 }
 /** La otra cuenta de un movimiento personal (columna L): de dónde sale un ahorro o a dónde va lo que sacas de una hucha. */
 function campoDe(id,x){
-  var c=CAT[x.cat]||{}, aho=['Ahorro','Inversión','Devolución'].indexOf(x.tipo)>=0, ret=x.tipo==='Gasto'&&c.b==='ahorro';
+  var c=CAT[x.cat]||{}, aho=['Ahorro','Inversión','Devolución'].indexOf(x.tipo)>=0, ret=x.tipo==='Gasto';
   if(!aho&&!ret&&!x.de) return '';
   var ctas=D.saldos.filter(function(s){ return !s.conjunta&&s.n!==x.cta; }).map(function(s){ return s.n; });
-  var def=aho?'— Nómina (lo normal)':'— no va a otra cuenta';
-  return '<label>'+(aho?'Sale de':ret?'Lo pasas a':'Otra cuenta')+'</label><select id="'+id+'"><option value="">'+def+'</option>'+
+  var def=aho?'— Nómina (lo normal)':'— No, está gastado';
+  return '<label>'+(aho?'Sale de':ret?'¿Lo apartas en otra cuenta?':'Otra cuenta')+'</label><select id="'+id+'"><option value="">'+def+'</option>'+
     ctas.map(function(o){ return '<option value="'+esc(o)+'"'+(o===x.de?' selected':'')+'>'+esc(o.replace(/^Cuenta /,''))+'</option>'; }).join('')+'</select>';
 }
 

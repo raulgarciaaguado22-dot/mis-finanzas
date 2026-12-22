@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 6          # súbelo cuando cambie solo la app de Paula
+VER = 7          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -32,7 +32,9 @@ COLORES = [('#3b82f6', '#a855f7'), ('#8b5cf6', '#ec4899'), ('#06b6d4', '#f59e0b'
 
 # sin colchón: lo que quedaba en Nómina + NoCuenta + efectivo antes de cobrar (d.restos, del servidor) se suma a la nómina y se reparte
 RESTO = [("  R.base=r2(base); R.extras=X;", "  R.previo=esperaNomina(p,R.ms)?0:+((D.restos||{})[p.ini]||0); base+=R.previo;\n  R.base=r2(base); R.extras=X;"),
-         ("-R.ahorro-R.devol-R.resto;", "-R.ahorro-R.devol-R.resto+(R.previo||0);")]
+         ("-R.ahorro-R.devol-R.resto;", "-R.ahorro-R.devol-R.resto+(R.previo||0);"),
+         # dinero apartado (gasto de la Nómina con «a: Revolut»): ya contó al apartarlo; gastarlo desde allí solo baja esa cuenta
+         ("  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,", "  if((D.movs||[]).some(function(q){ return q.tipo==='Gasto'&&q.cat===m.cat&&q.de&&q.de===m.cta&&q.cta!==m.cta&&q.amb!=='No cuenta'&&q.f<=m.f; })) return {k:'fuera',txt:'Sale de lo que ya apartaste para '+n+': no vuelve a gastar el presupuesto'};\n  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,")]
 
 # ═══ App ═══
 def app(t):
@@ -109,6 +111,7 @@ function vInicio(){''')
     # su primer mes con la app empezó el 21/12/2026
     a.una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
     for x, y in RESTO: a.una(x, y)
+    a.una("ret=x.tipo==='Gasto'&&c.b==='ahorro';", "ret=x.tipo==='Gasto';").una("ret?'Lo pasas a'", "ret?'¿Lo apartas en otra cuenta?'").una("'— no va a otra cuenta'", "'— No, está gastado'")
     a.funcion('colchonApuntes', None).una("  var M=colchonHoy();\n", "  var M=0;\n").funcion('colchonHoy', None)
     a.linea('data-colchon="1"', None).linea("if(d.colchon)", None)
     a.una("    '<div class=\"din-sec\">Para qué es cada euro</div>'+", "    (R.previo?'<div class=\"note\" style=\"margin-top:10px\">A repartir este mes: '+eur(R.ingresos)+' cobrados '+(R.previo<0?'−':'+')+' '+eur(Math.abs(R.previo))+' que '+(R.previo<0?'faltaban':'quedaban')+' del mes anterior = <b>'+eur(R.ingresos+R.previo)+'</b></div>':'')+\n    '<div class=\"din-sec\">Para qué es cada euro</div>'+")
