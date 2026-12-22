@@ -531,6 +531,7 @@ function apiFunciones_() {
     guardarMovimientos: guardarMovimientos,
     guardarCasa: guardarCasa,
     cobrarRecibo: cobrarRecibo,
+    aportarCasa: aportarCasa,
     avisosActivar: avisosActivar,
     avisosProbar: avisosProbar,
     guardarWidget: guardarWidget,
@@ -776,10 +777,10 @@ function leerCasa_() {
 
   var reg = [];
   if (ult >= CASA_FILA_REG) {
-    h.getRange(CASA_FILA_REG, 2, ult - CASA_FILA_REG + 1, 8).getValues().forEach(function (r, i) {
+    h.getRange(CASA_FILA_REG, 2, ult - CASA_FILA_REG + 1, 9).getValues().forEach(function (r, i) {
       var f = iso_(r[0]); if (!f) return;
       reg.push({ fila: CASA_FILA_REG + i, f: f, concepto: txt_(r[1]), cat: txt_(r[2]), tipo: txt_(r[3]),
-                 imp: Math.round(num_(r[4]) * 100) / 100, cta: txt_(r[5]), quien: txt_(r[7]).replace('Raul', 'Raúl'), fijo: txt_(r[6]) });   // H: a qué gasto fijo va, si el concepto no lo dice   // al céntimo, como el banco
+                 imp: Math.round(num_(r[4]) * 100) / 100, cta: txt_(r[5]), quien: txt_(r[7]).replace('Raul', 'Raúl'), fijo: txt_(r[6]), ap: mesParte_(r[8]) });   // H: a qué gasto fijo va, si el concepto no lo dice   // al céntimo, como el banco
     });
   }
   reg.sort(function (a, b) { return a.f < b.f ? 1 : a.f > b.f ? -1 : 0; });
@@ -952,7 +953,7 @@ function guardarMovimientos_(lista, moverSaldo) {
     if (TIPOS_PERSONAL.indexOf(m.tipo) < 0) return { ok: false, error: 'Tipo no válido' };
     if (cats.indexOf(txt_(m.cat)) < 0) return { ok: false, error: 'La categoría "' + texto_(m.cat, 40) + '" no existe' };
     if (cuentas.indexOf(txt_(m.cta)) < 0) return { ok: false, error: 'La cuenta "' + texto_(m.cta, 40) + '" no existe' };
-    var de = txt_(m.de);
+    var de = esParteCasa_(m) ? '' : txt_(m.de);      // a la casa ya llega con el reparto
     if (de && (cuentas.indexOf(de) < 0 || de === txt_(m.cta))) return { ok: false, error: 'La cuenta "' + texto_(de, 40) + '" no vale como cuenta de origen o destino' };
     filas.push([f, '', '', '', 'Personal', m.tipo, catOriginal_(m.cat), txt_(m.cta), imp,
                 celda_(m.per || 'Raúl', 30), celda_(m.nota, 200), de]);
@@ -974,6 +975,7 @@ function guardarMovimientos_(lista, moverSaldo) {
   var mov = moverSaldo ? saldosAplicar_([].concat.apply([], filas.map(function (r) {
     return efectosMov_({ f: iso_(r[0]), tipo: r[5], cta: r[7], imp: r[8], de: r[11] });
   }))) : [];
+  filas.forEach(function (r) { if (esParteCasa_({ tipo: r[5], cat: r[6] })) repartirParteCasa_('Raúl', iso_(r[0]), r[8]); });
   widgetTrasApunte_(lista.map(function (m) { return { f: m.f, tipo: m.tipo, cat: catOriginal_(m.cat), imp: importe_(m.imp), nota: m.nota }; }), 'personal');
   return { ok: true, n: filas.length, saldos: mov, d: datosFinal_() };
 }
@@ -1017,7 +1019,7 @@ function editarMovimiento(token, fila, huella, m) {
     var h = hoja_('MOVIMIENTOS'); fila = Math.floor(Number(fila));
     if (fila < 2 || fila > h.getLastRow()) return { ok: false, error: 'Ese apunte ya no existe. Recarga los datos.' };
     var r = h.getRange(fila, 1, 1, 12).getValues()[0];
-    var deN = m.de === undefined ? txt_(r[11]) : txt_(m.de);
+    var deN = esParteCasa_(m) ? '' : m.de === undefined ? txt_(r[11]) : txt_(m.de);
     if (huella_(r[0], r[8], r[6]) !== String(huella)) return { ok: false, error: 'La hoja ha cambiado desde que la cargaste. Recarga los datos y vuelve a intentarlo.' };
     h.getRange(fila, 1).setValue(f).setNumberFormat('dd/mm/yyyy');
     h.getRange(fila, 6, 1, 7).setValues([[m.tipo, catOriginal_(m.cat), txt_(m.cta), imp, celda_(m.per || r[9] || 'Raúl', 30), celda_(m.nota, 200), deN]]);
@@ -1027,6 +1029,11 @@ function editarMovimiento(token, fila, huella, m) {
   } finally { try { lock.releaseLock(); } catch (e) {} }
   saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]), de: r[11] }, -1)
     .concat(efectosMov_({ f: iso_(f), tipo: m.tipo, cta: txt_(m.cta), imp: imp, de: deN })));
+  var aE = { tipo: txt_(r[5]), cat: txt_(r[6]) }, bE = { tipo: m.tipo, cat: txt_(m.cat) }, dif = Math.abs(num_(r[8]) - imp) >= 0.005 || iso_(r[0]) !== iso_(f);
+  if ((esParteCasa_(aE) !== esParteCasa_(bE)) || (esParteCasa_(aE) && dif)) {
+    var habia = esParteCasa_(aE) && quitarParteCasa_('Raúl', iso_(r[0]), num_(r[8]));
+    if (esParteCasa_(bE) && (habia || !esParteCasa_(aE))) repartirParteCasa_('Raúl', iso_(f), imp);   // los apuntes antiguos sin reparto no se tocan
+  }
   registrar_('Movimiento editado', 'fila ' + fila + ' · ' + m.tipo + ' ' + eur_(imp) + ' ' + txt_(m.cat), '');
   var dE = leerTodo_(); recalcularWidget_(dE);
   return { ok: true, d: dE };
@@ -1047,6 +1054,7 @@ function borrarMovimiento(token, fila, huella) {
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
   saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]), de: r[11] }, -1));
+  if (esParteCasa_({ tipo: txt_(r[5]), cat: txt_(r[6]) })) quitarParteCasa_('Raúl', iso_(r[0]), num_(r[8]));
   registrar_('Movimiento borrado', iso_(r[0]) + ' · ' + txt_(r[5]) + ' ' + eur_(num_(r[8])) + ' · ' + txt_(r[6]) + ' · ' + txt_(r[10]), '');
   var dB = leerTodo_(); recalcularWidget_(dB);
   return { ok: true, d: dB };
@@ -1121,6 +1129,84 @@ function rellenarFormulas_(h, n) {
 function repetir_(fila, n) { var o = []; for (var i = 0; i < n; i++) o.push(fila.slice()); return o; }
 
 /** Libro de la casa. Totalmente independiente del libro personal. */
+/* ── Tu parte de la casa en un solo movimiento ──────────────────
+   «Gastos Casa» en tu libro = un traspaso de la Nómina a la cuenta de la casa. Al apuntarlo (app, atajo, voz o agente) se
+   reparte solo entre los gastos fijos y queda escrito en CASA!J el mes al que corresponde («Enero 2027 · traspaso»):
+   el de la fecha (de nómina a nómina) o, si ese mes ya estaba completo, el siguiente. */
+var MESES_ = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function mesParte_(t) {
+  var m = txt_(t).match(/^([A-Za-z]+) (\d{4}) · traspaso/), i = m ? MESES_.indexOf(m[1]) : -1;
+  return i < 0 ? '' : m[2] + '-' + ('0' + (i + 1)).slice(-2);
+}
+function esParteCasa_(m) { return !!m && m.tipo === 'Gasto' && /^gastos casa/.test(norm_(m.cat)); }
+/** Un traspaso Nómina → cuenta de la casa ES tu parte: se guarda como «Gastos Casa» para que cuente en el presupuesto y se reparta. */
+function traspasoEsParte_(x) {
+  if (!x || x.libro !== 'traspaso' || !/n[oó]mina/i.test(txt_(x.origen)) || !/nocuenta.*conjunta/i.test(txt_(x.destino))) return x;
+  var g = columna_('PRESUPUESTOS', 1).filter(function (n) { return /^gastos casa/.test(norm_(n)); })[0];
+  return g ? { libro: 'personal', f: x.f, tipo: 'Gasto', cat: g, cta: txt_(x.origen), imp: x.imp, nota: x.nota || 'Mi parte de la casa' } : x;
+}
+/** Lo que falta por aportar una persona: {mes, L:[{n, imp}], tot}. Mira el mes de la fecha y, si ya está completo, el siguiente. */
+function parteCasaFalta_(d, quien, f) {
+  var P = d.periodos.filter(function (p) { return f >= p.ini && f <= p.fin; })[0]; if (!P) return null;
+  for (var k = 0; k < 12; k++) {
+    var n = P.anio * 12 + P.mes - 1 + k, mes = Math.floor(n / 12) + '-' + ('0' + (n % 12 + 1)).slice(-2), tot = 0;
+    var L = CALC_.recibos(d, mes).map(function (x) { return { n: x.n, imp: quien === 'Paula' ? x.faP : x.faR, fondo: !x.recibo, cta: x.f.ctaPago }; }).filter(function (x) { return x.imp > 0; });
+    L.forEach(function (x) { tot += x.imp; });
+    if (L.length) return { mes: mes, L: L, tot: r2_(tot), k: k };
+  }
+  return null;
+}
+/** Reparte imp. Si sobra, va a Imprevistos; si falta, se cubren los gastos por orden y el resto queda pendiente. */
+function repartirParteCasa_(quien, f, imp) {
+  var d = leerTodo_(), F = parteCasaFalta_(d, quien, f); if (!F) return null;
+  var q = r2_(imp), filas = [], et = MESES_[+F.mes.slice(5) - 1] + ' ' + F.mes.slice(0, 4) + ' · traspaso de ' + eur_(imp), cta = d.casa.cuentas[0];
+  var fila = function (n, v, fondo) { return [fechaValida_(f), n, fondo ? 'Fondo de Emergencia' : 'Gasto Casa', fondo ? 'Ahorro' : 'Ingreso', v, cta, '', quien, et]; };
+  F.L.forEach(function (x) { var v = Math.min(q, x.imp); if (v < 0.005) return; filas.push(fila(x.n, r2_(v), x.fondo)); q = r2_(q - v); });
+  if (q >= 0.005) {
+    var ya = filas.filter(function (r) { return r[3] === 'Ahorro'; })[0];
+    if (ya) ya[4] = r2_(ya[4] + q);
+    else filas.push(fila((d.casa.fijos.filter(function (x) { return /imprevist/i.test(x.n); })[0] || { n: 'Imprevistos' }).n, q, true));
+  }
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var h = hoja_('CASA'), n = Math.max(h.getLastRow() + 1, CASA_FILA_REG);
+    h.getRange(n, 2, filas.length, 9).setValues(filas);
+    h.getRange(n, 2, filas.length, 1).setNumberFormat('dd/mm/yyyy');
+    h.getRange(n, 6, filas.length, 1).setNumberFormat('#,##0.00" €"');
+    SpreadsheetApp.flush();
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  registrar_('Parte de la casa repartida', quien + ' · ' + eur_(imp) + ' · ' + et, '');
+  return { mes: F.mes, n: filas.length };
+}
+/** Al corregir o borrar «Gastos Casa»: quita su reparto (misma fecha e importe del traspaso) para que no queden dos cuentas distintas. */
+function quitarParteCasa_(quien, f, imp) {
+  var h = hoja_('CASA'), ult = h.getLastRow(); if (ult < CASA_FILA_REG) return false;
+  // De abajo arriba: el último reparto de ese día y ese importe, hasta que se repita un gasto (ahí empieza otro)
+  var R = h.getRange(CASA_FILA_REG, 2, ult - CASA_FILA_REG + 1, 9).getValues(), et = '', vistos = {}, L = [], fin = ' de ' + eur_(imp);
+  for (var i = R.length - 1; i >= 0; i--) {
+    var r = R[i], e = txt_(r[8]), c = txt_(r[1]);
+    if (!mesParte_(e) || e.slice(-fin.length) !== fin || iso_(r[0]) !== f || txt_(r[7]).replace('Raul', 'Raúl') !== quien || (et && e !== et)) continue;
+    if (vistos[c]) break;
+    et = e; vistos[c] = 1; L.push(CASA_FILA_REG + i);
+  }
+  if (!L.length) return false;
+  L.forEach(function (n) { h.deleteRow(n); });
+  SpreadsheetApp.flush();
+  return true;
+}
+/** Botón «Pasar la parte» de la Casa. Raúl: un gasto «Gastos Casa» que sale de la Nómina (se reparte solo). Paula: solo el libro de la casa. */
+function aportarCasa(token, quien, importe, fecha) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  var f = fechaValida_(fecha), imp = importe_(importe);
+  if (!f) return { ok: false, error: 'Fecha no válida' };
+  if (!imp || imp < 0 || /^\s*-/.test(String(importe))) return { ok: false, error: 'Importe no válido' };
+  if (quien !== 'Raúl' && quien !== 'Paula') return { ok: false, error: 'Persona no válida' };
+  var d = leerTodo_(); if (iso_(f) > d.hoy) return { ok: false, error: 'Ese día aún no ha llegado' };
+  if (quien === 'Paula') { if (!repartirParteCasa_('Paula', iso_(f), imp)) return { ok: false, error: 'Los próximos meses ya están completos' }; return { ok: true, d: leerTodo_() }; }
+  var c = d.cats.filter(function (x) { return /^gastos casa/.test(norm_(x.n)); })[0]; if (!c) return { ok: false, error: 'No encuentro la categoría «Gastos Casa»' };
+  var F = parteCasaFalta_(d, 'Raúl', iso_(f)); if (!F) return { ok: false, error: 'Los próximos meses ya están completos' };
+  return guardarMovimientos(token, [{ f: iso_(f), tipo: 'Gasto', cat: c.n, cta: txt_(d.ajustes.nomina_cuenta) || 'Cuenta Nomina ING', imp: imp, per: 'Raúl', nota: 'Mi parte de la casa · ' + MESES_[+F.mes.slice(5) - 1] }]);
+}
 function guardarCasa(token, lista) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!Array.isArray(lista) || !lista.length) return { ok: false, error: 'Nada que guardar' };
@@ -2330,7 +2416,10 @@ function interpretarTexto_(texto, d, hoy) {
  *  cada gasto fijo activo con lo que le toca a cada uno según la tabla de CASA (sus fórmulas), y en tu
  *  libro personal el gasto «Gastos Casa» que sale de la Nómina. Igual que lo apuntas a mano. */
 function parteCasa_(t, d, f, imps) {
-  if (!/\b(mi|su|la) parte (de (la )?casa|de los gastos( de (la )?casa)?|del mes de (la )?casa)\b|\bparte de la casa\b|\b(aportacion|aportaciones) (de|del mes|de la casa)\b/.test(t)) return null;
+  // «785 gastos casa», «he pasado 785 a la casa», «traspaso de la nómina a la conjunta»: un solo importe y desde la Nómina
+  var paso = imps.length === 1 && !/\b(paula|revolut|naranja|trade|efectivo|nocuenta)\b/.test(t) &&
+    (/\bgastos (de (la )?)?casa\b/.test(t) || (/\b(pasad[oa]|paso|traspas\w*|transf\w*|metido|ingresado)\b/.test(t) && /\ba (la )?(cuenta )?(de (la )?)?(casa|conjunta)\b/.test(t)));
+  if (!paso && !/\b(mi|su|la) parte (de (la )?casa|de los gastos( de (la )?casa)?|del mes de (la )?casa)\b|\bparte de la casa\b|\b(aportacion|aportaciones) (de|del mes|de la casa)\b/.test(t)) return null;
   var C = d.casa || {}, fijos = (C.fijos || []).filter(function (x) { return x.activo; });
   if (!fijos.length) return null;
   var paula = /\bpaula\b/.test(t) && !/\bmi parte\b/.test(t);
@@ -2352,6 +2441,12 @@ function parteCasa_(t, d, f, imps) {
     var A = d.ajustes || {};
     if (cg) items.unshift({ libro: 'personal', f: f, tipo: 'Gasto', cat: cg, cta: txt_(A.nomina_cuenta) || 'Cuenta Nomina ING', imp: dicho,
                             nota: 'Mi parte de la casa', per: 'Raúl', confianza: 'alta', avisos: [] });
+  }
+  if (!paula && items[0] && items[0].libro === 'personal') {      // al guardarlo se reparte solo (repartirParteCasa_)
+    var F = null; try { F = parteCasaFalta_(d, 'Raúl', f); } catch (e) {}
+    if (F && !imps.length) items[0].imp = F.tot;
+    if (F) { items[0].nota = 'Mi parte de la casa · ' + MESES_[+F.mes.slice(5) - 1]; dudas = Math.abs(items[0].imp - F.tot) > 1 ? ['Te toca ' + eur_(F.tot) + ' y has dicho ' + eur_(items[0].imp)] : []; }
+    items = [items[0]];
   }
   return { items: items, dudas: dudas };
 }
@@ -2505,6 +2600,7 @@ function apuntar(token, items) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!Array.isArray(items) || !items.length) return { ok: false, error: 'Nada que apuntar' };
   if (items.length > 50) return { ok: false, error: 'Demasiados apuntes de golpe (máximo 50)' };
+  items = items.map(traspasoEsParte_);
   var conDeuda = items.filter(function (x) { return x && x.deuda && x.libro !== 'casa' && x.libro !== 'traspaso' && x.tipo === 'Devolución'; });
   for (var cd = 0; cd < conDeuda.length; cd++) {         // reponerDeuda marca la deuda y apunta la devolución
     var rd = reponerDeuda(token, conDeuda[cd].deuda, conDeuda[cd].imp);
@@ -2525,6 +2621,8 @@ function apuntar(token, items) {
     if (ctas.indexOf(txt_(x0.origen)) < 0 || ctas.indexOf(txt_(x0.destino)) < 0 || txt_(x0.origen) === txt_(x0.destino)) return { ok: false, error: 'Un traspaso necesita dos cuentas tuyas distintas' };
     if (!importe_(x0.imp) || !fechaValida_(x0.f)) return { ok: false, error: 'Traspaso con importe o fecha no válidos' };
   }
+  // Compatibilidad: si viene «Gastos Casa» no se guardan aparte sus aportaciones, porque se reparte solo
+  if (pers.some(esParteCasa_)) casa = casa.filter(function (x) { return x.quien !== 'Raúl' || x.tipo === 'Gasto'; });
   if (casa.length) {
     r = anidado_(function () { return guardarCasa(token, casa.map(function (x) { return { f: x.f, concepto: x.concepto, cat: x.cat, tipo: x.tipo, imp: x.imp, cta: x.cta, quien: x.quien }; })); });
     if (!r.ok) return { ok: false, error: r.error, d: datosFinal_() };
@@ -3697,9 +3795,10 @@ function agenteConfirmar(token, items) {
   });
   var nrm = agenteNormalizar_({ apuntes: bruto }, d, hoy);
   if (nrm.avisos.length) return { ok: false, error: nrm.avisos[0] };
-  var L = nrm.items;
+  var L = nrm.items.map(traspasoEsParte_);
   var pers = L.filter(function (x) { return x.libro === 'personal'; });
   var casa = L.filter(function (x) { return x.libro === 'casa'; });
+  if (pers.some(esParteCasa_)) casa = casa.filter(function (x) { return x.quien !== 'Raúl' || x.tipo === 'Gasto'; });   // se reparte solo
   var tras = L.filter(function (x) { return x.libro === 'traspaso'; });
   var hecho = [];
   if (casa.length) {
@@ -4037,7 +4136,7 @@ function destinoMov(m){
   if(m.cat===D.ocioCat) return {k:'ocio',txt:'Tu ocio de la semana'};
   if(b==='ahorro'&&/colch/i.test(m.cat)) return {k:'hucha',txt:'Sale del colchón de la Nómina; no gasta el mes ni hay que devolverlo'};
   if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
-  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n};
+  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n+(/^gastos casa/i.test(n)?'; se reparte solo entre los gastos de la Casa':'')};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
 }
 function esperaNomina(p,ms){
@@ -4214,7 +4313,7 @@ function recibosCasa(mes){
     L.forEach(function(r){
       if(r.tipo!=='Gasto'){
         X.sobre+=r.imp;
-        if(per&&r.f>=per.ini&&r.f<=per.fin){
+        if(r.ap?r.ap===mes:per&&r.f>=per.ini&&r.f<=per.fin){      // r.ap: mes escrito en el reparto automático
           var pR=r.quien==='Raúl'?1:r.quien==='Paula'?0:dR/((dR+dP)||1); X.apR+=r.imp*pR; X.apP+=r.imp*(1-pR);
         }
         return;

@@ -826,7 +826,7 @@ function preparar(d){
   D.coche = { pendiente:cuotasCoche(hoy).pend, cuota:ajn('coche_cuota',0), dia:ajn('coche_dia',1) };
   D.fnd   = { objetivo:ajn('fondo_objetivo',7000), meses:ajn('fondo_meses',48) };
   D.vivPct= ajn('vivienda_pct',50);
-  if (!S.cm){ var i=perIdx(hoy); if(i<0) i=(PER.length&&hoy>PER[PER.length-1].fin)?PER.length-1:0; S.p=Math.max(0,i); S.cm=hoy.slice(0,7); S.anio=+hoy.slice(0,4); S.anioF=+hoy.slice(0,4); }
+  if (!S.cm){ var i=perIdx(hoy); if(i<0) i=(PER.length&&hoy>PER[PER.length-1].fin)?PER.length-1:0; S.p=Math.max(0,i); S.cm=mesCasa(i); S.anio=+hoy.slice(0,4); S.anioF=+hoy.slice(0,4); }
   if (S.p>PER.length-1) S.p=Math.max(0,PER.length-1);
   marcarConflictos();
 }
@@ -962,7 +962,7 @@ function destinoMov(m){
   if(m.cat===D.ocioCat) return {k:'ocio',txt:'Tu ocio de la semana'};
   if(b==='ahorro'&&/colch/i.test(m.cat)) return {k:'hucha',txt:'Sale del colchón de la Nómina; no gasta el mes ni hay que devolverlo'};
   if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
-  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n};
+  if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n+(/^gastos casa/i.test(n)?'; se reparte solo entre los gastos de la Casa':'')};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
 }
 /** Presupuesto de una categoría en el mes de la fecha f (sin meses cargados: el de siempre). */
@@ -1420,6 +1420,8 @@ function seguro(L,tras){
   var W=[], sal={};
   L.forEach(function(x,i){
     var w=posibleDoble(x,L.slice(0,i).concat(D.movs)); if(w) W.push(w);
+    if(x.tipo==='Gasto'&&/^gastos casa/i.test(x.cat)){ var Pc=PER[perIdx(x.f)], mc=mesDe(Pc);
+      if(Pc&&!recibosCasa(mc).some(function(y){ return y.faR>0; })) W.push('Tu parte de la casa de '+Pc.nombre+' ya está hecha. Si sigues, esto contará para el mes siguiente.'); }
     var s=saldosDePersonales([x]); Object.keys(s).forEach(function(k){ sal[k]=(sal[k]||0)+s[k]; });
   });
   (tras||[]).forEach(function(t){
@@ -1434,6 +1436,7 @@ var GUIA=[
   ['2️⃣ Sacas dinero del ahorro','Apúntalo como Gasto de esa hucha (por ejemplo, Fondo Emergencia, cuenta Trade Republic). Ponle una nota para reconocerlo. No gasta el mes: se crea sola la deuda en Ahorro, pendiente de devolver.'],
   ['3️⃣ Devuelves dinero al ahorro','Ve a Ahorro › «Repuesto» en esa deuda. Nada más. Gasta el presupuesto «Devolución…» si lo tienes; si no, sale de tu ocio.'],
   ['4️⃣ Pasas dinero de una cuenta tuya a otra','Es un Traspaso: ni gasto ni ingreso. Haz antes la transferencia en el banco y apunta el importe exacto, con céntimos.'],
+  ['🏡 Tu parte de la casa','Una sola transferencia al mes de la Nómina a la cuenta de la casa. En Casa pulsa «Pasar mi parte», o apunta un gasto en «Gastos Casa»: se reparte solo. No apuntes además cada gasto de la casa.'],
   ['5️⃣ «✓ Ya lo he hecho»','Púlsalo solo cuando la transferencia ya esté hecha en ING. Si no entiendes por qué te la pide, no la hagas.'],
   ['6️⃣ Una transferencia para varias cosas','Si mandas 1.200 € juntos, apunta cada parte (ahorro, devoluciones…). Todas juntas tienen que sumar lo que salió del banco.'],
   ['7️⃣ El día que cobras','Apunta la nómina, revisa los presupuestos y haz los pasos de «Tu dinero ahora». El resto del mes anterior se arrastra solo.'],
@@ -1632,6 +1635,18 @@ function fijoDeApunte(r){
   return f&&(!/fondo/i.test(norm(r.cat))||/imprevist/i.test(f.n))?f.n:'';
 }
 function sumaMes(mes,n){ var k=+mes.slice(0,4)*12+ +mes.slice(5,7)-1+n; return Math.floor(k/12)+'-'+('0'+(k%12+1)).slice(-2); }
+/** Mes que se abre en Casa: el natural, o el del último cobro si este ya no tiene recibos por cobrar. */
+function mesCasa(i){
+  var m=hoy.slice(0,7), P=PER[i], p=P?P.anio+'-'+('0'+P.mes).slice(-2):m;
+  try{ return p>m&&!recibosCasa(m).some(function(x){ return x.estado==='pendiente'; })?p:m; }catch(e){ return m; }
+}
+/** Tu parte (o la de Paula) de un mes en un solo movimiento. */
+function parteHTML(RC,mes,fR,fP){
+  var MN=MES[+mes.slice(5)-1], per=PER.filter(function(p){ return p.anio+'-'+('0'+p.mes).slice(-2)===mes; })[0]; if(!per||per.fin<hoy||per.ini>masDias(hoy,31)) return '';
+  function li(q,fa,k){ var hecho=fa<0.05, tot=RC.reduce(function(a,x){ return a+x[k]; },0);
+    return '<div class="line"><div class="n"><b>'+(hecho?'✓ ':'')+q+'</b><small>'+(hecho?'ya ha puesto toda su parte: '+eur(tot):'le falta por poner '+eur(fa))+'</small></div><div class="v">'+(hecho?'<span class="chip ok">hecho</span>':'<button class="mini" data-parte="'+q+'|'+fa.toFixed(2)+'|'+mes+'">'+(q==='Raúl'?'Pasar mi parte':'Ya la ha pasado')+'</button>')+'</div></div>'; }
+  return '<div class="card"><b>💸 La parte de cada uno · '+MN+'</b>'+li('Raúl',fR,'debeR')+li('Paula',fP,'debeP')+'<div class="note" style="margin-top:8px">Un solo movimiento: se reparte solo entre todos los gastos de abajo.</div></div>';
+}
 function recibosCasa(mes){
   var r2=function(v){ return Math.round(v*100)/100; }, nm=function(s){ return +s.slice(0,4)*12+ +s.slice(5,7)-1; };
   var CADA={mensual:1,bimensual:2,trimestral:3,semestral:6,anual:12}, M=nm(mes), MH=nm(hoy);
@@ -1649,7 +1664,7 @@ function recibosCasa(mes){
     L.forEach(function(r){
       if(r.tipo!=='Gasto'){
         X.sobre+=r.imp;
-        if(per&&r.f>=per.ini&&r.f<=per.fin){
+        if(r.ap?r.ap===mes:per&&r.f>=per.ini&&r.f<=per.fin){      // r.ap: mes escrito en el reparto automático
           var pR=r.quien==='Raúl'?1:r.quien==='Paula'?0:dR/((dR+dP)||1); X.apR+=r.imp*pR; X.apP+=r.imp*(1-pR);
         }
         return;
@@ -1884,7 +1899,7 @@ function vCasa(){
   RC.sort(function(a,b){ return orden[a.estado]-orden[b.estado]||(a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.ix-b.ix); });
   var deb=RC.filter(function(x){ return x.estado==='cobrado'||x.estado==='pendiente'; }), cobr=deb.filter(function(x){ return x.estado==='cobrado'; }).length;
   var sm=function(k){ return RC.reduce(function(t,x){ return t+x[k]; },0); }, tA=sm('apR')+sm('apP'), tD=sm('debeR')+sm('debeP'), fR=sm('faR'), fP=sm('faP');
-  h+='<div class="row" style="margin:18px 0 8px"><h1 style="margin:0">Recibos de '+MES[m-1]+' '+y+'</h1>'+
+  h+=parteHTML(RC,S.cm,fR,fP)+'<div class="row" style="margin:18px 0 8px"><h1 style="margin:0">Recibos de '+MES[m-1]+' '+y+'</h1>'+
      '<span><button class="nav" data-cm="-1" style="width:34px;height:34px">‹</button> <button class="nav" data-cm="1" style="width:34px;height:34px">›</button></span></div><div class="card">'+
      '<div class="line"><div class="n"><b>Cobrados</b><small>se marca con el botón o al apuntar el gasto</small></div><div class="v"><b>'+cobr+' de '+deb.length+'</b></div></div>';
   h+=RC.map(function(x){ return reciboHTML(x); }).join('');
@@ -2647,6 +2662,16 @@ function modal(){
       '<label>Colchón ahora</label><input id="cl_imp" class="amt" inputmode="decimal" value="'+ch.toFixed(2).replace('.',',')+'">'+
       (Math.abs(Xc.U)>=0.01&&cu>=0?'<button class="linkb" id="cl_cuadra" data-v="'+cu.toFixed(2).replace('.',',')+'">Poner '+eur(cu)+' para que cuadre exacto</button>':'')+
       '<button class="btn" id="cl_ok"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar')+'</button></div></div>';
+  }
+  if(S.modal==='parte'){
+    var Q=S.parte, ra=Q.q==='Raúl', Lq=recibosCasa(Q.mes).filter(function(x){ return (ra?x.faR:x.faP)>0; });
+    return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">💸 '+(ra?'Mi parte':'Parte de Paula')+' · '+MES[+Q.mes.slice(5)-1]+'</b><button class="nav" data-close>✕</button></div>'+
+      '<div class="note">'+(ra?'Haz en ING una sola transferencia de la Nómina a la cuenta de la casa y pon aquí el importe exacto.':'Pon lo que ha llegado a la cuenta de la casa.')+' Se reparte así:</div>'+
+      Lq.map(function(x){ return '<div class="line"><div class="n">'+esc(x.n)+'</div><div class="v">'+eur(ra?x.faR:x.faP)+'</div></div>'; }).join('')+
+      '<div class="line tot"><div class="n"><b>Total</b><small>si pasas algo más, va a Imprevistos</small></div><div class="v"><b>'+eur(Q.fa)+'</b></div></div>'+
+      '<label>Importe que has pasado</label><input id="pt_imp" class="amt" inputmode="decimal" value="'+Q.imp.toFixed(2).replace('.',',')+'">'+
+      '<label>Día</label><input id="pt_f" type="date" max="'+hoy+'" value="'+Q.f+'">'+
+      '<button class="btn" id="pt_ok"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'✓ Ya está pasado: repartir')+'</button></div></div>';
   }
   if(S.modal==='cobro'){
     var q=S.cobro, sc=saldoDe(q.cta);
@@ -3583,7 +3608,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-guia],[data-colchon],#cl_ok,#cl_cuadra,[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-parte],#pt_ok,[data-guia],[data-colchon],#cl_ok,#cl_cuadra,[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -3602,6 +3627,17 @@ document.addEventListener('click', function(e){
     var mc=d.cobromes||S.cm, xc=recibosCasa(mc).filter(function(x){ return x.ix===+d.cobro; })[0]; if(!xc) return;
     var fc=xc.fecha&&xc.fecha<=hoy&&xc.estado==='pendiente'?xc.fecha:mc<hoy.slice(0,7)?masDias(sumaMes(mc,1)+'-01',-1):hoy;
     S.cobro={n:xc.n,imp:xc.imp,f:fc,cta:xc.f.ctaPago}; S.modal='cobro'; return render();
+  }
+  if(d.parte){
+    var pz2=d.parte.split('|'), fa=+pz2[1], gc=D.cats.filter(function(c){ return /^gastos casa/i.test(c.n); })[0], pg=gc?presDe(gc.n,hoy):0;
+    S.parte={q:pz2[0],fa:fa,mes:pz2[2],f:hoy,imp:pz2[0]==='Raúl'&&pg>fa&&pg-fa<5?pg:fa}; S.modal='parte'; return render();
+  }
+  if(t.id==='pt_ok'){
+    var pi=$('#pt_imp').value.trim(), pn=num(pi); S.parte.f=$('#pt_f').value;
+    if(!/^\d[\d.]*(,\d{1,2})?$/.test(pi)||!(pn>0)) return aviso('Revisa el importe',true);
+    S.parte.imp=pn;
+    if(S.parte.q==='Raúl'){ var sN=saldoDe(aj('nomina_cuenta','Cuenta Nomina ING')); if(sN&&sN.imp-pn<-0.005&&!confirm('La Nómina se quedaría en '+eur(sN.imp-pn)+'. ¿Seguro?')) return; }
+    return enviar('aportarCasa',[S.parte.q,pi,S.parte.f],'✓ Repartido entre los gastos de la casa');
   }
   if(d.guia){ S.modal='guia'; return render(); }
   if(d.colchon){ S.modal='colchon'; return render(); }
