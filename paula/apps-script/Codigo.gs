@@ -746,10 +746,16 @@ function leerTodo_() {
 
   var casaL = leerCasa_(), trasL = leerTraspasos_();
   var hoyIso = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efectosDe_(movs, casaL.registro, trasL), (periodos.filter(function (p) { return hoyIso >= p.ini && hoyIso <= p.fin; })[0] || {}).ini);
+  var restos = {}, efsT = efectosDe_(movs, casaL.registro, trasL);
+  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efsT, (periodos.filter(function (p) { return hoyIso >= p.ini && hoyIso <= p.fin; })[0] || {}).ini);
+  if (saldosCalcOn_(aj)) periodos.forEach(function (p) {
+    if (p.ini < '2026-12-21' || p.ini > hoyIso) return;
+    var v = 0; saldos.forEach(function (s) { if ([txt_(aj.nomina_cuenta) || 'Cuenta Nomina ING', txt_(aj.ocio_cuenta) || 'Cuenta NoCuenta ING', 'Efectivo'].indexOf(s.n) >= 0) v += s.imp - sumaDesde_(efsT, s.n, p.ini); });
+    restos[p.ini] = Math.round(v * 100) / 100;
+  });
 
   return {
-    ajustes: aj, cats: cats, saldos: saldos, movs: movs, periodos: periodos,
+    restos: restos, ajustes: aj, cats: cats, saldos: saldos, movs: movs, periodos: periodos,
     deudasAhorro: leerDeudasAhorro_(),
     traspasos: trasL,
     cuentas: listaCol_('LISTAS', 4),
@@ -4092,7 +4098,7 @@ function calc(p){
   R.semPres  = R.base/(R.semW||5);
   R.gastos   = R.fijo+R.variable+R.otros+R.ocio+R.retiradas;
   R.balance  = R.ingresos-R.gastos-R.ahorro-R.devol;
-  R.nomina   = R.ingresos-R.fijo-R.variable-R.otros-R.ahorro-R.devol-R.resto;
+  R.nomina   = R.ingresos-R.fijo-R.variable-R.otros-R.ahorro-R.devol-R.resto+(R.previo||0);
   R.ocioQueda= R.resto-R.ocio;
   R.tasa     = R.ingresos>0?R.ahorro/R.ingresos:0;
   ocioBanco(p,R);
@@ -4226,6 +4232,7 @@ function ocioSemanas(p,R,PM){
   X.sort(function(a,b){ return a.f<b.f?-1:a.f>b.f?1:0; });
   var ext=[0,0,0,0,0]; X.forEach(function(x){ ext[x.w-1]+=x.imp; });
   var r2=function(v){ return Math.round(v*100)/100; };
+  R.previo=esperaNomina(p,R.ms)?0:+((D.restos||{})[p.ini]||0); base+=R.previo;
   R.base=r2(base); R.extras=X; R.extSem=ext.map(r2);
   R.resto=r2(base+ext.reduce(function(a,b){return a+b;},0));
   var W=semana(p.fin,p);                                   // semanas que tiene de verdad este periodo (un mes corto puede tener 4)

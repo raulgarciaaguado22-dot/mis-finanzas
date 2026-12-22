@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 5          # súbelo cuando cambie solo la app de Paula
+VER = 6          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -24,11 +24,15 @@ class T:
     def funcion(s, nombre, nueva):    # cambia una función de primer nivel (acaba en «\n}\n»)
         i = s.t.find('\nfunction ' + nombre + '('); j = s.t.find('\n}\n', i)
         if i < 0 or j < 0: sys.exit('build_paula: no encuentro la función ' + nombre)
-        s.t = s.t[:i + 1] + nueva + s.t[j + 2:]; return s
+        s.t = s.t[:i + 1] + (nueva or '') + s.t[j + (2 if nueva else 3):]; return s
     def todas(s, a, b): s.t = s.t.replace(a, b); return s
 
 COLORES = [('#3b82f6', '#a855f7'), ('#8b5cf6', '#ec4899'), ('#06b6d4', '#f59e0b'), ('#4f8cff', '#a855f7'), ('#6d6bf8', '#c94fe0'), ('#9b5cf6', '#ec4899'),
            ('--acc:#60a5fa;--pur:#a78bfa', '--acc:#c084fc;--pur:#60a5fa'), ('--acc:#2563eb;--pur:#7c3aed', '--acc:#9333ea;--pur:#2563eb')]
+
+# sin colchón: lo que quedaba en Nómina + NoCuenta + efectivo antes de cobrar (d.restos, del servidor) se suma a la nómina y se reparte
+RESTO = [("  R.base=r2(base); R.extras=X;", "  R.previo=esperaNomina(p,R.ms)?0:+((D.restos||{})[p.ini]||0); base+=R.previo;\n  R.base=r2(base); R.extras=X;"),
+         ("-R.ahorro-R.devol-R.resto;", "-R.ahorro-R.devol-R.resto+(R.previo||0);")]
 
 # ═══ App ═══
 def app(t):
@@ -103,7 +107,14 @@ function vInicio(){''')
     a.una(":root{color-scheme:dark}\n", ":root{color-scheme:dark}\ntr.nocta td{opacity:.55}tr.nocta td b{text-decoration:line-through}\n")
     a.una("m.libro==='casa'?'Casa':'Personal'", "m.amb||'Personal'")
     # su primer mes con la app empezó el 21/12/2026
-    a.una("P.ini>='2026-12-22'", "P.ini>='2026-12-21'").una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
+    a.una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
+    for x, y in RESTO: a.una(x, y)
+    a.funcion('colchonApuntes', None).una("  var M=colchonHoy();\n", "  var M=0;\n").funcion('colchonHoy', None)
+    a.linea('data-colchon="1"', None).linea("if(d.colchon)", None)
+    a.una("    '<div class=\"din-sec\">Para qué es cada euro</div>'+", "    (R.previo?'<div class=\"note\" style=\"margin-top:10px\">A repartir este mes: '+eur(R.ingresos)+' cobrados '+(R.previo<0?'−':'+')+' '+eur(Math.abs(R.previo))+' que '+(R.previo<0?'faltaban':'quedaban')+' del mes anterior = <b>'+eur(R.ingresos+R.previo)+'</b></div>':'')+\n    '<div class=\"din-sec\">Para qué es cada euro</div>'+")
+    a.una('piden tus presupuestos y el colchón', 'piden tus presupuestos').una('presupuestos y colchón piden más de lo que tienes. Si la cuenta coincide con tu banco no falta ningún apunte: ajusta el colchón o un presupuesto', 'los presupuestos piden más de lo que tienes. Comprueba que cada cuenta coincide con tu banco')
+    a.una(" más el resto del mes anterior, '+eur(X.M)+'.'", ".'")
+    a.una("lo que cobraste en la semana 1 − presupuestos", "lo que cobraste en la semana 1'+(R.previo?' + '+eur(R.previo)+' del mes anterior':'')+' − presupuestos")
     # préstamos (PATRIMONIO 45-46): lo pendiente baja con cada gasto en «Préstamo <quién>»
     a.una("\nfunction patrimonio(){", '''
 function cuotasDe(x){ return D.movs.filter(function(m){ return m.amb!=='No cuenta'&&m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).sort(function(a,b){ return a.f<b.f?-1:a.f>b.f?1:0; }); }
@@ -257,6 +268,16 @@ function guardarColchon(''')
     s.una("txt:'Libro de la casa: no toca tu presupuesto'}", "txt:'Anulado: se ve, pero no cuenta en ningún sitio'}")
     s.una("  (movs || []).forEach(function (m) {\n    efectosMov_(m)", "  (movs || []).forEach(function (m) {\n    if (m.amb === 'No cuenta') return;\n    efectosMov_(m)")
     s.una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
+    for x, y in RESTO: s.una(x, y)
+    s.una("  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efectosDe_(movs, casaL.registro, trasL),", "  var restos = {}, efsT = efectosDe_(movs, casaL.registro, trasL);\n  if (saldosCalcOn_(aj)) aplicarCalculo_(saldos, efsT,")
+    s.una("\n  return {\n    ajustes: aj, cats: cats,", '''  if (saldosCalcOn_(aj)) periodos.forEach(function (p) {
+    if (p.ini < '2026-12-21' || p.ini > hoyIso) return;
+    var v = 0; saldos.forEach(function (s) { if ([txt_(aj.nomina_cuenta) || 'Cuenta Nomina ING', txt_(aj.ocio_cuenta) || 'Cuenta NoCuenta ING', 'Efectivo'].indexOf(s.n) >= 0) v += s.imp - sumaDesde_(efsT, s.n, p.ini); });
+    restos[p.ini] = Math.round(v * 100) / 100;
+  });
+
+  return {
+    restos: restos, ajustes: aj, cats: cats,''')
     # agente (solo si algún día se le pone clave)
     s.linea("'Eres el agente de finanzas de Raúl", "    'Eres el agente de finanzas de Paula en su app «Finanzas de Paula». Español de España, de tú, breve.',")
     s.una('traspasos, aportaciones a la casa, devoluciones de Paula)', 'traspasos)')
