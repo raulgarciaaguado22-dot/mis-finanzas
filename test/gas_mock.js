@@ -96,7 +96,7 @@ module.exports = function (dir, opciones) {
     DriveApp: opciones.DriveApp
   };
   vm.createContext(ctx);
-  let codigo = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Codigo.gs'), 'utf8');
+  let codigo = fs.readFileSync(path.join(__dirname, '..', opciones.app || process.env.APP || '', 'apps-script', 'Codigo.gs'), 'utf8');
   if (opciones.transformarCodigo) codigo = opciones.transformarCodigo(codigo);
   vm.runInContext(codigo, ctx, { filename: 'Codigo.gs' });
   // En pruebas la sesión siempre vale (el acceso se prueba aparte)

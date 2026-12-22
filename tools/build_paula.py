@@ -1,0 +1,156 @@
+"""Genera la app de Paula (paula/) desde la de Raúl: misma app, sin el libro de la CASA, con su servidor, su
+aspecto y sus claves de almacenamiento. No edites paula/ a mano: cambia apps-script/ y vuelve a ejecutar esto.
+Uso: python3 tools/build_paula.py   (antes, si tocaste el cálculo: tools/gen_calc.py y tools/build_index.py)"""
+import os, re, sys
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+P = lambda *a: os.path.join(R, *a)
+leer = lambda *a: open(P(*a), encoding='utf-8').read()
+def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
+NOMBRE = 'Finanzas de Paula'
+API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
+
+class T:
+    def __init__(s, t): s.t = t
+    def una(s, a, b, n=1):            # falla si la app de origen ha cambiado en ese punto
+        if s.t.count(a) != n: sys.exit('build_paula: esperaba %d y hay %d: %s' % (n, s.t.count(a), a[:90]))
+        s.t = s.t.replace(a, b); return s
+    def linea(s, trozo, nueva):       # cambia la línea entera que contiene el trozo
+        L = s.t.split('\n'); k = [i for i, x in enumerate(L) if trozo in x]
+        if len(k) != 1: sys.exit('build_paula: %d líneas con: %s' % (len(k), trozo[:90]))
+        if nueva is None: L.pop(k[0])
+        else: L[k[0]] = nueva
+        s.t = '\n'.join(L); return s
+    def funcion(s, nombre, nueva):    # cambia una función de primer nivel (acaba en «\n}\n»)
+        i = s.t.find('\nfunction ' + nombre + '('); j = s.t.find('\n}\n', i)
+        if i < 0 or j < 0: sys.exit('build_paula: no encuentro la función ' + nombre)
+        s.t = s.t[:i + 1] + nueva + s.t[j + 2:]; return s
+    def todas(s, a, b): s.t = s.t.replace(a, b); return s
+
+COLORES = [('#3b82f6', '#a855f7'), ('#8b5cf6', '#ec4899'), ('#06b6d4', '#f59e0b'), ('#4f8cff', '#a855f7'), ('#6d6bf8', '#c94fe0'), ('#9b5cf6', '#ec4899'),
+           ('--acc:#60a5fa;--pur:#a78bfa', '--acc:#c084fc;--pur:#60a5fa'), ('--acc:#2563eb;--pur:#7c3aed', '--acc:#9333ea;--pur:#2563eb')]
+
+# ═══ App ═══
+def app(t):
+    a = T(t)
+    for x, y in COLORES: a.todas(x, y)
+    a.todas("per:'Raúl'", "per:'Paula'").una("m.per=x.per||'Raúl'", "m.per=x.per||'Paula'")
+    # sin libro de la casa
+    a.una('margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr)}', 'margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}')
+    a.una("['casa','🏡','Casa'],", '').una("['Secciones','1 – 7']", "['Secciones','1 – 6']")
+    a.linea('data-libro="casa">Esto es de la casa', "      '</div></div>';").una("'<button class=\"btn\" id=\"guardar\"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar movimiento')+'</button>'+\n      '</div></div>';",
+          "'<button class=\"btn\" id=\"guardar\"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar movimiento')+'</button></div></div>';")
+    a.linea('''data-alibro="'+i+'|personal"''', None).linea('''data-alibro="'+i+'|casa"''', None)
+    a.una("""'<div class="row"><div class="seg" style="flex:1;grid-template-columns:1fr 1fr;max-width:260px">'+""", """'<div class="row"><b>'+(emoji(x.cat)||'•')+' '+esc(limpia(x.cat))+'</b>'+""")
+    a.una("opt('todos','Personal y casa',Fl.libro)+opt('personal','Solo personal',Fl.libro)+opt('casa','Solo casa',Fl.libro)", "opt('todos','Todo',Fl.libro)+opt('personal','Solo movimientos',Fl.libro)")
+    a.una('<small>personales</small>', '<small>con estos filtros</small>', 3)
+    a.una(', de tu cuenta y de la casa. Te enseño', '. Te enseño')
+    a.una("nP+' en tu cuenta personal'", "nP+(nP>1?' apuntes':' apunte')")
+    a.una("'Paula me ha devuelto 200'];", "'He pasado 600 a la cuenta de la casa'];")
+    a.una("'Paula me ha devuelto 27,89 del Alcampo'", "'Raúl me ha devuelto 27,89 del Alcampo'").una("'He pagado mi parte de la casa de enero'", "'He pasado 600 € de mi parte de la casa'")
+    a.una('traspasos entre cuentas, lo de la casa… Te', 'traspasos entre cuentas… Te')
+    a.una('adelantos («pagué 30 por Paula» / «Paula me devuelve…»)', 'adelantos («pagué 30 por Raúl» / «Raúl me devuelve…»)')
+    a.una('la casa («he pasado mi parte de la casa», «Paula ha puesto la hipoteca», recibos de la conjunta)', 'tu parte de la casa («he pasado 600 a la casa»)')
+    a.una('<br><b>🏡 Recibos de la casa:</b> por la mañana el día que se cobran, 3 días antes si falta dinero y 3 días después si no lo has marcado.', '')
+    a.linea("['🏡 Tu parte de la casa','Una sola", "  ['🏡 Tu parte de la casa','Lo que pasas cada mes a la cuenta de la casa apúntalo como gasto en «Gastos Casa». No apuntes además cada recibo de la casa.'],")
+    a.una("'; se reparte solo entre los gastos de la Casa'", "''")
+    a.una("'Cuadrando la casa…'", "'Cuadrando tus cuentas…'")
+    a.una('Personal y casa por separado, presupuesto de nómina a nómina', 'Presupuesto de nómina a nómina').una('🏡</b>Casa</div>', '🍿</b>Ocio</div>')
+    a.una('<b>Dos libros</b><small>Lo tuyo y lo de casa nunca se mezclan</small>', '<b>Solo tuya</b><small>Tus cuentas y tus presupuestos, aparte</small>')
+    # ahorro: sin la columna del préstamo de Raúl
+    a.una('<th>Paula</th>', '').una("""'</td><td>'+(x.paula?eur0(x.paula):'—')+'</td><td>'+(x.int?""", """'</td><td>'+(x.int?""").una("""<td><b>'+eur0(sum('paula'))+'</b></td>""", '')
+    a.una("""'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al""", """'. Al""")
+    a.una("""' · ritmo '+eur(F.mensual)+'/mes</div></div>';""", """' · ritmo '+eur(F.mensual)+'/mes</div><button class="linkb" onclick="editarFondo()">✏️ Cambiar el objetivo</button></div>';""")
+    a.una("(i===0?devTotal:x.devuelto)", "x.devuelto").una("var d=i===0?devTotal:x.devuelto;", "var d=x.devuelto;")
+    a.una("D.patrimonio.tedeben.slice(1).reduce", "D.patrimonio.tedeben.reduce").una("'Paula te debe (cuadrar cuentas)'", "'Te deben dinero'")
+    # hipoteca: las cuotas se cuentan por el calendario (día 1 de cada mes)
+    a.linea("var vistos={};", "  var p0=String(aj('hipoteca_primera','2026-11-01')); if(p0.length>10) p0=masDias(new Date(+new Date(p0)+432e5).toISOString().slice(0,10),0); var pagadas=hoy<p0?0:Math.min(n,(+hoy.slice(0,4)-+p0.slice(0,4))*12+(+hoy.slice(5,7)-+p0.slice(5,7))+(hoy.slice(8)>=p0.slice(8)?1:0));")
+    a.linea("D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) vistos", None).linea("var pagado=0; D.casa.registro", None)
+    a.una("var pagadas=Object.keys(vistos).length, saldo=", "var saldo=")
+    a.una("  return {cuota:cuota,pagadas:pagadas,saldo:saldo", "  var pagado=intT+capT;\n  return {cuota:cuota,pagadas:pagadas,saldo:saldo")
+    a.una("'según el libro de la casa'", "'las cuotas cobradas hasta hoy'").una('Cuenta las cuotas pagadas desde la cuenta conjunta (libro de la casa).', 'Las cuotas se cuentan solas, el día 1 de cada mes.')
+    # primeros pasos, hasta que haya apuntes
+    a.una("var h=avisoFallidos()+avisoCobro()", "var h=avisoFallidos()+primerosPasos()+avisoCobro()", 2)
+    a.una('\nfunction vInicio(){', '''
+function primerosPasos(){
+  if(D.movs.length) return '';
+  var sal=D.saldos.some(function(s){ return Math.abs(s.imp)>0.004; }), pre=D.cats.some(function(c){ return c.b!=='ingreso'&&c.p>0; })||Object.keys(A).some(function(k){ return /^presupuesto_\\d/.test(k)&&A[k]; });
+  function f(ok,t,s,at){ return '<div class="line" '+at+' style="cursor:pointer"><div class="n"><b>'+(ok?'✅ ':'')+t+'</b><small>'+s+'</small></div><div class="v">›</div></div>'; }
+  return '<div class="card" style="border-color:var(--acc)"><b>👋 Hola, Paula. Tres pasos y lista</b>'+
+    f(sal,'1 · Pon el saldo de tus cuentas','lo que dice el banco hoy; toca cada cuenta','data-tab="patrimonio"')+
+    f(pre,'2 · Rellena tus presupuestos','gastos fijos, variables y ahorro de cada mes','data-tab="sobres"')+
+    f(false,'3 · Apunta tu próxima nómina','con ella se reparte el mes y sale tu ocio de cada semana','onclick="abrirAsistente(false)"')+
+    '<div class="note" style="margin-top:8px">Tu mes va del 28 al 27. Si cobras otro día, toca las fechas de arriba.</div></div>';
+}
+function editarFondo(){
+  var t=prompt('¿Cuánto quieres tener en tu fondo de emergencia? (€)',String(D.fnd.objetivo).replace('.',',')); if(t===null) return;
+  var v=num(t); if(!(v>0)) return aviso('Pon un importe mayor que 0',true);
+  enviar('guardarFondo',[v],'✓ Objetivo del fondo: '+eur0(v));
+}
+function vInicio(){''')
+    # almacenamiento propio: la app de Raúl vive en la misma dirección web
+    a.t = re.sub(r"((?:local|session)Storage\.(?:get|set|remove)Item\(')", r"\1pau_", a.t)
+    a.todas('Mis Finanzas', NOMBRE)
+    return a.t
+
+# ═══ Servidor ═══
+def servidor(t):
+    s = T(t)
+    s.todas("per: 'Raúl'", "per: 'Paula'").todas("m.per || 'Raúl'", "m.per || 'Paula'").una("m.per || r[9] || 'Raúl'", "m.per || r[9] || 'Paula'")
+    s.funcion('leerCasa_', "function leerCasa_() { return { fijos: [], registro: [], categorias: [], cuentas: [], personas: ['Paula'] }; }   // la app de Paula no lleva el libro de la casa")
+    s.linea('function esParteCasa_(m)', "function esParteCasa_() { return false; }   // «Gastos Casa» es un gasto normal: aquí no se reparte")
+    s.funcion('parteCasa_', 'function parteCasa_() { return null; }')
+    for f in ['guardarCasa', 'cobrarRecibo', 'aportarCasa', 'guardarFijoCasa', 'editarCasa', 'borrarCasa']: s.una('    %s: %s,\n' % (f, f), '')
+    s.una('    guardarColchon: guardarColchon,\n', '    guardarColchon: guardarColchon,\n    guardarFondo: guardarFondo,\n')
+    s.una('\nfunction guardarColchon(', '''
+function guardarFondo(token, valor) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  if (typeof valor !== 'number' || !isFinite(valor) || valor <= 0 || valor > MAX_IMPORTE) return { ok: false, error: 'Importe no válido' };
+  return guardarAjuste(token, 'fondo_objetivo', Math.round(valor * 100) / 100);
+}
+function guardarColchon(''')
+    s.una('    if (esCasa) {', '    if (esCasa && ctasCasa.length) {')
+    # hoja sin apuntes: las fórmulas de Año / Periodo / Semana no se pueden copiar de otra fila
+    s.una("  if (ref) h.getRange(2, 2, n, 3).setFormulasR1C1(repetir_(ref[0], n));", "  h.getRange(2, 2, n, 3).setFormulasR1C1(repetir_(ref ? ref[0] : FORMULAS_MOV_, n));")
+    per = '(CONFIG!R16C4:R200C4<=INT(RC1))*(CONFIG!R16C5:R200C5>=INT(RC1))'
+    ini = 'INDEX(CONFIG!R16C4:R200C4;MATCH(1;%s;0))' % per
+    dom = '(%s+MOD(7-WEEKDAY(%s;2);7))' % (ini, ini)
+    forms = ['=IF(RC1="";"";IFERROR(INDEX(CONFIG!R16C%d:R200C%d;MATCH(1;%s;0));%s(INT(RC1))))' % (c, c, per, f) for c, f in ((1, 'YEAR'), (2, 'MONTH'))]
+    forms.append('=IF(RC1="";"";IFERROR(MIN(CONFIG!R9C2;IF(INT(RC1)<=%s;1;1+CEILING((INT(RC1)-%s)/7;1)));""))' % (dom, dom))
+    s.una('\nfunction rellenarFormulas_(', '\nvar FORMULAS_MOV_ = [' + ',\n  '.join("'" + f + "'" for f in forms) + '];\nfunction rellenarFormulas_(')
+    # lo que se dice al apuntar
+    s.linea('var PRESTAMO_PAULA_RE_ =', 'var PRESTAMO_PAULA_RE_ = /(?!)/;').linea('var PRESTAR_PAULA_RE_ =', 'var PRESTAR_PAULA_RE_ = /(?!)/;')
+    s.linea("[PRESTAR_PAULA_RE_, 'ahorro para casa'", r"  [/\b(prestamo|cuota) (de |a |con |para )?raul\b|\braul\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\braul\b/, 'prestamo raul', 'Gasto', 40],")
+    s.linea("[PRESTAMO_PAULA_RE_, 'prestamo paula'", r"  [/\b(gastos|mi parte)( de)?( la)? casa\b|\b(a|para|en) (la )?(cuenta )?(de (la )?)?(casa|conjunta)\b/, 'gastos casa', 'Gasto', 12],")
+    s.linea(r"\bprestamo\b.{0,20}\bpaula\b/, 'prestamo paula', 'Ingreso'],", None)
+    s.una(r'\bpor (paula|mi (madre', r'\bpor (raul|mi (madre').una(r'[/\b(paula|[a-z]+) me (ha |han )?(devuelto', r'[/\b(raul|[a-z]+) me (ha |han )?(devuelto')
+    s.linea("'seguro de vida paula'], [", "  [/\\b(luz|electricidad|agua|internet|fibra|comunidad|ibi|basuras?|hipoteca|seguro de vida|seguro (de )?(hogar|casa))\\b/, 'gastos casa', 'Gasto', 3],")
+    s.una("var tipo = tipoDelTexto_(s) || tipoGlobal,", "var tipo = tipoDelTexto_(s) || (cat && tipoRegla[cat]) || tipoGlobal,")   # «la nómina 1500 y cena 20»
+    s.una("saldos.push({ n: txt_(r[0]), banco: txt_(r[1]),", "saldos.push({ n: txt_(r[0]), ent: txt_(r[1]),").una("var b = s.banco || 'Otros';", "var b = s.ent || 'Otros';")
+    # agente (solo si algún día se le pone clave)
+    s.linea("'Eres el agente de finanzas de Raúl", "    'Eres el agente de finanzas de Paula en su app «Finanzas de Paula». Español de España, de tú, breve.',")
+    s.una('traspasos, aportaciones a la casa, devoluciones de Paula)', 'traspasos)')
+    s.linea("'1. Dos libros separados:", "    '1. Libro siempre «personal» (o «traspaso» entre sus cuentas). Vive con Raúl; la cuenta de la casa no se lleva aquí.',")
+    s.una('(paga algo de Paula y se lo devuelve', '(paga algo de Raúl y se lo devuelve').una('su parte a su categoría real, la de Paula a Adelantos', 'su parte a su categoría real, la de Raúl a Adelantos')
+    s.linea("'6. Casa: aportaciones = Ingreso", "    '6. Lo que pasa a la cuenta de la casa = Gasto de «Gastos Casa 🏠» desde la Nómina.',")
+    s.una('NO preguntes: Raúl ve', 'NO preguntes: Paula ve').una('propuesta que Raúl confirma', 'propuesta que Paula confirma')
+    s.linea("'CASA · aportación mensual por concepto", None).linea("fijos || '(sin datos)',", None)
+    s.linea("'ÚLTIMOS APUNTES CASA", None).linea("ultCasa || '(ninguno)'", None).una("    ult || '(ninguno)',", "    ult || '(ninguno)'")
+    s.una("enum: ['personal', 'casa', 'traspaso']", "enum: ['personal', 'traspaso']").una("enum: ['Raúl', 'Paula', 'Ambos']", "enum: ['Paula']")
+    s.una("Texto breve para Raúl", "Texto breve para Paula").una("Respuesta para Raúl", "Respuesta para Paula")
+    s.una("'Libro (personal / casa)'", "'Libro (siempre personal)'").una("var lib = /casa/i.test(txt_(filas[i][2])) ? 'casa' : 'personal';", "var lib = 'personal';").una("var libro = /conjunta/i.test(g) ? 'casa' : 'personal';", "var libro = 'personal';")
+    s.una("'PANEL AHORRO', 'CASA', 'PATRIMONIO'", "'PANEL AHORRO', 'PATRIMONIO'")
+    s.una("'; se reparte solo entre los gastos de la Casa'", "''")
+    s.todas('github.io/mis-finanzas/', 'github.io/mis-finanzas/paula/').todas('Mis Finanzas', NOMBRE).una('Hoja: "Control Financiero Total v2"', 'Hoja: "Control Financiero · Paula"')
+    return s.t
+
+if __name__ == '__main__':
+    A = app(leer('apps-script', 'App.html')); guardar(A, 'paula', 'apps-script', 'App.html')
+    guardar(servidor(leer('apps-script', 'Codigo.gs')), 'paula', 'apps-script', 'Codigo.gs')
+    i = T(app(leer('index.html')))
+    i.t = re.sub(r"var API_DEF = '[^']*'", "var API_DEF = '%s'" % API, i.t)
+    guardar(i.t, 'paula', 'index.html')
+    m = T(leer('manifest.webmanifest')).todas('Mis Finanzas', NOMBRE).una('Control de gastos, ahorro, casa y patrimonio', 'Gastos, presupuestos, ahorro y patrimonio de Paula'); guardar(m.t, 'paula', 'manifest.webmanifest')
+    # el service worker de cada app solo limpia sus propias copias
+    w = T(leer('sw.js')).todas('Mis Finanzas', NOMBRE).una("'finanzas-v", "'paula-v").una('ks.filter(k => k !== CACHE)', "ks.filter(k => k !== CACHE && k.startsWith('paula-'))").todas("'casa'", "'inicio'")
+    guardar(w.t, 'paula', 'sw.js')
+    print('paula/ generada' + ('' if API else ' (FALTA paula/servidor.txt con la dirección /exec)'))

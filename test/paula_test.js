@@ -1,0 +1,34 @@
+// App de Paula en memoria. node test/paula_test.js /ruta/datos_paula   (datos fuera del repositorio)
+const M = require('./gas_mock'), dir = process.argv[2] || '/home/claude/paula_datos';
+let mal = 0; const ok = (c, m) => { console.log((c ? 'bien  ' : 'MAL   ') + m); if (!c) mal++; };
+const G = M(dir, { hoy: '2026-12-29', app: 'paula' }), d0 = G.call('datosTodo', ['t']);
+ok(d0.ok && d0.d.movs.length === 0 && d0.d.casa.fijos.length === 0, 'abre vacía y sin CASA');
+ok(!G.hojas.CASA, 'no crea la hoja CASA');
+ok(!['guardarCasa', 'aportarCasa', 'cobrarRecibo', 'editarCasa', 'borrarCasa', 'guardarFijoCasa'].some(f => G.run('Object.keys(apiFunciones_())').includes(f)), 'el servidor no admite acciones de CASA');
+const s = n => G.run('leerTodo_()').saldos.find(x => x.n === n).imp;
+ok(G.call('guardarSaldo', ['t', 'Cuenta Nomina ING', 50, '2026-12-27']).ok && s('Cuenta Nomina ING') === 50, 'primer saldo: se acepta sin descuadre');
+for (const [f, tipo, cat, cta, imp] of [
+  ['me han pagado la nómina 1500', 'Ingreso', 'Ingreso 1', 'Nomina', 1500], ['he pasado 600 a la cuenta de la casa', 'Gasto', 'Gastos Casa', 'Nomina', 600],
+  ['mi parte de la casa 610', 'Gasto', 'Gastos Casa', 'Nomina', 610], ['cine 8,73 con la nocuenta', 'Gasto', 'Ocio', 'NoCuenta', 8.73],
+  ['cena 20', 'Gasto', 'Ocio', 'NoCuenta', 20], ['200 del préstamo de Raúl', 'Gasto', 'Préstamo Raúl', 'Nomina', 200], ['40 de gasolina', 'Gasto', 'Gasolina', 'Nomina', 40],
+  ['he metido 100 en la naranja', 'Ahorro', 'Ahorro ING', 'Naranja', 100], ['raúl me ha devuelto 27,89 del alcampo', 'Ingreso', 'Adelantos', 'Nomina', 27.89],
+  ['luz 63,20', 'Gasto', 'Gastos Casa', 'Nomina', 63.2], ['45 en mercadona', 'Gasto', 'Comida Casa', 'Nomina', 45], ['traspaso de 100 a trade republic', 'Ahorro', 'Ahorro Trade', 'Trade', 100],
+  ['luz 63 con la conjunta', 'Gasto', 'Gastos Casa', 'Nomina', 63]]) {
+  const x = G.call('interpretar', ['t', f]).items[0] || {};
+  ok(x.libro === 'personal' && x.tipo === tipo && String(x.cat).startsWith(cat) && x.cta.includes(cta) && x.imp === imp && x.per === 'Paula', `«${f}» → ${x.libro} ${x.tipo} ${x.cat} ${x.cta} ${x.imp} ${x.per}`);
+}
+const dos = G.call('interpretar', ['t', 'me han pagado la nómina 1500 y cena 20']).items; ok(dos.length === 2 && dos[1].tipo === 'Gasto' && dos[1].cat.startsWith('Ocio'), 'nómina y cena en la misma frase');
+ok(d0.d.bancos.map(b => b.n).join() === 'ING,Trade Republic,Revolut,En mano', 'las cuentas salen por banco');
+const r = G.call('guardarMovimientos', ['t', [{ f: '2026-12-29', tipo: 'Ingreso', cat: 'Ingreso 1 (Trabajo) 🤑', cta: 'Cuenta Nomina ING', imp: 1500, nota: 'n' }, { f: '2026-12-29', tipo: 'Gasto', cat: 'Gastos Casa 🏠', cta: 'Cuenta Nomina ING', imp: 600, nota: 'c' }]]);
+ok(r.ok && s('Cuenta Nomina ING') === 950, 'guarda la nómina y la casa: Nómina ' + s('Cuenta Nomina ING'));
+ok(G.hojas.MOVIMIENTOS[1][9] === 'Paula', 'la persona es Paula');
+const m = r.d.movs.find(x => x.nota === 'c'), h = m.f + '|' + m.imp.toFixed(2) + '|' + m.cat;
+let e = G.call('editarMovimiento', ['t', m.fila, h, { f: m.f, tipo: 'Gasto', cat: m.cat, cta: m.cta, imp: 650, nota: 'c' }]);
+ok(e.ok && s('Cuenta Nomina ING') === 900, 'editar «Gastos Casa»: ' + (e.error || s('Cuenta Nomina ING')));
+e = G.call('borrarMovimiento', ['t', m.fila, m.f + '|650.00|' + m.cat]); ok(e.ok && s('Cuenta Nomina ING') === 1550, 'borrar «Gastos Casa»: ' + (e.error || s('Cuenta Nomina ING')));
+ok(G.call('guardarFondo', ['t', 3000]).ok && G.run('leerTodo_()').ajustes.fondo_objetivo === 3000 && !G.call('guardarFondo', ['', 1]).ok && !G.call('guardarFondo', ['t', '=1']).ok, 'objetivo del fondo');
+ok(G.call('guardarPresupuesto', ['t', 'Gastos Casa 🏠', 600, null, '2027-01', false]).ok, 'presupuesto');
+ok(G.call('crearCategoria', ['t', 'Gimnasio 💪', 'variable', 35, '2027-01', false]).ok, 'categoría nueva');
+const a = G.call('agente', ['t', [{ rol: 'yo', texto: 'cena 20' }], {}]); ok(a.ok && a.motor === 'reglas', 'el agente sin clave apunta con reglas, sin gastar');
+G.run('agentePartes_(leerTodo_(),{},"2026-12-29")'); G.run('avisoRecibosDiario()'); ok(true, 'aviso diario sin errores');
+console.log(mal ? mal + ' FALLAN' : 'todo bien'); process.exit(mal ? 1 : 0);
