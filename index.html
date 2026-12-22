@@ -90,7 +90,6 @@ h1{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mut{color:var(--mut)}.rojo{color:var(--bad)}
 .bar{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;border-radius:99px;background:var(--acc)}
-.bar.neg{background:color-mix(in srgb,var(--bad) 45%,var(--card2))}
 .bar i{transition:width .5s}.bar i.pur{background:var(--pur)}
 .fq{margin-top:12px}.fq .row{align-items:baseline}.fq small{display:block;margin-top:5px;color:var(--mut)}
 table.pt tr.conbar td{border-bottom:0;padding-bottom:2px}table.pt tr.trbar td{padding:0 4px 10px;max-width:none;border-top:0}table.pt tr.trbar .bar{margin-top:4px;height:6px}
@@ -1209,21 +1208,21 @@ function bar(v,max,inv){
   return '<div class="bar"><i class="'+cl+'" style="width:'+Math.min(100,r*100)+'%"></i></div>';
 }
 
-/** Barra de lo que queda: llena al empezar y se va vaciando. Ámbar desde el 80 % gastado, roja si te pasas. */
-function barQueda(gastado,total){
-  var q=total>0?(total-gastado)/total:gastado>0.004?-1:0;
-  return '<div class="bar'+(q<-0.0001?' neg':'')+'" role="img" aria-label="Queda el '+Math.max(0,Math.round(q*100))+' %"><i class="'+(q<=0.2001?'warn':'ok')+'" style="width:'+Math.max(0,Math.min(100,q*100))+'%"></i></div>';
+/** Barra de lo gastado: empieza vacía y se llena hasta el 100 %. Verde, ámbar desde el 80 % y roja si te pasas. */
+function barGasto(gastado,total){
+  var g=total>0?gastado/total:gastado>0.004?2:0;
+  return '<div class="bar" role="img" aria-label="Gastado el '+Math.round(g*100)+' %"><i class="'+(g>1.0001?'bad':g>=0.7999?'warn':'ok')+'" style="width:'+Math.max(0,Math.min(100,g*100))+'%"></i></div>';
 }
 function filaQueda(t,gastado,total,sub){
   var q=total-gastado;
-  return '<div class="fq"><div class="row"><span>'+t+'</span><span class="'+(q<-0.005?'bad':total>0&&q<=total*0.2001?'warn':'')+'">'+(q<-0.005?'te pasas <b>'+eur(-q)+'</b>':'quedan <b>'+eur(q)+'</b>')+'</span></div>'+barQueda(gastado,total)+
+  return '<div class="fq"><div class="row"><span>'+t+'</span><span class="'+(q<-0.005?'bad':total>0&&q<=total*0.2001?'warn':'')+'">'+(q<-0.005?'te pasas <b>'+eur(-q)+'</b>':'quedan <b>'+eur(q)+'</b>')+'</span></div>'+barGasto(gastado,total)+
     '<small>llevas '+eur(gastado)+' de '+eur(Math.max(0,total))+(total>0?' · '+Math.round(gastado/total*100)+' %':'')+(sub?' · '+sub:'')+'</small></div>';
 }
 function filaAhorro(t,hecho,total){
   return '<div class="fq"><div class="row"><span>'+t+'</span><span>'+(total-hecho<=0.005?'<b class="ok">✓ hecho</b>':'faltan <b>'+eur(total-hecho)+'</b>')+'</span></div><div class="bar"><i class="pur" style="width:'+(total>0?Math.min(100,hecho/total*100):hecho>0?100:0)+'%"></i></div>'+
     '<small>apartado '+eur(hecho)+' de '+eur(total)+'</small></div>';
 }
-/** Ocio de la semana y del mes. En meses cerrados o sin nómina no hay nada que vaciar. */
+/** Ocio de la semana y del mes. En meses cerrados o sin nómina no hay nada que llenar. */
 function barrasOcio(R){
   if(R.espera||R.semQueda===undefined) return '';
   var mes=Math.abs(R.ocioQueda+R.ocio-R.resto)<0.5?R.ocio+R.ocioQueda:R.resto;      // el céntimo del redondeo, como en el banco
@@ -1302,7 +1301,7 @@ function vSobres(){
         (modo==='ing'?'':'<td class="mut">'+(esPC()&&!c.mes?'<input class="inl" data-pres="'+esc(c.n)+'" inputmode="decimal" value="'+String(c.pres||0).replace('.',',')+'" title="Escribe el presupuesto y pulsa Intro">':(c.pres?eur(c.pres):'—'))+'</td>')+
         '<td>'+eur(c.act)+'</td>'+
         (modo==='ing'?'':'<td class="'+(mal?'bad':modo==='aho'?(q<=0.005?'ok':'warn'):'')+'">'+(c.pres?(modo==='aho'?(q<=0.005?'✓':eur(q)):eur(q)):'—')+'</td>')+'</tr>'+
-        (cb?'<tr class="trbar" data-edit="'+esc(c.n)+'"><td colspan="4">'+(modo==='aho'?'<div class="bar"><i class="pur" style="width:'+Math.min(100,c.act/c.pres*100)+'%"></i></div>':barQueda(c.act,c.pres))+'</td></tr>':'');
+        (cb?'<tr class="trbar" data-edit="'+esc(c.n)+'"><td colspan="4">'+(modo==='aho'?'<div class="bar"><i class="pur" style="width:'+Math.min(100,c.act/c.pres*100)+'%"></i></div>':barGasto(c.act,c.pres))+'</td></tr>':'');
     });
     var tp=tot(lista,'pres'), ta=tot(lista,'act');
     h+='<tr class="tot"><td>Total</td>'+(modo==='ing'?'':'<td>'+eur(tp)+'</td>')+'<td>'+eur(ta)+'</td>'+(modo==='ing'?'':'<td>'+(modo==='aho'?(tp-ta<=0.005?'✓':eur(tp-ta)):eur(tp-ta))+'</td>')+'</tr></table></div>';
