@@ -31,4 +31,13 @@ ok(G.call('guardarPresupuesto', ['t', 'Gastos Casa 🏠', 600, null, '2027-01', 
 ok(G.call('crearCategoria', ['t', 'Gimnasio 💪', 'variable', 35, '2027-01', false]).ok, 'categoría nueva');
 const a = G.call('agente', ['t', [{ rol: 'yo', texto: 'cena 20' }], {}]); ok(a.ok && a.motor === 'reglas', 'el agente sin clave apunta con reglas, sin gastar');
 G.run('agentePartes_(leerTodo_(),{},"2026-12-29")'); G.run('avisoRecibosDiario()'); ok(true, 'aviso diario sin errores');
+// alta de Paula con el código de un solo uso, y entrada de verdad
+const X = M(dir, { hoy: '2026-12-29', app: 'paula', sesionReal: true }), cod = () => X.run("leerAjuste_('codigo_alta')"), PW = ['prueba', 'larga', 2468].join('-');
+ok(!X.call('crearAcceso', ['', 'paula', PW, '']).ok, 'sin código generado no deja crear acceso');
+X.run('generarAlta()'); const c0 = cod(); ok(/^\w{4}-\w{4}-\w{4}$/.test(c0), 'genera el código');
+ok(!X.call('crearAcceso', ['AAAA-BBBB-CCCC', 'paula', PW, '']).ok && !X.call('crearAcceso', [c0, 'paula', 'corta1', '']).ok && !X.call('crearAcceso', [c0, 'pa ula', PW, '']).ok && !X.call('crearAcceso', [c0, 'paula', PW, '=1+1']).ok, 'rechaza código, contraseña, usuario y correo malos');
+ok(X.call('accesoEstado', []).configurado === false && X.call('crearAcceso', [c0.toLowerCase(), 'paula', PW, 'p@example.com']).ok && X.call('accesoEstado', []).configurado, 'crea el acceso');
+ok(!cod() && !X.call('crearAcceso', [c0, 'otra', PW, '']).ok, 'el código no vale dos veces');
+ok(!X.call('entrar', ['paula', 'otra-cosa-99', '', '']).ok && X.call('entrar', ['raul', PW, '', '']).ok === false, 'no entra con datos malos');
+const en = X.call('entrar', ['paula', PW, '', '']); ok(en.ok && en.token && X.call('datosTodo', [en.token]).ok, 'entra con los suyos'); ok(X.call('datosTodo', ['x']).caducada, 'sin sesión no hay datos'); ok(X.run('correoAvisos_()') === 'p@example.com', 'los avisos van a su correo');
 console.log(mal ? mal + ' FALLAN' : 'todo bien'); process.exit(mal ? 1 : 0);

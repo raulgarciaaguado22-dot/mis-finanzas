@@ -2854,7 +2854,39 @@ function botonAcceso(estado){
   var f=$('#l_fido'); if(f){ f.disabled=estado!=='listo'; if(estado==='listo'){ f.classList.remove('ocupado'); f.lastChild.textContent='Entrar con Face ID'; } }
 }
 
+var ALTA_VISTA=false;
+function mirarAlta(){
+  if(ALTA_VISTA) return; ALTA_VISTA=true;
+  try{ if(localStorage.getItem('pau_alta')) return; }catch(e){}
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.ok) return;
+    if(r.configurado){ try{ localStorage.setItem('pau_alta','1'); }catch(e){} return; }
+    if(!S.token) pintarAlta();
+  }).withFailureHandler(function(){}).accesoEstado();
+}
+function pintarAlta(){
+  $('#app').innerHTML='<div class="centro"><div style="width:100%;max-width:380px;padding:24px 0">'+logoAcceso(false)+'<h2 style="text-align:center;margin:6px 0 2px">Hola, Paula 👋</h2>'+
+    '<p class="lbl" style="text-align:center;margin:0 0 18px">Crea tu acceso. Solo se hace una vez.</p><div class="card">'+
+    '<label>Código de activación</label><input id="al_c" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">'+
+    '<label>Tu usuario</label><input id="al_u" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false" maxlength="30">'+
+    '<label>Tu contraseña</label><input id="al_p" type="password" autocomplete="new-password">'+
+    '<label>Repítela</label><input id="al_p2" type="password" autocomplete="new-password">'+
+    '<label>Tu correo (para avisos y seguridad)</label><input id="al_m" type="email" autocapitalize="off" autocomplete="email">'+
+    '<p class="note">10 caracteres o más, con letras y números. Nadie más la ve: se guarda cifrada.</p>'+
+    '<p class="bad" id="al_e" role="alert" style="font-size:13px;margin:12px 0 0"></p><button class="btn" id="al_ok" onclick="crearAlta()">Crear mi acceso</button></div></div></div>';
+}
+function crearAlta(){
+  var v=function(i){ return $('#al_'+i).value; }, mal=function(t){ $('#al_e').textContent=t; boton('#al_ok'); };
+  if(v('p')!==v('p2')) return mal('Las dos contraseñas no son iguales');
+  boton('#al_ok','Creando…');
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.ok) return mal((r&&r.error)||'No se ha podido crear');
+    try{ localStorage.setItem('pau_alta','1'); }catch(e){}
+    pintarLogin(); setTimeout(function(){ var u=$('#l_u'); if(u) u.value=''; },0);
+  }).withFailureHandler(function(e){ mal('Error: '+e.message); }).crearAcceso(v('c'),v('u'),v('p'),v('m'),infoDispositivo());
+}
 function pintarLogin(msg, pedirCodigo){
+  mirarAlta();
   if(typeof agCerrar==='function') agCerrar();
   var ac=shellAcceso(), caja=ac.querySelector('.ac-caja');
   var paso=pedirCodigo?'codigo':'login', antes=caja.dataset.paso||'';

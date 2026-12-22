@@ -87,6 +87,41 @@ function editarFondo(){
   enviar('guardarFondo',[v],'✓ Objetivo del fondo: '+eur0(v));
 }
 function vInicio(){''')
+    # primera vez: Paula crea su usuario y su contraseña con el código de un solo uso de su hoja (AJUSTES, codigo_alta)
+    a.una('\nfunction pintarLogin(msg, pedirCodigo){', '''
+var ALTA_VISTA=false;
+function mirarAlta(){
+  if(ALTA_VISTA) return; ALTA_VISTA=true;
+  try{ if(localStorage.getItem('alta')) return; }catch(e){}
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.ok) return;
+    if(r.configurado){ try{ localStorage.setItem('alta','1'); }catch(e){} return; }
+    if(!S.token) pintarAlta();
+  }).withFailureHandler(function(){}).accesoEstado();
+}
+function pintarAlta(){
+  $('#app').innerHTML='<div class="centro"><div style="width:100%;max-width:380px;padding:24px 0">'+logoAcceso(false)+'<h2 style="text-align:center;margin:6px 0 2px">Hola, Paula 👋</h2>'+
+    '<p class="lbl" style="text-align:center;margin:0 0 18px">Crea tu acceso. Solo se hace una vez.</p><div class="card">'+
+    '<label>Código de activación</label><input id="al_c" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false">'+
+    '<label>Tu usuario</label><input id="al_u" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false" maxlength="30">'+
+    '<label>Tu contraseña</label><input id="al_p" type="password" autocomplete="new-password">'+
+    '<label>Repítela</label><input id="al_p2" type="password" autocomplete="new-password">'+
+    '<label>Tu correo (para avisos y seguridad)</label><input id="al_m" type="email" autocapitalize="off" autocomplete="email">'+
+    '<p class="note">10 caracteres o más, con letras y números. Nadie más la ve: se guarda cifrada.</p>'+
+    '<p class="bad" id="al_e" role="alert" style="font-size:13px;margin:12px 0 0"></p><button class="btn" id="al_ok" onclick="crearAlta()">Crear mi acceso</button></div></div></div>';
+}
+function crearAlta(){
+  var v=function(i){ return $('#al_'+i).value; }, mal=function(t){ $('#al_e').textContent=t; boton('#al_ok'); };
+  if(v('p')!==v('p2')) return mal('Las dos contraseñas no son iguales');
+  boton('#al_ok','Creando…');
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.ok) return mal((r&&r.error)||'No se ha podido crear');
+    try{ localStorage.setItem('alta','1'); }catch(e){}
+    pintarLogin(); setTimeout(function(){ var u=$('#l_u'); if(u) u.value=''; },0);
+  }).withFailureHandler(function(e){ mal('Error: '+e.message); }).crearAcceso(v('c'),v('u'),v('p'),v('m'),infoDispositivo());
+}
+function pintarLogin(msg, pedirCodigo){
+  mirarAlta();''')
     # almacenamiento propio: la app de Raúl vive en la misma dirección web
     a.t = re.sub(r"((?:local|session)Storage\.(?:get|set|remove)Item\(')", r"\1pau_", a.t)
     a.todas('Mis Finanzas', NOMBRE)
@@ -101,6 +136,41 @@ def servidor(t):
     s.funcion('parteCasa_', 'function parteCasa_() { return null; }')
     for f in ['guardarCasa', 'cobrarRecibo', 'aportarCasa', 'guardarFijoCasa', 'editarCasa', 'borrarCasa']: s.una('    %s: %s,\n' % (f, f), '')
     s.una('    guardarColchon: guardarColchon,\n', '    guardarColchon: guardarColchon,\n    guardarFondo: guardarFondo,\n')
+    s.una('    entrar: entrar,\n', '    entrar: entrar,\n    accesoEstado: accesoEstado,\n    crearAcceso: crearAcceso,\n')
+    s.una('\nfunction accesoConfigurado_() {', '''
+/** Desde el editor, UNA vez: da los permisos y deja en AJUSTES el código con el que Paula crea su acceso. */
+function generarAlta() {
+  if (accesoConfigurado_()) { console.log('Paula ya tiene su acceso creado.'); return; }
+  var abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid()), c = '';
+  for (var i = 0; i < 12; i++) c += (i && i % 4 === 0 ? '-' : '') + abc.charAt((b[i] & 255) % abc.length);
+  ponerAjuste_(mapaAjustes_(), 'codigo_alta', c, 'Código de un solo uso para que Paula cree su acceso. Se borra solo al usarlo');
+  Session.getEffectiveUser().getEmail(); MailApp.getRemainingDailyQuota();
+  console.log('Código guardado en AJUSTES (codigo_alta).');
+}
+function accesoEstado() { return { ok: true, configurado: accesoConfigurado_() }; }
+function crearAcceso(codigo, usuario, password, correo, info) {
+  var c = CacheService.getScriptCache(), n = parseInt(c.get('alta_fallos') || '0', 10);
+  if (n >= 10) return { ok: false, error: 'Demasiados intentos. Espera 15 minutos.' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'Ocupado, prueba otra vez' }; }
+  try {
+    if (accesoConfigurado_()) return { ok: false, error: 'El acceso ya está creado. Recarga la página y entra.' };
+    var lim = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, bueno = lim(leerAjuste_('codigo_alta'));
+    if (bueno.length < 12 || !iguales_(lim(codigo), bueno)) { c.put('alta_fallos', String(n + 1), 900); return { ok: false, error: 'El código de activación no es correcto' }; }
+    var u = String(usuario || '').trim(), m = String(correo || '').trim();
+    if (!/^[\\wñáéíóúü.-]{3,30}$/i.test(u)) return { ok: false, error: 'El usuario debe tener de 3 a 30 letras o números, sin espacios' };
+    if (m && (!/^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$/.test(m) || /^[+-]/.test(m) || m.length > 100)) return { ok: false, error: 'Revisa el correo' };
+    var fallo = passwordDebil_(password, u); if (fallo) return { ok: false, error: fallo };
+    var aj = mapaAjustes_();
+    if (m) ponerAjuste_(aj, 'aviso_email', m, 'Correo al que llegan los avisos de la app');
+    guardarPassword_(password);
+    PropertiesService.getScriptProperties().setProperties({ usuario: u, generacion: String(Date.now()) });
+    ponerAjuste_(aj, 'codigo_alta', '', '');
+    registrar_('Acceso creado', 'usuario ' + u, texto_(info, 200));
+    return { ok: true };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function accesoConfigurado_() {''')
     s.una('\nfunction guardarColchon(', '''
 function guardarFondo(token, valor) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };

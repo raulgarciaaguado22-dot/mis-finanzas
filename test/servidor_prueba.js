@@ -2,7 +2,7 @@
 // node test/servidor_prueba.js /ruta/datos [puerto]   ·   POST /reset vuelve a cargar los datos de disco.
 const http = require('http'), fs = require('fs'), path = require('path'), M = require('./gas_mock');
 const dir = process.argv[2] || '/home/claude/data', puerto = +process.argv[3] || 8765;
-let G = M(dir, { hoy: process.env.HOY || '2026-12-20' });
+let G = M(dir, { hoy: process.env.HOY || '2026-12-20', sesionReal: !!process.env.SESION_REAL });
 const SHIM = `<script>window.__llamadas=[];window.google={script:{get run(){var ok=null,ko=null,p;var b={withSuccessHandler:function(f){ok=f;return p;},withFailureHandler:function(f){ko=f;return p;}};
 p=new Proxy(b,{get:function(o,k){if(k in o)return o[k];return function(){var a=[].slice.call(arguments);window.__llamadas.push(k);
 fetch('/call',{method:'POST',body:JSON.stringify({fn:k,args:a})}).then(function(r){return r.json();}).then(function(r){if(r&&r.__error){if(ko)ko(new Error(r.__error));}else if(ok)ok(r);}).catch(function(e){if(ko)ko(e);});};}});return p;}}};</script>`;
@@ -16,7 +16,7 @@ http.createServer((q, r) => {
         h = h.slice(0, k) + SHIM + h.slice(k);
         r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(h);
       }
-      if (q.url === '/reset') { G = M(dir, { hoy: process.env.HOY || '2026-12-20' }); r.writeHead(200); return r.end('ok'); }
+      if (q.url === '/reset') { G = M(dir, { hoy: process.env.HOY || '2026-12-20', sesionReal: !!process.env.SESION_REAL }); r.writeHead(200); return r.end('ok'); }
       if (q.url === '/hojas') { r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(G.hojas)); }
       if (q.url === '/call') {
         const { fn, args } = JSON.parse(b); let out;

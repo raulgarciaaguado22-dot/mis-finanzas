@@ -118,6 +118,38 @@ function borrarAccesoAntiguo_() {
   });
 }
 
+/** Desde el editor, UNA vez: da los permisos y deja en AJUSTES el código con el que Paula crea su acceso. */
+function generarAlta() {
+  if (accesoConfigurado_()) { console.log('Paula ya tiene su acceso creado.'); return; }
+  var abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid()), c = '';
+  for (var i = 0; i < 12; i++) c += (i && i % 4 === 0 ? '-' : '') + abc.charAt((b[i] & 255) % abc.length);
+  ponerAjuste_(mapaAjustes_(), 'codigo_alta', c, 'Código de un solo uso para que Paula cree su acceso. Se borra solo al usarlo');
+  Session.getEffectiveUser().getEmail(); MailApp.getRemainingDailyQuota();
+  console.log('Código guardado en AJUSTES (codigo_alta).');
+}
+function accesoEstado() { return { ok: true, configurado: accesoConfigurado_() }; }
+function crearAcceso(codigo, usuario, password, correo, info) {
+  var c = CacheService.getScriptCache(), n = parseInt(c.get('alta_fallos') || '0', 10);
+  if (n >= 10) return { ok: false, error: 'Demasiados intentos. Espera 15 minutos.' };
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { ok: false, error: 'Ocupado, prueba otra vez' }; }
+  try {
+    if (accesoConfigurado_()) return { ok: false, error: 'El acceso ya está creado. Recarga la página y entra.' };
+    var lim = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, bueno = lim(leerAjuste_('codigo_alta'));
+    if (bueno.length < 12 || !iguales_(lim(codigo), bueno)) { c.put('alta_fallos', String(n + 1), 900); return { ok: false, error: 'El código de activación no es correcto' }; }
+    var u = String(usuario || '').trim(), m = String(correo || '').trim();
+    if (!/^[\wñáéíóúü.-]{3,30}$/i.test(u)) return { ok: false, error: 'El usuario debe tener de 3 a 30 letras o números, sin espacios' };
+    if (m && (!/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(m) || /^[+-]/.test(m) || m.length > 100)) return { ok: false, error: 'Revisa el correo' };
+    var fallo = passwordDebil_(password, u); if (fallo) return { ok: false, error: fallo };
+    var aj = mapaAjustes_();
+    if (m) ponerAjuste_(aj, 'aviso_email', m, 'Correo al que llegan los avisos de la app');
+    guardarPassword_(password);
+    PropertiesService.getScriptProperties().setProperties({ usuario: u, generacion: String(Date.now()) });
+    ponerAjuste_(aj, 'codigo_alta', '', '');
+    registrar_('Acceso creado', 'usuario ' + u, texto_(info, 200));
+    return { ok: true };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
 function accesoConfigurado_() {
   var p = PropertiesService.getScriptProperties();
   return !!(p.getProperty('usuario') || (p.getProperty('AUTH_USER') && p.getProperty('AUTH_HASH')));
@@ -527,6 +559,8 @@ function json_(o) {
 function apiFunciones_() {
   return {
     entrar: entrar,
+    accesoEstado: accesoEstado,
+    crearAcceso: crearAcceso,
     datosTodo: datosTodo,
     guardarMovimientos: guardarMovimientos,
     avisosActivar: avisosActivar,
