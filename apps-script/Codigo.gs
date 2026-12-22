@@ -3979,6 +3979,7 @@ function destinoMov(m){
   }
   if(t==='Devolución'){
     var pm=String(m.nota||'').match(/· presupuesto (.+)$/), pc=pm&&pm[1].trim();
+    if(!pc) pc=presDevolucion(m);
     if(pc&&CAT[pc]) return {k:'cat',cat:pc,b:CAT[pc].b,txt:'Gasta el presupuesto de '+limpia(pc)};
     if(b!=='ahorro') return {k:'devol',txt:'Sale de tu ocio',aviso:'Devolución a «'+n+'», que no es una hucha'};
     return {k:'devol',txt:'Repones la hucha '+n+': sale de tu ocio'};
@@ -4103,6 +4104,11 @@ function presDe(n,f){
   if(i<0) return (CAT[n]&&CAT[n].p)||0;
   var p=PER[i], PM=presMes(p); return PM[n]!==undefined?PM[n]:presOrig(presBase(p),n);
 }
+function presDevolucion(m){
+  if(!m.cta||(m.f&&m.f<'2026-12-22')) return '';
+  var c=D.cats.filter(function(x){ return ['fijo','variable','ahorro'].indexOf(x.b)>=0&&norm(limpia(x.n))===norm('devolucion '+m.cta); })[0];
+  return c?c.n:'';
+}
 function presMes(p){
   var k='presupuesto_'+p.anio+'-'+(p.mes<10?'0':'')+p.mes, o={};
   String(A[k]||'').split(';').forEach(function(x){
@@ -4217,6 +4223,6 @@ function textoDestino(m){
     // recibos de la casa de un mes y avisos de hoy
     recibos: function (d, mes) { cargar(JSON.parse(JSON.stringify(d))); return recibosCasa(mes); },
     avisos: function (d) { cargar(JSON.parse(JSON.stringify(d))); return avisosRecibos(); },
-    funciones: ["U", "aj", "ajn", "avisosRecibos", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "esperaNomina", "fijoDeApunte", "fijoDeConcepto", "limpia", "masDias", "norm", "normPal", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presMes", "presOrig", "problemasRecibos", "recibosAbiertos", "recibosCasa", "saldoDe", "semana", "sumaMes", "textoDestino"] };
+    funciones: ["U", "aj", "ajn", "avisosRecibos", "calc", "cifrasWidget", "cuotasCoche", "destinoMov", "esperaNomina", "fijoDeApunte", "fijoDeConcepto", "limpia", "masDias", "norm", "normPal", "ocioBanco", "ocioSemanas", "perIdx", "presBase", "presDe", "presDevolucion", "presMes", "presOrig", "problemasRecibos", "recibosAbiertos", "recibosCasa", "saldoDe", "semana", "sumaMes", "textoDestino"] };
 })();
 // ===FIN-CALC-GENERADO===

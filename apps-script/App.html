@@ -801,6 +801,13 @@ function calc(p){
    k: ingreso (suma al mes) · ocio (tu ocio de la semana) · cat (gasta el presupuesto de «cat»; lo que se
    pase sale de tu ocio) · devol (repones una hucha: sale de tu ocio) · hucha (sale de una hucha, no del mes)
    · fuera (no toca el mes). aviso: algo que seguramente está mal apuntado. */
+/* Si tienes una categoría «Devolución <cuenta>» (p. ej. Devolución Trade Republic), lo que devuelves a esa cuenta gasta
+   ese presupuesto; solo lo que se pase de él sale del ocio. Desde el 22/12/2026: los meses anteriores no cambian. */
+function presDevolucion(m){
+  if(!m.cta||(m.f&&m.f<'2026-12-22')) return '';
+  var c=D.cats.filter(function(x){ return ['fijo','variable','ahorro'].indexOf(x.b)>=0&&norm(limpia(x.n))===norm('devolucion '+m.cta); })[0];
+  return c?c.n:'';
+}
 function destinoMov(m){
   var c=CAT[m.cat], b=c&&c.b, t=m.tipo, n=limpia(m.cat||'');
   if(m.amb==='Casa') return {k:'fuera',txt:'Libro de la casa: no toca tu presupuesto'};
@@ -811,6 +818,7 @@ function destinoMov(m){
   }
   if(t==='Devolución'){
     var pm=String(m.nota||'').match(/· presupuesto (.+)$/), pc=pm&&pm[1].trim();
+    if(!pc) pc=presDevolucion(m);
     if(pc&&CAT[pc]) return {k:'cat',cat:pc,b:CAT[pc].b,txt:'Gasta el presupuesto de '+limpia(pc)};
     if(b!=='ahorro') return {k:'devol',txt:'Sale de tu ocio',aviso:'Devolución a «'+n+'», que no es una hucha'};
     return {k:'devol',txt:'Repones la hucha '+n+': sale de tu ocio'};
