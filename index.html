@@ -1404,11 +1404,12 @@ function dineroPlan(R){
   X.ahorroQ=Object.keys(R.cat).reduce(function(a,k){ var c=R.cat[k]; return a+(c.b==='ahorro'?Math.max(0,c.pres-c.act):0); },0);
   var r2=function(v){ return Math.round(v*100)/100; };
   var needN=r2(X.P+X.M-X.N-X.exceso), needO=r2(X.Q+X.exceso-X.O), oN=X.ocioN.replace(/^Cuenta /,'');
+  // menos de 5 céntimos no merece un traspaso: no se propone
   function paso(tipo,de,a,imp,t,sub){ X.pasos.push({tipo:tipo,de:de,a:a,imp:r2(imp),t:t,s:sub}); }
-  if(needN>=0.01&&E>=0.01){ var d1=Math.min(E,needN); paso('eN','Efectivo',nomN,d1,'💵 → 🏦 Ingresa <b>'+eur(d1)+'</b> de efectivo en la Nómina','Para que tenga lo que queda de gasolina y demás ('+eur(X.P)+') más tu margen de '+eur(X.M)+'.'); needN=r2(needN-d1); E=r2(E-d1); }
-  if(needO>=0.01&&E>=0.01){ var d2=Math.min(E,needO); paso('eO','Efectivo',X.ocioN,d2,'💵 → 🍿 Ingresa <b>'+eur(d2)+'</b> de efectivo en la '+esc(oN),'Es tu dinero para ocio hasta la nómina. Si el cajero solo deja ingresar en la Nómina, mételo ahí y pásalo después.'); needO=r2(needO-d2); E=r2(E-d2); }
-  if(needO>=0.01&&needN<=-0.01){ var x=Math.min(needO,-needN); paso('NO',nomN,X.ocioN,x,'🏦 → 🍿 Pasa <b>'+eur(x)+'</b> de la Nómina a la '+esc(oN),'Lo que sobra en la Nómina es de tu ocio.'); needO=r2(needO-x); needN=r2(needN+x); }
-  if(needN>=0.01&&needO<=-0.01&&X.O>=0.01){ var y=Math.min(needN,-needO,X.O); paso('ON',X.ocioN,nomN,y,'🍿 → 🏦 Pasa <b>'+eur(y)+'</b> de la '+esc(oN)+' a la Nómina','A la Nómina le falta para los gastos que quedan y tu margen.'); needN=r2(needN-y); needO=r2(needO+y); }
+  if(needN>=0.05&&E>=0.05){ var d1=Math.min(E,needN); paso('eN','Efectivo',nomN,d1,'💵 → 🏦 Ingresa <b>'+eur(d1)+'</b> de efectivo en la Nómina','Para que tenga lo que queda de gasolina y demás ('+eur(X.P)+') más tu margen de '+eur(X.M)+'.'); needN=r2(needN-d1); E=r2(E-d1); }
+  if(needO>=0.05&&E>=0.05){ var d2=Math.min(E,needO); paso('eO','Efectivo',X.ocioN,d2,'💵 → 🍿 Ingresa <b>'+eur(d2)+'</b> de efectivo en la '+esc(oN),'Es tu dinero para ocio hasta la nómina. Si el cajero solo deja ingresar en la Nómina, mételo ahí y pásalo después.'); needO=r2(needO-d2); E=r2(E-d2); }
+  if(needO>=0.05&&needN<=-0.05){ var x=Math.min(needO,-needN); paso('NO',nomN,X.ocioN,x,'🏦 → 🍿 Pasa <b>'+eur(x)+'</b> de la Nómina a la '+esc(oN),'Lo que sobra en la Nómina es de tu ocio.'); needO=r2(needO-x); needN=r2(needN+x); }
+  if(needN>=0.05&&needO<=-0.05&&X.O>=0.05){ var y=Math.min(needN,-needO,X.O); paso('ON',X.ocioN,nomN,y,'🍿 → 🏦 Pasa <b>'+eur(y)+'</b> de la '+esc(oN)+' a la Nómina','A la Nómina le falta para los gastos que quedan y tu margen.'); needN=r2(needN-y); needO=r2(needO+y); }
   X.sobraE=E;
   return X;
 }
