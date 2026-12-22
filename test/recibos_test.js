@@ -43,7 +43,7 @@ const aporta = (G, f, sin) => { const L = []; rec(G, '2027-01').forEach(x => { [
   aporta(G, '2026-12-30', (n, q) => /luz/i.test(n) && q === 'Paula');
   const x = de(rec(G, '2027-01'), /luz/i), a = avisos(G)[0];
   ok(x.faR === 0 && x.faP === x.debeP, 'lo aportado el 30/12 cuenta para enero; de la luz solo falta Paula');
-  ok(/^🏡 Hoy se cobra Luz de Casa$/u.test(a.t) && /Falta Paula por aportar/.test(a.b) && !/Raúl/.test(a.b), 'aviso: «' + a.t + ' — ' + a.b + '»');
+  ok(/^Hoy se cobra Luz de Casa$/u.test(a.t) && /Falta Paula por aportar/.test(a.b) && !/Raúl/.test(a.b), 'aviso: «' + a.t + ' — ' + a.b + '»');
   G.call('guardarCasa', ['tk', [{ f: '2027-01-18', concepto: x.n, cat: 'Gasto Casa', tipo: 'Ingreso', imp: x.debeP, cta: CJ, quien: 'Paula' }]]);
   ok(/^Todo aportado y en orden/.test(avisos(G)[0].b), 'cuando aporta: «' + avisos(G)[0].t + ' — ' + avisos(G)[0].b + '»');
   G.run(`(function(){ var h=hoja_('SALDOS'); datos_('SALDOS').forEach(function(r,i){ if(r[0]==='${CJ}'){ h.getRange(i+2,8).setValue(${saldo(G)}-3); h.getRange(i+2,9).setValue('2027-01-18 10:00'); } }); })()`);
