@@ -1270,6 +1270,47 @@ function avisoCobro(){
    Reparto U = T − (P+M) − Q   → 0 cuadra · > 0 dinero sin repartir · < 0 repartido de más
    Si has presupuestado más de lo cobrado (ocio negativo, X.exceso) se dice eso: no hay nada que pasar entre cuentas.
    Pasos: el efectivo va primero a la Nómina hasta P+M, lo que quede a la NoCuenta; luego Nómina ↔ NoCuenta. */
+/* ═══ Antes de apuntar: los errores que ya han descuadrado las cuentas alguna vez ═══ */
+/** ¿Este apunte cuenta un dinero que ya está apuntado? Mira los últimos 10 días. Devuelve el aviso o ''. */
+function posibleDoble(x,movs){
+  var pal=function(t){ return normPal(t||'').split(' ').filter(function(w){ return w.length>3&&!/^(repone|presupuesto|devolucion|trade|republic|cuenta|regalo|ahorro|gasto|para|desde|prueba|cuadre)$/.test(w); }); };
+  var ah=function(m){ return /^(Devolución|Ahorro|Inversión)$/.test(m.tipo); }, dx=destinoMov(x), px=pal(x.nota), out='';
+  movs.some(function(m){
+    if(m.amb==='Casa'||Math.abs(m.imp-x.imp)>=0.005||m.f<masDias(x.f,-10)||m.f>masDias(x.f,10)) return false;
+    if(m.tipo===x.tipo&&m.cat===x.cat&&m.f===x.f&&(!m.nota||!x.nota||norm(m.nota)===norm(x.nota))){ out='Ya hay un apunte igual ese día: '+m.tipo+' de '+eur(m.imp)+' en '+limpia(m.cat)+'. Si es el mismo, no lo apuntes otra vez.'; return true; }
+    var g=x.tipo==='Gasto'?x:m.tipo==='Gasto'?m:null, a=ah(x)?x:ah(m)?m:null; if(!g||!a) return false;
+    var dg=destinoMov(g), dm=destinoMov(m); if(dg.k==='hucha') return false;      // sacarlo de la hucha y devolverlo sí son dos movimientos
+    if((dx.cat&&dx.cat===dm.cat)||pal(m.nota).some(function(w){ return px.indexOf(w)>=0; })){
+      out='Esos '+eur(x.imp)+' ya están apuntados como '+m.tipo+(m.nota?' («'+String(m.nota).replace(/ · presupuesto .*$/,'')+'»)':'')+'. Si el dinero solo ha salido una vez, apúntalo una sola vez.'; return true; }
+    return false;
+  });
+  return out;
+}
+/** Revisa una lista de apuntes y, si algo huele a error, pregunta. true = seguir. */
+function seguro(L,tras){
+  var W=[], sal={};
+  L.forEach(function(x,i){
+    var w=posibleDoble(x,L.slice(0,i).concat(D.movs)); if(w) W.push(w);
+    var s=saldosDePersonales([x]); Object.keys(s).forEach(function(k){ sal[k]=(sal[k]||0)+s[k]; });
+  });
+  (tras||[]).forEach(function(t){
+    if((D.traspasos||[]).some(function(q){ return q.f===t.f&&q.de===t.origen&&q.a===t.destino&&Math.abs(q.imp-t.imp)<0.005; })) W.push('Ya hay un traspaso igual hoy: '+eur(t.imp)+' de '+t.origen.replace(/^Cuenta /,'')+' a '+t.destino.replace(/^Cuenta /,'')+'.');
+    sal[t.origen]=(sal[t.origen]||0)-t.imp; sal[t.destino]=(sal[t.destino]||0)+t.imp;
+  });
+  Object.keys(sal).forEach(function(k){ var c=saldoDe(k), v=c?c.imp+sal[k]:0; if(c&&sal[k]<0&&v<-0.005) W.push('La cuenta '+k.replace(/^Cuenta /,'')+' se quedaría en '+eur(v)+'. ¿Seguro que lo pagaste con esa cuenta?'); });
+  return !W.length||confirm('⚠️ Espera, mira esto antes\n\n'+W.join('\n\n')+'\n\n¿Lo apunto de todas formas?');
+}
+var GUIA=[
+  ['1️⃣ Una salida de dinero, un solo apunte','Si el dinero ha salido una vez del banco, se apunta una vez. Si es una devolución al ahorro, no pongas además un gasto.'],
+  ['2️⃣ Sacas dinero del ahorro','Apúntalo como Gasto de esa hucha (por ejemplo, Fondo Emergencia, cuenta Trade Republic). Ponle una nota para reconocerlo. No gasta el mes: se crea sola la deuda en Ahorro, pendiente de devolver.'],
+  ['3️⃣ Devuelves dinero al ahorro','Ve a Ahorro › «Repuesto» en esa deuda. Nada más. Gasta el presupuesto «Devolución…» si lo tienes; si no, sale de tu ocio.'],
+  ['4️⃣ Pasas dinero de una cuenta tuya a otra','Es un Traspaso: ni gasto ni ingreso. Haz antes la transferencia en el banco y apunta el importe exacto, con céntimos.'],
+  ['5️⃣ «✓ Ya lo he hecho»','Púlsalo solo cuando la transferencia ya esté hecha en ING. Si no entiendes por qué te la pide, no la hagas.'],
+  ['6️⃣ Una transferencia para varias cosas','Si mandas 1.200 € juntos, apunta cada parte (ahorro, devoluciones…). Todas juntas tienen que sumar lo que salió del banco.'],
+  ['7️⃣ El día que cobras','Apunta la nómina, revisa los presupuestos y haz los pasos de «Tu dinero ahora». El resto del mes anterior se arrastra solo.'],
+  ['8️⃣ Una vez a la semana','Toca Nómina y NoCuenta en «Tu dinero ahora» y pon lo que dice ING. Si no cuadra, te digo qué apunte puede ser.'],
+  ['🆘 Si algo no cuadra','No hagas traspasos ni apuntes para «arreglarlo». Mira primero el saldo del banco: si coincide con la app, solo hay que ajustar un presupuesto. Si no coincide, sobra o falta un apunte: búscalo en Movimientos y corrígelo o bórralo.']
+];
 /** Resto del mes anterior (colchón): lo que había en Nómina + NoCuenta + efectivo antes de cobrar, menos lo que gastes del
  *  colchón y más lo que le añadas este mes. Sale de los saldos, así que al apuntar la nómina el mes cuadra solo.
  *  La corrección a mano (AJUSTES nomina_colchon_ajuste «AAAA-MM: importe») vale solo para su mes. */
@@ -1311,12 +1352,13 @@ function dineroPlan(R){
 function dineroAhora(R){
   var X=dineroPlan(R), sinE=X.hayE&&!X.eConocido, n=X.pasos.length;
   var est=R.espera?'':sinE?'warn':X.exceso>=0.5&&Math.abs(X.U)<0.5?'warn':Math.abs(X.U)>=0.5?(X.U>0?'warn':'bad'):n?'warn':'ok';
-  function tile(ico,nm,v,sub,cls){ return '<div class="din-t'+(cls?' '+cls:'')+'"><span>'+ico+' '+nm+'</span><b>'+v+'</b><small>'+sub+'</small></div>'; }
+  function tile(ico,nm,v,sub,cls,cta){ return '<div class="din-t'+(cls?' '+cls:'')+'"'+(cta?' data-saldo="'+esc(cta)+'" style="cursor:pointer"':'')+'><span>'+ico+' '+nm+'</span><b>'+v+'</b><small>'+sub+'</small></div>'; }
+  function visto(f){ var n=f?diasEntre(f,hoy)-1:0; return n>7?'⚠️ comprueba con ING (hace '+n+' días)':'comprobado el '+fechaCorta(f)+' · toca'; }
   var h='<div class="card hero dinero"><div class="row"><div class="lbl">💶 Tu dinero ahora</div><span class="chip '+est+'">'+
       (R.espera?'Esperando la nómina':sinE?'Falta el efectivo':Math.abs(X.U)>=0.5?(X.U>0?'Sin repartir '+eur(X.U):'Repartido de más '+eur(-X.U)):X.exceso>=0.5?'Presupuesto de más':n?(n===1?'1 paso pendiente':n+' pasos pendientes'):'✓ Todo cuadra')+'</span></div>'+
     '<div class="din-g">'+
-      tile('🏦','Nómina',eur(X.N),'banco a '+fechaCorta(X.fN))+
-      tile('🍿','NoCuenta',eur(X.O),'banco a '+fechaCorta(X.fO))+
+      tile('🏦','Nómina',eur(X.N),visto(X.fN),'',X.nomN)+
+      tile('🍿','NoCuenta',eur(X.O),visto(X.fO),'',X.ocioN)+
       (X.hayE?tile('💵','Efectivo',X.eConocido?eur(X.E):'—',X.eConocido?'a '+fechaCorta(X.fE):'sin contar','' ):'')+
       '<div class="din-t tot"><span>Total</span><b>'+eur(X.T)+'</b><small>'+(sinE?'sin el efectivo':'banco + efectivo')+'</small></div>'+
     '</div>'+
@@ -1336,6 +1378,7 @@ function dineroAhora(R){
         '<div class="paso-a"><button class="btn sm" data-paso="'+i+'">✓ Ya lo he hecho</button></div></div></div>';
     }).join('')+'<div class="note" style="margin-top:8px">Al pulsar «Ya lo he hecho» se apunta el movimiento y se ponen al día los saldos. Todo lo demás se calcula solo con tus ingresos y gastos.</div>'
     :'<div class="ok" style="padding:6px 0 2px">✓ Todo está en su sitio: no tienes que sacar, meter ni mover nada.</div>')+
+    '<button class="linkb" style="margin-top:10px" data-guia="1">📖 Guía para no descuadrar</button>'+
   '</div>';
   S.dinero=X;
   return h;
@@ -1388,6 +1431,8 @@ function guardarSaldoBanco(cuenta,imp,fecha,forzar){
 }
 function hacerPaso(i){
   var X=S.dinero, q=X&&X.pasos[i]; if(!q||S.cargando||S.pasoVuelo) return;
+  var sd=saldoDe(q.de), sa=saldoDe(q.a), nc=function(c){ return c.replace(/^Cuenta /,''); };
+  if(!confirm('¿Ya has pasado '+eur(q.imp)+' de '+nc(q.de)+' a '+nc(q.a)+' en el banco?\n\nDespués, en el banco tiene que poner:\n'+(sd?'• '+nc(q.de)+': '+eur(sd.imp-q.imp)+'\n':'')+(sa?'• '+nc(q.a)+': '+eur(sa.imp+q.imp)+'\n':'')+'\nSi no lo has hecho o no coincide, pulsa Cancelar.')) return;
   S.pasoVuelo=true; setTimeout(function(){ S.pasoVuelo=false; },4000);
   var nota={eN:'Efectivo ingresado en la Nómina',eO:'Efectivo ingresado en la NoCuenta',NO:'Ocio: de la Nómina a la NoCuenta',ON:'De la NoCuenta a la Nómina'}[q.tipo];
   var it=[{libro:'traspaso',f:hoy,origen:q.de,destino:q.a,imp:q.imp,nota:nota+' (cuadre)'}];
@@ -2463,6 +2508,9 @@ function modal(){
       '<label>Fecha del saldo</label><input id="s_fecha" type="date" value="'+(s.fecha||hoy)+'">'+
       '<button class="btn" id="guardarS"'+(S.cargando?' disabled':'')+'>'+(S.cargando?'Guardando…':'Guardar saldo')+'</button></div></div>';
   }
+  if(S.modal==='guia') return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">📖 Guía para no descuadrar</b><button class="nav" data-close>✕</button></div>'+
+    GUIA.map(function(g){ return '<div class="line"><div class="n"><b>'+g[0]+'</b><small>'+g[1]+'</small></div></div>'; }).join('')+
+    '<div class="note" style="margin-top:10px">La app te avisa antes de guardar si algo parece repetido o deja una cuenta en negativo. Léelo antes de aceptar.</div></div></div>';
   if(S.modal==='colchon'){
     var Xc=S.dinero||{U:0}, ch=colchonHoy(), cu=Math.round((ch+Xc.U)*100)/100;
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">🛟 Colchón de la Nómina</b><button class="nav" data-close>✕</button></div>'+
@@ -2557,6 +2605,7 @@ function modal(){
           return '<button data-tema="'+o[0]+'" class="'+(temaPreferido()===o[0]?'on':'')+'">'+o[1]+'</button>'; }).join('')+'</div>'+
       '<div class="note">Automático sigue al modo claro u oscuro de tu iPhone o Mac. La sesión se cierra sola a los 15 minutos sin usarla.</div>'+
       avisosHTML()+
+      '<button class="btn sec" data-guia="1">📖 Guía para no descuadrar</button>'+
       '<button class="btn sec" id="btnSalir">Cerrar sesión en este dispositivo</button>'+
       '<button class="btn sec" id="btnSalirTodos">Cerrar sesión en todos los dispositivos</button>'+
       '<button class="btn sec" id="btnSeguridad">\ud83d\udd12 Seguridad</button>'+
@@ -3201,6 +3250,7 @@ function agConfirmar(i){
   var n=sel.length, fn=m.antiguo?'apuntar':'agenteConfirmar', args=[m.antiguo?sel.map(function(x){ return x.orig; }):sel];
   var per=sel.filter(function(x){ return x.libro==='personal'; }).map(function(x){ return {f:x.f,amb:'Personal',tipo:x.tipo,cat:x.cat,cta:x.cta||x.destino||x.origen,imp:x.imp,per:'Raúl',nota:notaDeuda(x)}; });
   var cas=sel.filter(function(x){ return x.libro==='casa'; }).map(function(x){ return {f:x.f,concepto:x.concepto,cat:x.cat,tipo:x.tipo,imp:x.imp,cta:x.cta||x.destino||x.origen,quien:x.quien}; });
+  if(!seguro(per,sel.filter(function(x){ return x.libro==='traspaso'; }))) return;
   var sal=m.antiguo?saldosDePersonales(per):saldosDeAgente(sel);
   var cerrado=S.modal; m.estado='guardado'; m.items=sel; m.fuera={};
   var nota={rol:'agente',texto:'Hecho: '+n+' apunte'+(n>1?'s':'')+' en la app. Guardando en tu hoja…'};
@@ -3357,6 +3407,7 @@ function confirmarAsis(){
   var per=IT.filter(function(x){ return x.libro==='personal'||!x.libro; }).map(function(x){ return {f:x.f,amb:'Personal',tipo:x.tipo,cat:x.cat,cta:x.cta,imp:x.imp,per:'Raúl',nota:notaDeuda(x),de:x.de||''}; });
   var cas=IT.filter(function(x){ return x.libro==='casa'; }).map(function(x){ return {f:x.f,concepto:x.concepto,cat:x.cat,tipo:x.tipo,imp:x.imp,cta:x.cta,quien:x.quien}; });
   var tra=IT.filter(function(x){ return x.libro==='traspaso'; });
+  if(!seguro(per,tra)) return;
   var sal=saldosDePersonales(per), st=saldosDeAgente(tra), sc=saldosDeCasa(cas);
   [st,sc].forEach(function(o){ Object.keys(o).forEach(function(k){ sal[k]=Math.round(((sal[k]||0)+o[k])*100)/100; }); });
   (D.traspasos=D.traspasos||[]); tra.forEach(function(x){ D.traspasos.unshift({fila:0,f:x.f,de:x.origen,a:x.destino,imp:x.imp,nota:x.nota||'',pend:1}); });
@@ -3402,7 +3453,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-colchon],#cl_ok,#cl_cuadra,[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-guia],[data-colchon],#cl_ok,#cl_cuadra,[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -3422,6 +3473,7 @@ document.addEventListener('click', function(e){
     var fc=xc.fecha&&xc.fecha<=hoy&&xc.estado==='pendiente'?xc.fecha:mc<hoy.slice(0,7)?masDias(sumaMes(mc,1)+'-01',-1):hoy;
     S.cobro={n:xc.n,imp:xc.imp,f:fc,cta:xc.f.ctaPago}; S.modal='cobro'; return render();
   }
+  if(d.guia){ S.modal='guia'; return render(); }
   if(d.colchon){ S.modal='colchon'; return render(); }
   if(t.id==='cl_cuadra'){ $('#cl_imp').value=d.v; return; }
   if(t.id==='cl_ok'){
@@ -3485,6 +3537,7 @@ document.addEventListener('click', function(e){
     var ri=num($('#rp_imp').value);
     if(!(ri>0)) return errModal('Escribe el importe');
     if(ri>S.repon.pend+0.005) return errModal('Solo quedan '+eur(S.repon.pend));
+    if(!seguro([{f:hoy,amb:'Personal',tipo:'Devolución',cat:(D.cats.filter(function(c){ return /fondo emergencia/i.test(c.n); })[0]||{}).n||'',cta:S.repon.cta,imp:ri,nota:'Repone: '+S.repon.n+(S.repon.pres?' · presupuesto '+S.repon.pres:'')}])) return;
     boton('#rp_ok','Apuntando…');
     return google.script.run.withSuccessHandler(function(r){
       boton('#rp_ok');
@@ -3503,6 +3556,7 @@ document.addEventListener('click', function(e){
   if(t.id==='guardar'){
     var imp=num($('#f_imp').value); if(imp<=0) return aviso('Pon un importe',true);
     var nm={f:$('#f_fecha').value||hoy,amb:'Personal',tipo:S.nuevo.tipo,cat:$('#f_cat').value,cta:$('#f_cta').value,imp:imp,per:'Raúl',nota:$('#f_nota').value};
+    if(!seguro([nm])) return;
     return alInstante('guardarMovimientos',[[nm]],{movs:[Object.assign({},nm)],saldos:saldosDePersonales([nm])},'✓ Guardado · '+eur(imp));
   }
   if(t.id==='guardarCasa'){

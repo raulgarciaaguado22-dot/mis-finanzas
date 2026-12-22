@@ -25,7 +25,7 @@ def fuente(nombre):
         k += 1
 todas = set(re.findall(r'\nfunction ([A-Za-z_$][\w$]*)\(', script))
 NO = {'render', 'aviso', 'esc', 'eur', 'eur0', 'enviarWidget', 'preparar', 'marcarConflictos', 'fechaCorta', 'pc'}
-pend, hechas = ['cifrasWidget', 'textoDestino', 'cuotasCoche', 'avisosRecibos'], {}
+pend, hechas = ['cifrasWidget', 'textoDestino', 'cuotasCoche', 'avisosRecibos', 'posibleDoble'], {}
 while pend:
     f = pend.pop()
     if f in hechas or f in NO: continue
@@ -55,6 +55,8 @@ bloque = ('// ===CALC-GENERADO=== (no lo toques a mano: lo copia tools/gen_calc.
  '    // recibos de la casa de un mes y avisos de hoy\n'
  '    recibos: function (d, mes) { cargar(JSON.parse(JSON.stringify(d))); return recibosCasa(mes); },\n'
  '    avisos: function (d) { cargar(JSON.parse(JSON.stringify(d))); return avisosRecibos(); },\n'
+ '    // ¿ese dinero ya está apuntado?\n'
+ '    doble: function (m, movs, ctx) { cargar(JSON.parse(JSON.stringify({ cats: ctx.cats || [], ajustes: ctx.ajustes || {}, hoy: ctx.hoy, periodos: ctx.periodos || [] }))); return posibleDoble(m, movs); },\n'
  '    funciones: ' + str(sorted(hechas)).replace("'", '"') + ' };\n'
  '})();\n// ===FIN-CALC-GENERADO===\n')
 if '// ===CALC-GENERADO===' in GS:

@@ -23,6 +23,7 @@ def abrir(p, w, h, tema):
     ctx.add_init_script("sessionStorage.setItem('tk','prueba');localStorage.setItem('tema','%s');" % tema)
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.on('dialog', lambda d: d.accept())   # «¿Ya lo has pasado en el banco?» → sí
     pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
     pg.goto(URL); pg.wait_for_function("window.D && document.querySelector('#app') && document.querySelector('#app').innerText.length > 200", timeout=20000)
     pg.wait_for_timeout(900)
