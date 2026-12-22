@@ -1915,6 +1915,7 @@ var REGLAS_ = [
   [/\bintereses?\b/, 'intereses', 'Ingreso'],
   [/\b(gasolina|gasolinera|repsol|cepsa|galp|diesel|gasoil|carburante|repostar|repostado|reposte)\b/, 'gasolina', 'Gasto'],
   [/\bseguro (del? )?coche\b/, 'seguro de coche', null],
+  [/\b(financiacion|cuota|letra|prestamo) (del? )?coche\b/, 'financiacion coche', 'Gasto', 12],
   [/\bimpuesto\b.{0,20}\b(vehiculo|coche|circulacion)/, 'pago impuesto de vehiculos', 'Gasto'],
   [/\b(itv|taller|neumaticos?|ruedas|cuota del coche|letra del coche|prestamo del coche|parking|aparcamiento|peaje)\b/, 'coche', 'Gasto'],
   [/\b(mercadona|lidl|lidel|ahorramas|carrefour|alcampo|aldi|eroski|dia market|supermercado|super|la compra|hacer la compra)\b/, 'comida casa', 'Gasto'],

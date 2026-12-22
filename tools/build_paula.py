@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 2          # súbelo cuando cambie solo la app de Paula
+VER = 3          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -63,6 +63,9 @@ def app(t):
     a.una("""' · ritmo '+eur(F.mensual)+'/mes</div></div>';""", """' · ritmo '+eur(F.mensual)+'/mes</div><button class="linkb" onclick="editarFondo()">✏️ Cambiar el objetivo</button></div>';""")
     a.una("(i===0?devTotal:x.devuelto)", "x.devuelto").una("var d=i===0?devTotal:x.devuelto;", "var d=x.devuelto;")
     a.una("D.patrimonio.tedeben.slice(1).reduce", "D.patrimonio.tedeben.reduce").una("'Paula te debe (cuadrar cuentas)'", "'Te deben dinero'")
+    # seguro del coche: cuenta todo lo apuntado más lo que ya había apartado antes de usar la app
+    a.una("var coche=0, mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });\n  mov.forEach(", "var coche=ajn('seguro_coche_inicial',0), mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });\n  D.movs.forEach(")
+    a.una("<small>aportado desde '+dcorta(ini)+'</small>", "<small>lo apartado menos lo pagado</small>")
     # hipoteca: las cuotas se cuentan por el calendario (día 1 de cada mes)
     a.linea("var vistos={};", "  var p0=String(aj('hipoteca_primera','2026-11-01')); if(p0.length>10) p0=masDias(new Date(+new Date(p0)+432e5).toISOString().slice(0,10),0); var pagadas=hoy<p0?0:Math.min(n,(+hoy.slice(0,4)-+p0.slice(0,4))*12+(+hoy.slice(5,7)-+p0.slice(5,7))+(hoy.slice(8)>=p0.slice(8)?1:0));")
     a.linea("D.casa.registro.forEach(function(r){ if(r.tipo==='Gasto'&&norm(r.concepto)===norm(h.cat)) vistos", None).linea("var pagado=0; D.casa.registro", None)
@@ -73,9 +76,12 @@ def app(t):
     a.una("var h=avisoFallidos()+avisoCobro()", "var h=avisoFallidos()+primerosPasos()+avisoCobro()", 2)
     a.una('\nfunction vInicio(){', '''
 function primerosPasos(){
-  if(D.movs.length) return '';
-  var sal=D.saldos.some(function(s){ return Math.abs(s.imp)>0.004; }), pre=D.cats.some(function(c){ return c.b!=='ingreso'&&c.p>0; })||Object.keys(A).some(function(k){ return /^presupuesto_\\d/.test(k)&&A[k]; });
+  var sal=D.saldos.some(function(s){ return Math.abs(s.imp)>0.004; }), pre=D.cats.some(function(c){ return c.b!=='ingreso'&&c.p>0; })||Object.keys(A).some(function(k){ return /^presupuesto_\\d/.test(k)&&A[k]; }), con=D.movs.length>0;
+  if(con&&sal) return '';
   function f(ok,t,s,at){ return '<div class="line" '+at+' style="cursor:pointer"><div class="n"><b>'+(ok?'✅ ':'')+t+'</b><small>'+s+'</small></div><div class="v">›</div></div>'; }
+  if(con) return '<div class="card" style="border-color:var(--acc)"><b>👋 Hola, Paula. Tus movimientos ya están aquí</b>'+
+    f(false,'Falta poner el saldo de tus cuentas','lo que dice el banco ahora; toca cada cuenta','data-tab="patrimonio"')+
+    '<div class="note" style="margin-top:8px">Hasta entonces, «Tu dinero ahora» y tus ahorros salen a 0 €.</div></div>';
   return '<div class="card" style="border-color:var(--acc)"><b>👋 Hola, Paula. Tres pasos y lista</b>'+
     f(sal,'1 · Pon el saldo de tus cuentas','lo que dice el banco hoy; toca cada cuenta','data-tab="patrimonio"')+
     f(pre,'2 · Rellena tus presupuestos','gastos fijos, variables y ahorro de cada mes','data-tab="sobres"')+
@@ -218,6 +224,7 @@ function guardarColchon(''')
     # lo que se dice al apuntar
     s.linea('var PRESTAMO_PAULA_RE_ =', 'var PRESTAMO_PAULA_RE_ = /(?!)/;').linea('var PRESTAR_PAULA_RE_ =', 'var PRESTAR_PAULA_RE_ = /(?!)/;')
     s.linea("[PRESTAR_PAULA_RE_, 'ahorro para casa'", r"  [/\b(prestamo|cuota) (de |a |con |para )?raul\b|\braul\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\braul\b/, 'prestamo raul', 'Gasto', 40]," + "\n" + r"  [/\b(prestamo|cuota) (de |del |a |al |con |para )?(mi )?(padre|papa)\b|\b(padre|papa)\b.{0,30}\bprestamo\b|\bprestamo\b.{0,30}\b(padre|papa)\b/, 'prestamo papa', 'Gasto', 40],")
+    s.linea("[/\\bseguro (del? )?coche\\b/, 'seguro de coche', null],", r"  [/\bseguro (del? )?coche\b/, 'seguro de coche', null]," + "\n" + r"  [/\b(financiacion|cuota|letra|prestamo) (del? )?coche\b/, 'financiacion coche', 'Gasto', 12],")
     s.linea("[PRESTAMO_PAULA_RE_, 'prestamo paula'", r"  [/\b(gastos|mi parte)( de)?( la)? casa\b|\b(a|para|en) (la )?(cuenta )?(de (la )?)?(casa|conjunta)\b/, 'gastos casa', 'Gasto', 12],")
     s.linea(r"\bprestamo\b.{0,20}\bpaula\b/, 'prestamo paula', 'Ingreso'],", None)
     s.una(r'\bpor (paula|mi (madre', r'\bpor (raul|mi (madre').una(r'[/\b(paula|[a-z]+) me (ha |han )?(devuelto', r'[/\b(raul|[a-z]+) me (ha |han )?(devuelto')

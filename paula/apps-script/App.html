@@ -1126,9 +1126,12 @@ function movLine(m){
 }
 
 function primerosPasos(){
-  if(D.movs.length) return '';
-  var sal=D.saldos.some(function(s){ return Math.abs(s.imp)>0.004; }), pre=D.cats.some(function(c){ return c.b!=='ingreso'&&c.p>0; })||Object.keys(A).some(function(k){ return /^presupuesto_\d/.test(k)&&A[k]; });
+  var sal=D.saldos.some(function(s){ return Math.abs(s.imp)>0.004; }), pre=D.cats.some(function(c){ return c.b!=='ingreso'&&c.p>0; })||Object.keys(A).some(function(k){ return /^presupuesto_\d/.test(k)&&A[k]; }), con=D.movs.length>0;
+  if(con&&sal) return '';
   function f(ok,t,s,at){ return '<div class="line" '+at+' style="cursor:pointer"><div class="n"><b>'+(ok?'✅ ':'')+t+'</b><small>'+s+'</small></div><div class="v">›</div></div>'; }
+  if(con) return '<div class="card" style="border-color:var(--acc)"><b>👋 Hola, Paula. Tus movimientos ya están aquí</b>'+
+    f(false,'Falta poner el saldo de tus cuentas','lo que dice el banco ahora; toca cada cuenta','data-tab="patrimonio"')+
+    '<div class="note" style="margin-top:8px">Hasta entonces, «Tu dinero ahora» y tus ahorros salen a 0 €.</div></div>';
   return '<div class="card" style="border-color:var(--acc)"><b>👋 Hola, Paula. Tres pasos y lista</b>'+
     f(sal,'1 · Pon el saldo de tus cuentas','lo que dice el banco hoy; toca cada cuenta','data-tab="patrimonio"')+
     f(pre,'2 · Rellena tus presupuestos','gastos fijos, variables y ahorro de cada mes','data-tab="sobres"')+
@@ -1860,8 +1863,8 @@ function vAhorro(){
   var ctas=D.saldos.filter(function(s){ return !s.conjunta && /trade|naranja|ahorro/i.test(s.n); });
   var real=ctas.reduce(function(s,x){return s+x.imp;},0);
   var tr=null; ctas.forEach(function(s){ if(/trade/i.test(s.n)) tr=s; });
-  var coche=0, mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });
-  mov.forEach(function(m){ if(/Seguro de Coche/i.test(m.cat)&&/trade/i.test(m.cta)){ if(m.tipo==='Ahorro') coche+=m.imp; else if(m.tipo==='Gasto') coche-=m.imp; } });
+  var coche=ajn('seguro_coche_inicial',0), mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });
+  D.movs.forEach(function(m){ if(/Seguro de Coche/i.test(m.cat)&&/trade/i.test(m.cta)){ if(m.tipo==='Ahorro') coche+=m.imp; else if(m.tipo==='Gasto') coche-=m.imp; } });
   var trHoy=tr?tr.imp:0, fondoHoy=Math.max(0,trHoy-coche), fondoLleno=fondoHoy+DA.pend;
   var fechaS=ctas.reduce(function(f,x){ return x.fecha>f?x.fecha:f; },'');
 
@@ -1875,7 +1878,7 @@ function vAhorro(){
 
   h+='<div class="cols"><div>';
   if(tr) h+='<h1>📈 Trade Republic por dentro</h1><div class="card">'+
-    '<div class="line"><div class="n"><b>Reserva del seguro del coche</b><small>aportado desde '+dcorta(ini)+'</small></div><div class="v">'+eur(coche)+'</div></div>'+
+    '<div class="line"><div class="n"><b>Reserva del seguro del coche</b><small>lo apartado menos lo pagado</small></div><div class="v">'+eur(coche)+'</div></div>'+
     '<div class="line"><div class="n"><b>Fondo de emergencia disponible</b><small>el resto de la cuenta</small></div><div class="v"><b>'+eur(fondoHoy)+'</b></div></div>'+
     (DA.pend>0.005?'<div class="line"><div class="n"><b class="warn">+ Pendiente de reponer</b><small>lo que sacaste y vuelve</small></div><div class="v warn">'+eur(DA.pend)+'</div></div>'+
       '<div class="line"><div class="n"><b>Fondo cuando repongas</b></div><div class="v"><b>'+eur(fondoLleno)+'</b></div></div>':'')+
