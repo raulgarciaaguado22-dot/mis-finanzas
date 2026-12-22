@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 4          # súbelo cuando cambie solo la app de Paula
+VER = 5          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -106,15 +106,26 @@ function vInicio(){''')
     a.una("P.ini>='2026-12-22'", "P.ini>='2026-12-21'").una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
     # préstamos (PATRIMONIO 45-46): lo pendiente baja con cada gasto en «Préstamo <quién>»
     a.una("\nfunction patrimonio(){", '''
+function cuotasDe(x){ return D.movs.filter(function(m){ return m.amb!=='No cuenta'&&m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).sort(function(a,b){ return a.f<b.f?-1:a.f>b.f?1:0; }); }
+function cuentaCuotas(x,pend,quedan){
+  var L=cuotasDe(x), r=x.prestado-x.ya, P=PER[perIdx(hoy)], nm=function(p){ return p?p.nombre+' '+p.anio:''; };
+  var u=L.length?perDe(L[L.length-1].f,PER):null, esta=P&&L.some(function(m){ return m.f>=P.ini&&m.f<=P.fin; }), fin='';
+  if(quedan&&(u||P)){ var k=u?u.anio*12+u.mes-1+quedan:P.anio*12+P.mes-2+quedan; fin=MES[k%12].toLowerCase()+' de '+Math.floor(k/12); }
+  var h=L.map(function(m,i){ r=Math.max(0,Math.round((r-m.imp)*100)/100);
+    return '<div class="line"><div class="n"><b>'+(i+1)+'ª cuota · '+esc(nm(perDe(m.f,PER)))+'</b><small>'+dmy(m.f)+' · quedaron '+eur(r)+'</small></div><div class="v ok">'+eur(m.imp)+'</div></div>'; }).reverse().join('');
+  return '<details class="cuadre"><summary>📒 Cuotas devueltas <span class="chip">'+L.length+'</span></summary>'+
+    (P&&pend>0?'<div class="line"><div class="n"><b>Cuota de '+esc(P.nombre.toLowerCase())+'</b></div><div class="v '+(esta?'ok':'warn')+'">'+(esta?'✓ pagada':'por pagar · '+eur(Math.min(x.cuota||pend,pend)))+'</div></div>':'')+h+
+    (fin?'<div class="note">Con una cuota al mes terminas en '+fin+'.</div>':'')+'</details>';
+}
 function deudaViva(x){
   if(!(x.prestado>0)) return {pend:x.imp};
-  var dev=x.ya+D.movs.filter(function(m){ return m.amb!=='No cuenta'&&m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
+  var dev=x.ya+cuotasDe(x).reduce(function(s,m){ return s+m.imp; },0);
   dev=Math.round(dev*100)/100; return {pend:Math.max(0,Math.round((x.prestado-dev)*100)/100),dev:dev};
 }
 function filaDeuda(x){
   var v=deudaViva(x); if(v.dev===undefined) return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b></div><div class="v">'+eur(v.pend)+'</div></div>';
   var q=x.cuota>0?Math.ceil(v.pend/x.cuota-1e-9):0;
-  return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+eur(x.prestado)+' prestados · '+eur(v.dev)+' devueltos'+(v.pend<0.005?' · ✓ terminado':q?' · quedan '+q+' cuota'+(q>1?'s':'')+' de '+eur(x.cuota):'')+'</small></div><div class="v">'+eur(v.pend)+'</div></div>'+bar(v.dev,x.prestado,true);
+  return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+eur(x.prestado)+' prestados · '+eur(v.dev)+' devueltos'+(v.pend<0.005?' · ✓ terminado':q?' · quedan '+q+' cuota'+(q>1?'s':'')+' de '+eur(x.cuota):'')+'</small></div><div class="v">'+eur(v.pend)+'</div></div>'+bar(v.dev,x.prestado,true)+cuentaCuotas(x,v.pend,q);
 }
 function patrimonio(){''')
     a.una(".reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente;", ".reduce(function(s,x){return s+deudaViva(x).pend;},0)+D.coche.pendiente;")
