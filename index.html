@@ -1426,7 +1426,7 @@ function dineroAhora(R){
     '</div>'+
     '<div class="din-sec">Para qué es cada euro</div>'+
     '<div class="line"><div class="n"><b>🏦 Por gastar y ahorrar</b><small>en la Nómina'+(X.ahorroQ>0.005?' · Ahorro por pasar '+eur(X.ahorroQ):'')+(X.quedan.length?' · '+X.quedan.map(function(c){ return esc(limpia(c.n))+' '+eur(c.pres-c.act); }).join(' · '):'')+'</small></div><div class="v">'+eur(X.P)+'</div></div>'+
-    '<div class="line" data-colchon="1" style="cursor:pointer"><div class="n"><b>🛟 Colchón de la Nómina</b><small>lo que te queda de él · toca para cambiarlo</small></div><div class="v">'+eur(X.M)+' ✏️</div></div>'+
+    '<div class="line" data-colchon="1" style="cursor:pointer"><div class="n"><b>🛟 Colchón de la Nómina</b><small>resto del mes anterior · toca para cambiarlo</small></div><div class="v">'+eur(X.M)+' ✏️</div></div>'+
     '<div class="line"><div class="n"><b>🍿 Tu ocio hasta la nómina</b><small>en la '+esc(X.ocioN.replace(/^Cuenta /,''))+' · resto para mí '+eur(R.resto)+' − gastado '+eur(R.ocio)+'</small></div><div class="v '+(X.exceso?'bad':'')+'">'+eur(X.Q)+'</div></div>'+
     (X.exceso>=0.5?'<div class="ocio-pasar neg">⚠️ Entre gastos y ahorro has presupuestado <b>'+eur(X.exceso)+'</b> más de lo que has cobrado este mes, y por eso no te queda ocio. En el banco no falta nada: baja algún presupuesto aquí abajo hasta donde quieras.</div>':'')+
     '<div class="line tot"><div class="n"><b>'+(sinE?'Falta contar el efectivo':Math.abs(X.U)<0.5?'✓ Sin asignar':X.U>0?'Sin repartir':'Repartido de más')+'</b>'+
@@ -3524,7 +3524,7 @@ document.addEventListener('click', function(e){
   if(t.id==='cl_ok'){
     var cv=$('#cl_imp').value.trim(), cn=/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(cv)?parseFloat(/,/.test(cv)?cv.replace(/\./g,'').replace(',','.'):cv):NaN;
     if(!(cn>=0)) return aviso('Revisa el importe',true);
-    return enviar('guardarAjuste',['nomina_colchon_ajuste',Math.round((cn-colchonApuntes())*100)/100],'✓ Colchón: '+eur(cn));
+    return enviar('guardarColchon',[Math.round((cn-colchonApuntes())*100)/100],'✓ Colchón: '+eur(cn));
   }
   if(t.id==='co_ok'){
     var ci=$('#co_imp').value, cf=$('#co_f').value; S.cobro.imp=parseFloat(ci.replace(/\./g,'').replace(',','.'))||0; S.cobro.f=cf;

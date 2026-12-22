@@ -20,6 +20,8 @@ http.createServer((q, r) => {
       if (q.url === '/hojas') { r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(G.hojas)); }
       if (q.url === '/call') {
         const { fn, args } = JSON.parse(b); let out;
+        // como el servidor real: solo las acciones de la lista blanca
+        if (!G.run('Object.keys(apiFunciones_())').includes(fn)) { console.error('NO PERMITIDA: ' + fn); r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify({ ok: false, error: 'Acción no permitida' })); }
         try { out = G.call(fn, args); } catch (e) { out = { __error: String(e && e.stack || e) }; console.error(fn, e); }
         r.writeHead(200, { 'Content-Type': 'application/json' }); return r.end(JSON.stringify(out === undefined ? null : out));
       }

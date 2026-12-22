@@ -536,6 +536,7 @@ function apiFunciones_() {
     guardarWidget: guardarWidget,
     guardarPresupuesto: guardarPresupuesto,
     guardarSaldo: guardarSaldo,
+    guardarColchon: guardarColchon,
     guardarFijoCasa: guardarFijoCasa,
     interpretar: interpretar,
     apuntar: apuntar,
@@ -1639,6 +1640,13 @@ function guardarAjuste(token, clave, valor) {
     }
   }
   return { ok: false, error: 'Ese ajuste no existe' };
+}
+
+/** Corrección a mano del colchón de la Nómina (AJUSTES nomina_colchon_ajuste). No mueve dinero ni apunta nada. */
+function guardarColchon(token, ajuste) {
+  if (!sesionValida_(token)) return { ok: false, caducada: true };
+  if (typeof ajuste !== 'number' || !isFinite(ajuste) || Math.abs(ajuste) > 100000) return { ok: false, error: 'Importe no válido' };
+  return guardarAjuste(token, 'nomina_colchon_ajuste', Math.round(ajuste * 100) / 100);
 }
 
 /** Gasto fijo de la casa: cambia nombre, periodicidad, coste anual o si está activo.
