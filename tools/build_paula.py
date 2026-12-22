@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 3          # súbelo cuando cambie solo la app de Paula
+VER = 4          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -64,7 +64,7 @@ def app(t):
     a.una("(i===0?devTotal:x.devuelto)", "x.devuelto").una("var d=i===0?devTotal:x.devuelto;", "var d=x.devuelto;")
     a.una("D.patrimonio.tedeben.slice(1).reduce", "D.patrimonio.tedeben.reduce").una("'Paula te debe (cuadrar cuentas)'", "'Te deben dinero'")
     # seguro del coche: cuenta todo lo apuntado más lo que ya había apartado antes de usar la app
-    a.una("var coche=0, mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });\n  mov.forEach(", "var coche=ajn('seguro_coche_inicial',0), mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });\n  D.movs.forEach(")
+    a.una("var coche=0, mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });\n  mov.forEach(", "var coche=ajn('seguro_coche_inicial',0), mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });\n  D.movs.filter(function(m){ return m.amb!=='Casa'; }).forEach(")
     a.una("<small>aportado desde '+dcorta(ini)+'</small>", "<small>lo apartado menos lo pagado</small>")
     # hipoteca: las cuotas se cuentan por el calendario (día 1 de cada mes)
     a.linea("var vistos={};", "  var p0=String(aj('hipoteca_primera','2026-11-01')); if(p0.length>10) p0=masDias(new Date(+new Date(p0)+432e5).toISOString().slice(0,10),0); var pagadas=hoy<p0?0:Math.min(n,(+hoy.slice(0,4)-+p0.slice(0,4))*12+(+hoy.slice(5,7)-+p0.slice(5,7))+(hoy.slice(8)>=p0.slice(8)?1:0));")
@@ -94,11 +94,21 @@ function editarFondo(){
   enviar('guardarFondo',[v],'✓ Objetivo del fondo: '+eur0(v));
 }
 function vInicio(){''')
+    # Ámbito «No cuenta» (columna E de MOVIMIENTOS): el apunte se ve, pero no suma en ningún sitio
+    a.t = re.sub(r"\b([mx])\.amb(===|!==)'Casa'", r"\1.amb\2'No cuenta'", a.t)
+    a.una("D.movs.filter(function(m){ return m.amb==='No cuenta'; }).forEach(function(m){\n    var c=null;", "[].forEach(function(m){\n    var c=null;")
+    a.una("txt:'Libro de la casa: no toca tu presupuesto'}", "txt:'Anulado: se ve, pero no cuenta en ningún sitio'}")
+    a.una("(casa?' <span class=\"chip warn\">casa</span>':'')", "(casa?' <span class=\"chip warn\">no cuenta</span>':'')").una("(m.amb==='No cuenta'&&m.libro!=='casa'?'rojo-f':'')", "(m.amb==='No cuenta'?'nocta':'')")
+    a.una("if(m.libro==='casa'||m.libro==='traspaso') return; if(m.tipo==='Ingreso') tot.ing", "if(m.amb==='No cuenta'||m.libro==='traspaso') return; if(m.tipo==='Ingreso') tot.ing")
+    a.una(":root{color-scheme:dark}\n", ":root{color-scheme:dark}\ntr.nocta td{opacity:.55}tr.nocta td b{text-decoration:line-through}\n")
+    a.una("m.libro==='casa'?'Casa':'Personal'", "m.amb||'Personal'")
+    # su primer mes con la app empezó el 21/12/2026
+    a.una("P.ini>='2026-12-22'", "P.ini>='2026-12-21'").una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
     # préstamos (PATRIMONIO 45-46): lo pendiente baja con cada gasto en «Préstamo <quién>»
     a.una("\nfunction patrimonio(){", '''
 function deudaViva(x){
   if(!(x.prestado>0)) return {pend:x.imp};
-  var dev=x.ya+D.movs.filter(function(m){ return m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
+  var dev=x.ya+D.movs.filter(function(m){ return m.amb!=='No cuenta'&&m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
   dev=Math.round(dev*100)/100; return {pend:Math.max(0,Math.round((x.prestado-dev)*100)/100),dev:dev};
 }
 function filaDeuda(x){
@@ -232,6 +242,10 @@ function guardarColchon(''')
     s.una("var tipo = tipoDelTexto_(s) || tipoGlobal,", "var tipo = tipoDelTexto_(s) || (cat && tipoRegla[cat]) || tipoGlobal,")   # «la nómina 1500 y cena 20»
     s.una("saldos.push({ n: txt_(r[0]), banco: txt_(r[1]),", "saldos.push({ n: txt_(r[0]), ent: txt_(r[1]),").una("var b = s.banco || 'Otros';", "var b = s.ent || 'Otros';")
     s.una("aquien: txt_(x[1]), imp: num_(x[3]) }", "aquien: txt_(x[1]), imp: num_(x[3]), prestado: num_(x[2]), ya: num_(x[4]), cuota: num_(x[5]) }")
+    s.una("m.amb === 'Casa'", "m.amb === 'No cuenta'").todas("m.amb!=='Casa'", "m.amb!=='No cuenta'").todas("m.amb==='Casa'", "m.amb==='No cuenta'")
+    s.una("txt:'Libro de la casa: no toca tu presupuesto'}", "txt:'Anulado: se ve, pero no cuenta en ningún sitio'}")
+    s.una("  (movs || []).forEach(function (m) {\n    efectosMov_(m)", "  (movs || []).forEach(function (m) {\n    if (m.amb === 'No cuenta') return;\n    efectosMov_(m)")
+    s.una("p.ini<'2026-12-22'", "p.ini<'2026-12-21'")
     # agente (solo si algún día se le pone clave)
     s.linea("'Eres el agente de finanzas de Raúl", "    'Eres el agente de finanzas de Paula en su app «Finanzas de Paula». Español de España, de tú, breve.',")
     s.una('traspasos, aportaciones a la casa, devoluciones de Paula)', 'traspasos)')

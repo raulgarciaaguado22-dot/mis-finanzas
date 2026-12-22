@@ -32,6 +32,10 @@ ok(G.call('guardarPresupuesto', ['t', 'Gastos Casa 🏠', 600, null, '2027-01', 
 ok(G.call('crearCategoria', ['t', 'Gimnasio 💪', 'variable', 35, '2027-01', false]).ok, 'categoría nueva');
 const a = G.call('agente', ['t', [{ rol: 'yo', texto: 'cena 20' }], {}]); ok(a.ok && a.motor === 'reglas', 'el agente sin clave apunta con reglas, sin gastar');
 G.run('agentePartes_(leerTodo_(),{},"2026-12-29")'); G.run('avisoRecibosDiario()'); ok(true, 'aviso diario sin errores');
+// Ámbito «No cuenta»: se ve, pero no suma
+G.hojas.MOVIMIENTOS.splice(1, 0, ['2026-12-29', '', '', '', 'No cuenta', 'Gasto', 'Gastos Casa 🏠', 'Cuenta Nomina ING', 77, 'Paula', 'dup', '']);
+const n0 = s('Cuenta Nomina ING'), g0 = G.run("CALC_.mes(leerTodo_()).gastos"); G.hojas.MOVIMIENTOS[1][4] = 'Personal'; const n1 = s('Cuenta Nomina ING'), g1 = G.run("CALC_.mes(leerTodo_()).gastos");
+ok(Math.abs(n0 - n1 - 77) < 0.005 && Math.abs(g1 - g0 - 77) < 0.005 && G.run('leerTodo_()').movs.some(m => m.nota === 'dup'), 'un apunte «No cuenta» no mueve saldo ni gastos');
 // alta de Paula con el código de un solo uso, y entrada de verdad
 const X = M(dir, { hoy: '2026-12-29', app: 'paula', sesionReal: true }), cod = () => X.run("leerAjuste_('codigo_alta')"), PW = ['prueba', 'larga', 2468].join('-');
 ok(!X.call('crearAcceso', ['', 'paula', PW, '']).ok, 'sin código generado no deja crear acceso');

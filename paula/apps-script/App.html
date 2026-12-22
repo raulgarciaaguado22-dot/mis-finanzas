@@ -8,6 +8,7 @@
  --ok:#34d399;--warn:#fbbf24;--bad:#f87171;--acc:#c084fc;--pur:#60a5fa;--r:18px;--max:520px}
 /* Tema: «Noche» (oscuro) por defecto; «Claro» con data-theme=light. En automático sigue al sistema. */
 :root{color-scheme:dark}
+tr.nocta td{opacity:.55}tr.nocta td b{text-decoration:line-through}
 @media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f3f5fa;--card:#fff;--card2:#eef1f8;--line:#dde3f0;
  --txt:#111a2e;--mut:#5d6a86;--ok:#059669;--warn:#b7791f;--bad:#dc2626;--acc:#9333ea;--pur:#2563eb;color-scheme:light}}
 :root{--s1:#338ced;--s2:#e76624;--s3:#00a888}
@@ -716,7 +717,7 @@ function semana(f,p){
 /* Apuntes de la casa guardados por error en el libro personal. */
 function marcarConflictos(){
   D.migrar=[];
-  D.movs.filter(function(m){ return m.amb==='Casa'; }).forEach(function(m){
+  [].forEach(function(m){
     var c=null;
     for(var i=0;i<D.casa.registro.length;i++){
       var r=D.casa.registro[i];
@@ -756,14 +757,14 @@ function presBase(p){
 function presOrig(PB,n){ return PB[n]!==undefined?PB[n]:((CAT[n]||{}).p||0); }
 /* Desde este cobro el mes se reparte solo al apuntar la nómina: antes de apuntarla no hay nada que repartir. */
 function esperaNomina(p,ms){
-  if(p.ini<'2026-12-22'||hoy<p.ini||hoy>p.fin) return false;
+  if(p.ini<'2026-12-21'||hoy<p.ini||hoy>p.fin) return false;
   var re=/trabajo|n[oó]mina/i, C=D.cats.filter(function(c){ return c.b==='ingreso'&&re.test(c.n); });
   return C.length>0&&!ms.some(function(m){ return m.tipo==='Ingreso'&&C.some(function(c){ return c.n===m.cat; }); });
 }
 function calc(p){
   var PM=presMes(p), PB=presBase(p);
   function pr(n){ return PM[n]!==undefined?PM[n]:presOrig(PB,n); }
-  var ms=D.movs.filter(function(m){ return m.f>=p.ini&&m.f<=p.fin&&m.amb!=='Casa'; });
+  var ms=D.movs.filter(function(m){ return m.f>=p.ini&&m.f<=p.fin&&m.amb!=='No cuenta'; });
   var R={ms:ms,ingresos:0,fijo:0,variable:0,otros:0,ahorro:0,ocio:0,retiradas:0,devol:0,sem:[0,0,0,0,0],cat:{}};
   function add(n,v,b){ if(!R.cat[n]) R.cat[n]={n:n,b:b,act:0,pres:pr(n),mes:PM[n]!==undefined}; R.cat[n].act+=v; }
   D.cats.forEach(function(c){ if(['fijo','variable','ahorro'].indexOf(c.b)>=0 && pr(c.n)>0) add(c.n,0,c.b); });
@@ -813,7 +814,7 @@ function presDevolucion(m){
 }
 function destinoMov(m){
   var c=CAT[m.cat], b=c&&c.b, t=m.tipo, n=limpia(m.cat||'');
-  if(m.amb==='Casa') return {k:'fuera',txt:'Libro de la casa: no toca tu presupuesto'};
+  if(m.amb==='No cuenta') return {k:'fuera',txt:'Anulado: se ve, pero no cuenta en ningún sitio'};
   if(t==='Ingreso'){
     if(b==='ingreso') return {k:'ingreso',txt:'Ingreso del mes: suma a tu dinero del mes'};
     if(b==='traspaso') return {k:'fuera',txt:'No cuenta en el mes: dinero que solo pasa por tu cuenta'};
@@ -972,13 +973,13 @@ function bancoReal(){
 }
 /** Adelantos que se compensan: lo que pagaste por otros y aún no ha vuelto a tu cuenta. */
 function adelantos(){
-  var L=D.movs.filter(function(m){ var c=CAT[m.cat]; return m.amb!=='Casa'&&c&&c.b==='traspaso'&&c.g==='Traspaso'; });
+  var L=D.movs.filter(function(m){ var c=CAT[m.cat]; return m.amb!=='No cuenta'&&c&&c.b==='traspaso'&&c.g==='Traspaso'; });
   var pend=L.reduce(function(s,m){ return s+(m.tipo==='Gasto'?m.imp:m.tipo==='Ingreso'?-m.imp:0); },0);
   return {L:L, pend:Math.round(pend*100)/100};
 }
 function huchas(){
   var F={};
-  D.movs.filter(function(m){ var c=CAT[m.cat]; return m.amb!=='Casa'&&c&&(c.g==='Ahorro'||c.g==='Inversión'); })
+  D.movs.filter(function(m){ var c=CAT[m.cat]; return m.amb!=='No cuenta'&&c&&(c.g==='Ahorro'||c.g==='Inversión'); })
     .slice().sort(function(a,b){ return a.f<b.f?-1:a.f>b.f?1:0; })
     .forEach(function(m){
       if(!F[m.cat]) F[m.cat]={n:m.cat,saldo:0,aportado:0,retirado:0,devuelto:0,sacadas:[],raros:[]};
@@ -1036,7 +1037,7 @@ function fondoPanel(){
   var cuentas={}, meses=[];
   for(var i=0;i<12;i++) meses.push({m:i+1,nombre:MES[i],naranja:0,tr:0,sacado:0,paula:0,interes:0,coche:0});
   var devuelto=0, intereses=0, coche=0;
-  D.movs.filter(function(m){return m.amb!=='Casa';}).forEach(function(m){
+  D.movs.filter(function(m){return m.amb!=='No cuenta';}).forEach(function(m){
     var pi=perIdx(m.f); if(pi<0) return; var P=PER[pi]; if(P.anio!==S.anioF) return;
     var fila=meses[P.mes-1];
     if(m.cat==='Fondo Emergencia'){
@@ -1059,7 +1060,7 @@ function fondoPanel(){
 
 function deudaViva(x){
   if(!(x.prestado>0)) return {pend:x.imp};
-  var dev=x.ya+D.movs.filter(function(m){ return m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
+  var dev=x.ya+D.movs.filter(function(m){ return m.amb!=='No cuenta'&&m.tipo==='Gasto'&&norm(m.cat)==='prestamo'+norm(x.aquien); }).reduce(function(s,m){ return s+m.imp; },0);
   dev=Math.round(dev*100)/100; return {pend:Math.max(0,Math.round((x.prestado-dev)*100)/100),dev:dev};
 }
 function filaDeuda(x){
@@ -1330,7 +1331,7 @@ function posibleDoble(x,movs){
   var pal=function(t){ return normPal(t||'').split(' ').filter(function(w){ return w.length>3&&!/^(repone|presupuesto|devolucion|trade|republic|cuenta|regalo|ahorro|gasto|para|desde|prueba|cuadre)$/.test(w); }); };
   var ah=function(m){ return /^(Devolución|Ahorro|Inversión)$/.test(m.tipo); }, dx=destinoMov(x), px=pal(x.nota), out='';
   movs.some(function(m){
-    if(m.amb==='Casa'||Math.abs(m.imp-x.imp)>=0.005||m.f<masDias(x.f,-10)||m.f>masDias(x.f,10)) return false;
+    if(m.amb==='No cuenta'||Math.abs(m.imp-x.imp)>=0.005||m.f<masDias(x.f,-10)||m.f>masDias(x.f,10)) return false;
     if(m.tipo===x.tipo&&m.cat===x.cat&&m.f===x.f&&(!m.nota||!x.nota||norm(m.nota)===norm(x.nota))){ out='Ya hay un apunte igual ese día: '+m.tipo+' de '+eur(m.imp)+' en '+limpia(m.cat)+'. Si es el mismo, no lo apuntes otra vez.'; return true; }
     var g=x.tipo==='Gasto'?x:m.tipo==='Gasto'?m:null, a=ah(x)?x:ah(m)?m:null; if(!g||!a) return false;
     var dg=destinoMov(g), dm=destinoMov(m); if(dg.k==='hucha') return false;      // sacarlo de la hucha y devolverlo sí son dos movimientos
@@ -1375,7 +1376,7 @@ function mesDe(P){ return P?P.anio+'-'+('0'+P.mes).slice(-2):''; }
 function colchonApuntes(){
   var P=PER[perIdx(hoy)], L=D.movs.filter(function(m){ return /colch/i.test(m.cat); });
   var S3=[aj('nomina_cuenta','Cuenta Nomina ING'),aj('ocio_cuenta','Cuenta NoCuenta ING'),'Efectivo'].map(saldoDe).filter(Boolean), ini=0;
-  if(P&&P.ini>='2026-12-22'&&S3.length&&S3.every(function(s){ return s.ini!==undefined; })){
+  if(P&&P.ini>='2026-12-21'&&S3.length&&S3.every(function(s){ return s.ini!==undefined; })){
     L=L.filter(function(m){ return m.f>=P.ini&&m.f<=P.fin; }); ini=S3.reduce(function(a,s){ return a+s.ini; },0);
   } else if(!L.length) return parseFloat(String(aj('nomina_margen','10')).replace(',','.'))||0;
   return L.reduce(function(a,m){ return a+(m.tipo==='Gasto'?-m.imp:m.imp); },ini);
@@ -1863,8 +1864,8 @@ function vAhorro(){
   var ctas=D.saldos.filter(function(s){ return !s.conjunta && /trade|naranja|ahorro/i.test(s.n); });
   var real=ctas.reduce(function(s,x){return s+x.imp;},0);
   var tr=null; ctas.forEach(function(s){ if(/trade/i.test(s.n)) tr=s; });
-  var coche=ajn('seguro_coche_inicial',0), mov=D.movs.filter(function(m){ return m.amb!=='Casa'&&m.f>=ini; });
-  D.movs.forEach(function(m){ if(/Seguro de Coche/i.test(m.cat)&&/trade/i.test(m.cta)){ if(m.tipo==='Ahorro') coche+=m.imp; else if(m.tipo==='Gasto') coche-=m.imp; } });
+  var coche=ajn('seguro_coche_inicial',0), mov=D.movs.filter(function(m){ return m.amb!=='No cuenta'&&m.f>=ini; });
+  D.movs.filter(function(m){ return m.amb!=='No cuenta'; }).forEach(function(m){ if(/Seguro de Coche/i.test(m.cat)&&/trade/i.test(m.cta)){ if(m.tipo==='Ahorro') coche+=m.imp; else if(m.tipo==='Gasto') coche-=m.imp; } });
   var trHoy=tr?tr.imp:0, fondoHoy=Math.max(0,trHoy-coche), fondoLleno=fondoHoy+DA.pend;
   var fechaS=ctas.reduce(function(f,x){ return x.fecha>f?x.fecha:f; },'');
 
@@ -1948,7 +1949,7 @@ function vAnual(){
   var svg=graficoAnual(rows);
   var porCat={}, ahorroCat={};
   D.movs.forEach(function(m){
-    var pi=perIdx(m.f); if(pi<0||PER[pi].anio!==S.anio||m.amb==='Casa') return;
+    var pi=perIdx(m.f); if(pi<0||PER[pi].anio!==S.anio||m.amb==='No cuenta') return;
     if(m.tipo==='Gasto'&&!(CAT[m.cat]&&CAT[m.cat].b==='traspaso')) porCat[m.cat]=(porCat[m.cat]||0)+m.imp;
     if(m.tipo==='Ahorro'||m.tipo==='Inversión') ahorroCat[m.cat]=(ahorroCat[m.cat]||0)+m.imp;
   });
@@ -2166,10 +2167,10 @@ function tablaMovs(lista, ordenable){
   return '<div class="dt-w"><table class="dt"><thead><tr>'+cols.map(function(c){
       return '<th'+(ordenable?' data-ord="'+c[0]+'"':'')+(c[0]==='imp'?' class="num"':'')+'>'+c[1]+(ordenable&&o.k===c[0]?(o.d>0?' ▲':' ▼'):'')+'</th>'; }).join('')+'</tr></thead><tbody>'+
     lista.map(function(m){
-      var casa=m.libro==='casa'||m.amb==='Casa';
-      return '<tr data-mov="'+(m.libro==='casa'?'c':m.libro==='traspaso'?'t':'m')+m.fila+'" class="'+(m.amb==='Casa'&&m.libro!=='casa'?'rojo-f':'')+(m.pend?' pend':'')+'">'+
+      var casa=m.libro==='casa'||m.amb==='No cuenta';
+      return '<tr data-mov="'+(m.libro==='casa'?'c':m.libro==='traspaso'?'t':'m')+m.fila+'" class="'+(m.amb==='No cuenta'?'nocta':'')+(m.pend?' pend':'')+'">'+
         '<td class="nw">'+dmy(m.f)+'</td>'+
-        '<td><b>'+(m.pend?'⏳ ':'')+(emoji(m.cat)||(casa?'🏡':'•'))+' '+esc(m.nota||m.concepto||limpia(m.cat))+'</b>'+(casa?' <span class="chip warn">casa</span>':'')+(!casa&&m.libro!=='traspaso'&&textoDestino(m).aviso?'<br><small class="warn">⚠️ '+esc(textoDestino(m).aviso)+'</small>':'')+'</td>'+
+        '<td><b>'+(m.pend?'⏳ ':'')+(emoji(m.cat)||(casa?'🏡':'•'))+' '+esc(m.nota||m.concepto||limpia(m.cat))+'</b>'+(casa?' <span class="chip warn">no cuenta</span>':'')+(!casa&&m.libro!=='traspaso'&&textoDestino(m).aviso?'<br><small class="warn">⚠️ '+esc(textoDestino(m).aviso)+'</small>':'')+'</td>'+
         '<td>'+esc(limpia(m.cat))+'</td><td class="mut">'+esc(String(m.cta||'').replace(/^Cuenta /,''))+'</td>'+
         '<td><span class="chip '+claseTipo(m.tipo)+'">'+esc(m.tipo)+'</span></td>'+
         '<td class="num '+claseTipo(m.tipo)+'"><b>'+signo(m)+' '+eur(m.imp)+'</b></td></tr>';
@@ -2183,7 +2184,7 @@ function movsFiltrados(){
   if(Fl.libro!=='casa'&&Fl.libro!=='traspasos') D.movs.forEach(function(m){ L.push(m); });
   if(Fl.libro!=='personal'&&Fl.libro!=='traspasos') D.casa.registro.forEach(function(r){ L.push({fila:r.fila,pend:r.pend,libro:'casa',f:r.f,tipo:r.tipo,cat:r.cat,cta:r.cta,imp:r.imp,concepto:r.concepto,quien:r.quien,fijo:r.fijo,nota:r.concepto+(r.quien?' · '+r.quien:'')}); });
   if(Fl.libro==='todos'||Fl.libro==='traspasos') (D.traspasos||[]).forEach(function(t){ L.push({fila:t.fila,pend:t.pend,libro:'traspaso',f:t.f,tipo:'Traspaso',cat:'Traspaso 🔁',cta:t.de,a:t.a,imp:t.imp,nota:(t.nota||'Traspaso')+' · '+String(t.de).replace(/^Cuenta /,'')+' → '+String(t.a).replace(/^Cuenta /,'')}); });
-  if(Fl.libro==='revisar') L=L.filter(function(m){ return m.libro!=='casa'&&m.libro!=='traspaso'&&m.amb!=='Casa'&&textoDestino(m).aviso; });
+  if(Fl.libro==='revisar') L=L.filter(function(m){ return m.libro!=='casa'&&m.libro!=='traspaso'&&m.amb!=='No cuenta'&&textoDestino(m).aviso; });
   var ini='0000', fin='9999';
   if(/^p\d+$/.test(Fl.per)){ var P=PER[+Fl.per.slice(1)]; if(P){ ini=P.ini; fin=P.fin; } }
   else if(/^a\d{4}$/.test(Fl.per)){ ini=Fl.per.slice(1)+'-01-01'; fin=Fl.per.slice(1)+'-12-31'; }
@@ -2213,7 +2214,7 @@ function vMovs(){
   var cats=D.cats.map(function(c){return c.n;}).concat(D.casa.categorias);
   var ctas=D.cuentas.slice(); D.casa.cuentas.forEach(function(c){ if(ctas.indexOf(c)<0) ctas.push(c); });
   var tot={ing:0,gas:0,aho:0};
-  L.forEach(function(m){ if(m.libro==='casa'||m.libro==='traspaso') return; if(m.tipo==='Ingreso') tot.ing+=m.imp; else if(m.tipo==='Gasto') tot.gas+=m.imp; else tot.aho+=m.imp; });
+  L.forEach(function(m){ if(m.amb==='No cuenta'||m.libro==='traspaso') return; if(m.tipo==='Ingreso') tot.ing+=m.imp; else if(m.tipo==='Gasto') tot.gas+=m.imp; else tot.aho+=m.imp; });
   var lim=S.limite||200;
   var h='<div class="filtros card">'+
     '<input id="fl_q" type="search" placeholder="🔍 Buscar concepto, categoría, importe…" value="'+esc(Fl.q)+'">'+
@@ -2241,7 +2242,7 @@ function vMovs(){
 function descargarCSV(){
   var L=movsFiltrados(), sep=';';
   var lin=[['Fecha','Libro','Tipo','Categoría','Cuenta','Importe','Concepto'].join(sep)].concat(L.map(function(m){
-    return [m.f, m.libro==='casa'?'Casa':'Personal', m.tipo, m.cat, m.cta, String(m.imp).replace('.',','), (m.nota||m.concepto||'')]
+    return [m.f, m.amb||'Personal', m.tipo, m.cat, m.cta, String(m.imp).replace('.',','), (m.nota||m.concepto||'')]
       .map(function(x){ x=String(x==null?'':x); return /[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x; }).join(sep); }));
   var b=new Blob(['﻿'+lin.join('\r\n')],{type:'text/csv;charset=utf-8'}), a=document.createElement('a');
   a.href=URL.createObjectURL(b); a.download='movimientos_'+hoy+'.csv'; document.body.appendChild(a); a.click();
