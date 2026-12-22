@@ -949,6 +949,7 @@ function destinoMov(m){
     return {k:'fuera',txt:'No cuenta en el mes',aviso:'Ingreso en «'+n+'», que no es de ingresos: no suma a ningún presupuesto'};
   }
   if(t==='Devolución'){
+    if(/ · pagado por Paula$/.test(m.nota||'')) return {k:'fuera',txt:'Lo paga Paula: vuelve a tus ahorros y no toca tu presupuesto'};
     var pm=String(m.nota||'').match(/· presupuesto (.+)$/), pc=pm&&pm[1].trim();
     if(!pc) pc=presDevolucion(m);
     if(pc&&CAT[pc]) return {k:'cat',cat:pc,b:CAT[pc].b,txt:'Gasta el presupuesto de '+limpia(pc)};
@@ -996,7 +997,7 @@ if(typeof document!=='undefined'){ document.addEventListener('change',destinoViv
 function notaDeuda(x){
   if(!x.deuda||x.tipo!=='Devolución') return x.nota||'';
   var q=(D.deudasAhorro||[]).filter(function(y){ return y.fila===x.deuda; })[0];
-  return q?'Repone: '+q.n+(q.pres?' · presupuesto '+q.pres:''):(x.nota||'');
+  return q?'Repone: '+q.n+(x.paula?' · pagado por Paula':q.pres?' · presupuesto '+q.pres:''):(x.nota||'');
 }
 function lineaDestino(m){
   if(m&&m.deuda) m={tipo:m.tipo,cat:m.cat,f:m.f,nota:notaDeuda(m)};
@@ -1464,6 +1465,7 @@ var GUIA=[
   ['3️⃣ Devuelves dinero al ahorro','Ve a Ahorro › «Repuesto» en esa deuda. Nada más. Gasta el presupuesto «Devolución…» si lo tienes; si no, sale de tu ocio.'],
   ['4️⃣ Pasas dinero de una cuenta tuya a otra','Es un Traspaso: ni gasto ni ingreso. Haz antes la transferencia en el banco y apunta el importe exacto, con céntimos.'],
   ['🏡 Tu parte de la casa','Una sola transferencia al mes de la Nómina a la cuenta de la casa. En Casa pulsa «Pasar mi parte», o apunta un gasto en «Gastos Casa»: se reparte solo. No apuntes además cada gasto de la casa.'],
+  ['↩️ Cuando Paula te devuelve algo que sacaste de tus ahorros','Mete el dinero en Trade Republic y en Ahorro › Pendiente de reponer pulsa «Repuesto» → «Me lo ha dado Paula». No gasta tu mes. La cuota de 200 € del préstamo va aparte: Ingreso en «Prestamo Paula CASA (DEVOLUCIÓN)» a Trade Republic.'],
   ['5️⃣ «✓ Ya lo he hecho»','Púlsalo solo cuando la transferencia ya esté hecha en ING. Si no entiendes por qué te la pide, no la hagas.'],
   ['6️⃣ Una transferencia para varias cosas','Si mandas 1.200 € juntos, apunta cada parte (ahorro, devoluciones…). Todas juntas tienen que sumar lo que salió del banco.'],
   ['7️⃣ El día que cobras','Apunta la nómina, revisa los presupuestos y haz los pasos de «Tu dinero ahora». El resto del mes anterior se arrastra solo.'],
@@ -1802,6 +1804,7 @@ function efectosEn(cuenta,desde){
     var e=[];
     if(m.tipo==='Gasto'){ e.push([m.cta,-m.imp]); if(de) e.push([de,m.imp]); }
     else if(m.tipo==='Ingreso'){ e.push([m.cta,m.imp]); if(de) e.push([de,-m.imp]); }
+    else if(m.tipo==='Devolución'&&/ · pagado por Paula$/.test(m.nota||'')) e.push([m.cta,m.imp]);
     else if(de){ e.push([m.cta,m.imp]); e.push([de,-m.imp]); }
     else if(m.cta===nom||m.cta===oc) e.push([m.cta,-m.imp]);
     else { e.push([m.cta,m.imp]); e.push([nom,-m.imp]); }
@@ -1995,7 +1998,7 @@ function vAhorro(){
         return '<div class="dev"><div class="n"><b'+(hecho?' class="mut" style="text-decoration:line-through"':'')+'>'+esc(x.n)+'</b><small>'+esc(x.nota||'')+(x.devuelto>0&&!hecho?' · devuelto '+eur(x.devuelto):'')+(hecho&&x.fdev?' · repuesto el '+dmy(x.fdev):'')+'</small></div>'+
           '<div class="r"><b class="'+(hecho?'ok':'warn')+'">'+(hecho?'✓':eur(x.pend))+'</b>'+(hecho?'':'<br><button class="mini" data-repon="'+x.fila+'">Repuesto</button>')+'</div></div>';
       }).join('')+
-      '<div class="note">Sale de '+esc(DA.L[0].cta)+'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al pulsar «Repuesto» se apunta como Devolución: gasta el presupuesto que diga la deuda o, si no dice ninguno, sale de tu ocio del mes.</div></div>';
+      '<div class="note">Sale de '+esc(DA.L[0].cta)+'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al pulsar «Repuesto» eliges quién pone el dinero: tú (gasta tu presupuesto del mes) o Paula (no toca tu mes).</div></div>';
   }
   h+='</div><div>';
   if(P.prestado>0) h+='<h1>💶 Préstamo de la reserva del piso</h1><div class="card">'+
@@ -2554,7 +2557,10 @@ function modal(){
   if(S.modal==='repon'){
     var X=S.repon||{};
     return '<div class="sheet" data-close><div><div class="row"><b style="font-size:18px">↩️ Reponer a tus ahorros</b><button class="nav" data-close>✕</button></div>'+
-      '<div class="note" style="margin:8px 0">'+esc(X.n)+' · quedan '+eur(X.pend)+'. Se apunta como <b>Devolución</b> a '+esc(X.cta)+((X.pres||presDevolucion({cta:X.cta,f:hoy}))?' y gasta el presupuesto de <b>'+esc(limpia(X.pres||presDevolucion({cta:X.cta,f:hoy})))+'</b> de este mes.':' y sale de tu ocio de este mes.')+'</div>'+
+      '<div class="note" style="margin:8px 0">'+esc(X.n)+' · quedan '+eur(X.pend)+' por devolver a '+esc(X.cta)+'.</div>'+
+      (D.casa.fijos.length?'<label>¿Quién pone el dinero?</label><div class="seg"><button data-repq="yo" class="'+(X.pagaPaula?'':'on')+'">Yo, de este mes</button><button data-repq="paula" class="'+(X.pagaPaula?'on':'')+'">Me lo ha dado Paula</button></div>':'')+
+      '<div class="note" id="rp_txt" style="margin:10px 0 0">'+(X.pagaPaula?'✓ No toca tu presupuesto, tu ocio ni tu Nómina. Solo sube '+esc(X.cta)+' y baja lo que te debe Paula.':
+        'Sale de tu Nómina y '+((X.pres||presDevolucion({cta:X.cta,f:hoy}))?'gasta el presupuesto de <b>'+esc(limpia(X.pres||presDevolucion({cta:X.cta,f:hoy})))+'</b> de este mes.':'de tu ocio de este mes.'))+'</div>'+
       '<label>Importe que repones (€)</label><input id="rp_imp" class="amt" inputmode="decimal" value="'+String(X.pend).replace('.',',')+'">'+
       '<p class="bad" id="m_err" style="font-size:13px;margin:12px 0 0"></p>'+
       '<button class="btn" id="rp_ok">✓ Ya lo he repuesto</button></div></div>';
@@ -3194,6 +3200,7 @@ function saldosDePersonales(L0){
     var de=m.de&&m.de!==m.cta?m.de:'';
     if(m.tipo==='Gasto'){ sumaSaldo(m.cta,-m.imp,m.f,L); if(de) sumaSaldo(de,m.imp,m.f,L); }
     else if(m.tipo==='Ingreso'){ sumaSaldo(m.cta,m.imp,m.f,L); if(de) sumaSaldo(de,-m.imp,m.f,L); }
+    else if(m.tipo==='Devolución'&&/ · pagado por Paula$/.test(m.nota||'')) sumaSaldo(m.cta,m.imp,m.f,L);
     else if(de){ sumaSaldo(m.cta,m.imp,m.f,L); sumaSaldo(de,-m.imp,m.f,L); }
     else if(m.cta===nom||m.cta===oc) sumaSaldo(m.cta,-m.imp,m.f,L);
     else { sumaSaldo(m.cta,m.imp,m.f,L); sumaSaldo(nom,-m.imp,m.f,L); }
@@ -3630,7 +3637,7 @@ function fuerzaPw(p){
 /* ═══════════════ interacción ═══════════════ */
 document.addEventListener('click', function(e){
   if(e.target.closest&&e.target.closest('input.inl')) return;
-  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-parte],#pt_ok,[data-guia],[data-colchon],#cl_ok,#cl_cuadra,[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
+  var t=e.target.closest('[data-tema],[data-mov],[data-ord],#fl_limpiar,#fl_csv,#fl_mas,#em_ok,#em_borrar,#ver_casa,[data-tab],[data-p],[data-cm],[data-an],[data-af],[data-tipo],[data-ctipo],[data-libro],[data-edit],[data-saldo],[data-repq],[data-parte],#pt_ok,[data-guia],[data-colchon],#cl_ok,#cl_cuadra,[data-cobro],#co_ok,#av_activar,#av_probar,#av_quitar,[data-fijo],[data-close],[data-ej],[data-aquita],[data-alibro],#as_lista,#ag_clave,#wl_ver,[data-wpend],[data-wquitar],#as_mas,#as_vacio,#as_vaciar,#fab,#as_open,#as_open_pc,#as_libre,#as_libre_pc,#as_ia,#as_manual,#as_mic,#as_voz,#as_go,#as_back,#as_ok,#seg_siri,#siri_copiar,#seg_applepay,#seg_siriap,#ap_clave,#ap_copk,#ap_copu,#ap_prueba,[data-repon],#rp_ok,[data-paso],[data-perfechas],#pe_ok,#pe_hoy,[data-cobrosi],[data-cobrono],#fl_reint,#fl_desc,[data-atrev],#guardar,#guardarCasa,#guardarE,#casa_todos,[data-forzar],#guardarS,#guardarF,#nuevoSobre,#nuevoFijo,#crearS,[data-revocar],#btnCuenta,#btnSalir,#btnSalirTodos,#btnRecargar,#btnSeguridad,#seg_on,#seg_off,#seg_fidoon,#seg_fidooff,#dp_ok,#qp_ok,#seg_pw,#cp_ok,#btnServidor');
   if(!t||!D) return;
   var d=t.dataset;
   if(d.tema){ ponerTema(d.tema); return; }
@@ -3720,18 +3727,19 @@ document.addEventListener('click', function(e){
   }
   if(d.aquita!==undefined){ leerPropuesta(); S.asisItems.splice(+d.aquita,1); S.ultimoN=0; guardarLote(); if(!S.asisItems.length){ S.modal='asis'; } return render(); }
   if(t.id==='as_ok') return confirmarAsis();
-  if(d.repon){ var dx=deudasAh().L.filter(function(x){return String(x.fila)===d.repon;})[0]; if(!dx) return; S.repon=dx; S.modal='repon'; return render(); }
+  if(d.repon){ var dx=deudasAh().L.filter(function(x){return String(x.fila)===d.repon;})[0]; if(!dx) return; S.repon=dx; dx.pagaPaula=D.casa.fijos.length>0&&dx.paula>0.005&&dx.pend<=dx.paula+0.005; S.modal='repon'; return render(); }
+  if(d.repq){ S.repon.pagaPaula=d.repq==='paula'; var ip=$('#rp_imp').value; render(); $('#rp_imp').value=ip; return; }
   if(t.id==='rp_ok'){
     var ri=num($('#rp_imp').value);
     if(!(ri>0)) return errModal('Escribe el importe');
     if(ri>S.repon.pend+0.005) return errModal('Solo quedan '+eur(S.repon.pend));
-    if(!seguro([{f:hoy,amb:'Personal',tipo:'Devolución',cat:(D.cats.filter(function(c){ return /fondo emergencia/i.test(c.n); })[0]||{}).n||'',cta:S.repon.cta,imp:ri,nota:'Repone: '+S.repon.n+(S.repon.pres?' · presupuesto '+S.repon.pres:'')}])) return;
+    if(!seguro([{f:hoy,amb:'Personal',tipo:'Devolución',cat:(D.cats.filter(function(c){ return /fondo emergencia/i.test(c.n); })[0]||{}).n||'',cta:S.repon.cta,imp:ri,nota:'Repone: '+S.repon.n+(S.repon.pagaPaula?' · pagado por Paula':S.repon.pres?' · presupuesto '+S.repon.pres:'')}])) return;
     boton('#rp_ok','Apuntando…');
     return google.script.run.withSuccessHandler(function(r){
       boton('#rp_ok');
       if(!r||!r.ok){ if(r&&r.caducada){ S.token=null; return pintarLogin('La sesión ha caducado. Entra otra vez.'); } return errModal((r&&r.error)||'No se ha podido apuntar'); }
       if(r.d) preparar(r.d); S.modal=null; aviso('✓ Repuesto '+eur(ri));
-    }).withFailureHandler(function(e){ boton('#rp_ok'); errModal('Error: '+e.message); }).reponerDeuda(S.token, S.repon.fila, ri);
+    }).withFailureHandler(function(e){ boton('#rp_ok'); errModal('Error: '+e.message); }).reponerDeuda(S.token, S.repon.fila, ri, !!S.repon.pagaPaula);
   }
   if(d.libro){
     if(d.libro==='casa'){ S.casaN={tipo:'Gasto',imp:$('#f_imp')?$('#f_imp').value:'',f:hoy,quien:'Ambos'}; S.modal='addCasa'; }

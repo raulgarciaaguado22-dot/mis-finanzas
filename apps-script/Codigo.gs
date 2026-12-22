@@ -813,7 +813,7 @@ function deudaPorApunte_(antes, despues) {
   var nombre = function (m) { return texto_(m.nota, 80) || 'Sacado de ' + limpiaNombre_(m.cat); };
   var filas = h.getLastRow() < 2 ? [] : h.getRange(2, 1, h.getLastRow() - 1, 9).getValues();
   var buscar = function (n, imp) { for (var i = filas.length - 1; i >= 0; i--) if (txt_(filas[i][0]) === txt_(n) && (imp === undefined || Math.abs(num_(filas[i][2]) - imp) < 0.005)) return i; return -1; };
-  var repone = function (m) { var x = m && m.tipo === 'Devolución' && String(m.nota || '').match(/^Repone: (.+?)( · presupuesto .+)?$/); return x ? x[1] : ''; };
+  var repone = function (m) { var x = m && m.tipo === 'Devolución' && String(m.nota || '').match(/^Repone: (.+?)( · (?:presupuesto|pagado por) .+)?$/); return x ? x[1] : ''; };
   if (antes) [[antes, -1], [despues, 1]].forEach(function (q) {
     var n = repone(q[0]), i = n ? buscar(n) : -1; if (i < 0) return;
     filas[i][4] = Math.max(0, r2_(num_(filas[i][4]) + q[1] * q[0].imp)); h.getRange(i + 2, 5).setValue(filas[i][4]);
@@ -839,7 +839,9 @@ function leerDeudasAhorro_() {
 
 /** Repones (todo o parte de) una deuda con tu ahorro: suma lo devuelto en la
  *  pestaña DEUDAS AHORRO y apunta la Devolución en MOVIMIENTOS. */
-function reponerDeuda(token, fila, importe) {
+/** La nota de una devolución enlazada a una deuda. */
+function notaDeuda_(q, paula) { return 'Repone: ' + txt_(q.n) + (paula ? PAGA_PAULA_ : q.pres ? ' · presupuesto ' + q.pres : ''); }
+function reponerDeuda(token, fila, importe, paula) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   olvidarContexto_();
   fila = Math.floor(Number(fila));
@@ -864,7 +866,7 @@ function reponerDeuda(token, fila, importe) {
   var pres = txt_(r[8]); if (pres && cats.indexOf(pres) < 0) pres = '';
   var rm = guardarMovimientos(token, [{ f: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), tipo: 'Devolución', cat: cat,
                                         cta: txt_(r[1]) || 'Trade Republic', imp: imp, per: 'Raúl',
-                                        nota: 'Repone: ' + txt_(r[0]) + (pres ? ' · presupuesto ' + pres : '') }]);
+                                        nota: notaDeuda_({ n: r[0], pres: pres }, paula === true) }]);
   registrar_('Deuda con el ahorro repuesta', txt_(r[0]) + ' · ' + eur_(imp), '');
   return rm.ok ? rm : { ok: false, error: 'Se ha marcado como devuelto, pero no se ha podido apuntar el movimiento: ' + rm.error };
 }
@@ -973,7 +975,7 @@ function guardarMovimientos_(lista, moverSaldo) {
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
   var mov = moverSaldo ? saldosAplicar_([].concat.apply([], filas.map(function (r) {
-    return efectosMov_({ f: iso_(r[0]), tipo: r[5], cta: r[7], imp: r[8], de: r[11] });
+    return efectosMov_({ f: iso_(r[0]), tipo: r[5], cta: r[7], imp: r[8], de: r[11], nota: r[10] });
   }))) : [];
   filas.forEach(function (r) { if (esParteCasa_({ tipo: r[5], cat: r[6] })) repartirParteCasa_('Raúl', iso_(r[0]), r[8]); });
   widgetTrasApunte_(lista.map(function (m) { return { f: m.f, tipo: m.tipo, cat: catOriginal_(m.cat), imp: importe_(m.imp), nota: m.nota }; }), 'personal');
@@ -1027,8 +1029,8 @@ function editarMovimiento(token, fila, huella, m) {
     deudaPorApunte_({ tipo: txt_(r[5]), cat: txt_(r[6]), cta: txt_(r[7]), imp: num_(r[8]), nota: txt_(r[10]) }, { tipo: m.tipo, cat: txt_(m.cat), cta: txt_(m.cta), imp: imp, nota: txt_(m.nota) });
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
-  saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]), de: r[11] }, -1)
-    .concat(efectosMov_({ f: iso_(f), tipo: m.tipo, cta: txt_(m.cta), imp: imp, de: deN })));
+  saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]), de: r[11], nota: r[10] }, -1)
+    .concat(efectosMov_({ f: iso_(f), tipo: m.tipo, cta: txt_(m.cta), imp: imp, de: deN, nota: m.nota })));
   var aE = { tipo: txt_(r[5]), cat: txt_(r[6]) }, bE = { tipo: m.tipo, cat: txt_(m.cat) }, dif = Math.abs(num_(r[8]) - imp) >= 0.005 || iso_(r[0]) !== iso_(f);
   if ((esParteCasa_(aE) !== esParteCasa_(bE)) || (esParteCasa_(aE) && dif)) {
     var habia = esParteCasa_(aE) && quitarParteCasa_('Raúl', iso_(r[0]), num_(r[8]));
@@ -1053,7 +1055,7 @@ function borrarMovimiento(token, fila, huella) {
     deudaPorApunte_({ tipo: txt_(r[5]), cat: txt_(r[6]), cta: txt_(r[7]), imp: num_(r[8]), nota: txt_(r[10]) }, null);
     SpreadsheetApp.flush();
   } finally { try { lock.releaseLock(); } catch (e) {} }
-  saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]), de: r[11] }, -1));
+  saldosAplicar_(efectosMov_({ f: iso_(r[0]), tipo: txt_(r[5]), cta: txt_(r[7]), imp: num_(r[8]), de: r[11], nota: r[10] }, -1));
   if (esParteCasa_({ tipo: txt_(r[5]), cat: txt_(r[6]) })) quitarParteCasa_('Raúl', iso_(r[0]), num_(r[8]));
   registrar_('Movimiento borrado', iso_(r[0]) + ' · ' + txt_(r[5]) + ' ' + eur_(num_(r[8])) + ' · ' + txt_(r[6]) + ' · ' + txt_(r[10]), '');
   var dB = leerTodo_(); recalcularWidget_(dB);
@@ -1550,6 +1552,8 @@ function guardarPresupuesto(token, categoria, importe, bloque, mes, solo) {
    dentro de ese saldo. La fecha del banco no se toca; la columna G dice hasta cuándo lo
    ha puesto al día la app. AJUSTES agente_saldos_auto = NO lo apaga. */
 var AJ_SALDOS_ = null;   // AJUSTES leídos una vez por ejecución
+/** Una devolución a tus ahorros que paga Paula: entra en la hucha y no sale de ninguna cuenta ni presupuesto tuyos. */
+var PAGA_PAULA_ = ' · pagado por Paula', PAGA_PAULA_RE_ = / · pagado por Paula$/;
 function efectosMov_(m, signo) {
   if (!AJ_SALDOS_) { AJ_SALDOS_ = {}; try { datos_('AJUSTES').forEach(function (r) { if (txt_(r[0])) AJ_SALDOS_[txt_(r[0])] = r[1]; }); } catch (e) {} }
   var aj = AJ_SALDOS_;
@@ -1561,6 +1565,7 @@ function efectosMov_(m, signo) {
   // a dónde va lo que sacas de una hucha o de dónde vuelve un adelanto. Vacía = lo de siempre.
   if (m.tipo === 'Gasto') { out.push({ c: c, v: -imp, f: f }); if (de) out.push({ c: de, v: imp, f: f }); }
   else if (m.tipo === 'Ingreso') { out.push({ c: c, v: imp, f: f }); if (de) out.push({ c: de, v: -imp, f: f }); }
+  else if (m.tipo === 'Devolución' && PAGA_PAULA_RE_.test(txt_(m.nota))) out.push({ c: c, v: imp, f: f });
   else if (de) { out.push({ c: c, v: imp, f: f }); out.push({ c: de, v: -imp, f: f }); }   // ahorro desde otra cuenta (p. ej. la NoCuenta)
   else if (c === nom || c === ocio) out.push({ c: c, v: -imp, f: f });   // «ahorro» que es una compra (Muebles Casa)
   else { out.push({ c: c, v: imp, f: f }); out.push({ c: nom, v: -imp, f: f }); }   // ahorro que entra en su hucha desde la Nómina
@@ -2600,7 +2605,7 @@ function destinoItem_(x) {
     var ctx = contextoInterp_(), nota = x.nota || '';
     if (x.deuda) {
       var q = (ctx.deudasAhorro || []).filter(function (y) { return y.fila === x.deuda; })[0];
-      if (q) nota = 'Repone: ' + q.n + (q.pres ? ' · presupuesto ' + q.pres : '');
+      if (q) nota = notaDeuda_(q, x.paula);
     }
     return CALC_.destino({ tipo: x.tipo, cat: x.cat, cta: x.cta, nota: nota, f: x.f, amb: 'Personal' }, ctx);
   } catch (e) { return null; }
@@ -2633,7 +2638,7 @@ function apuntar(token, items) {
   items = items.map(traspasoEsParte_);
   var conDeuda = items.filter(function (x) { return x && x.deuda && x.libro !== 'casa' && x.libro !== 'traspaso' && x.tipo === 'Devolución'; });
   for (var cd = 0; cd < conDeuda.length; cd++) {         // reponerDeuda marca la deuda y apunta la devolución
-    var rd = reponerDeuda(token, conDeuda[cd].deuda, conDeuda[cd].imp);
+    var rd = reponerDeuda(token, conDeuda[cd].deuda, conDeuda[cd].imp, conDeuda[cd].paula === true);
     if (!rd.ok) return rd;
   }
   if (conDeuda.length) {
@@ -2840,7 +2845,7 @@ function avisarDobles_(it, d) {
     it.items.forEach(function (x) {
       if (x.libro !== 'personal') return;
       var q = x.deuda && (d.deudasAhorro || []).filter(function (y) { return y.fila === x.deuda; })[0];
-      var a = CALC_.doble({ f: x.f, amb: 'Personal', tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, nota: q ? 'Repone: ' + q.n + (q.pres ? ' · presupuesto ' + q.pres : '') : x.nota || '' }, movs, d);
+      var a = CALC_.doble({ f: x.f, amb: 'Personal', tipo: x.tipo, cat: x.cat, cta: x.cta, imp: x.imp, nota: q ? notaDeuda_(q, x.paula) : x.nota || '' }, movs, d);
       if (a) (x.avisos = x.avisos || []).push(a);
     });
   } catch (e) { console.error('avisarDobles_: ' + e.message); }
@@ -2869,8 +2874,10 @@ function regaloConPresupuesto_(it, d) {
  *  DEUDAS AHORRO), al guardar se marca como repuesta allí además de apuntar la devolución. */
 function enlazarDeudas_(it, texto, d) {
   var tn = norm_(texto);
+  // «Paula me ha devuelto los 131 del robot»: nombra una deuda pendiente, así que la repone ella
+  var paula = !PRESTAMO_PAULA_RE_.test(tn) && /\bpaula\b.{0,40}\b(devuelto|devuelve|devolvio|dado|pagado|pasado|ingresado|transferido|puesto|repuesto|repone|bizum)\b|\b(ha|han) (dado|devuelto|pagado|pasado|repuesto|hecho un bizum) paula\b|\b(pagado|repuesto|devuelto|dado) por paula\b|\b(devolucion|bizum) de paula\b/.test(tn);
   it.items.forEach(function (x) {
-    if (x.libro !== 'personal' || x.tipo !== 'Devolución') return;
+    if (x.libro !== 'personal' || (x.tipo !== 'Devolución' && !(paula && x.tipo !== 'Ahorro' && x.tipo !== 'Inversión'))) return;
     var mejor = null, pts = 0;
     (d.deudasAhorro || []).forEach(function (q) {
       var pend = Math.round(((+q.imp || 0) - (+q.devuelto || 0)) * 100) / 100; if (pend <= 0.005) return;
@@ -2879,6 +2886,10 @@ function enlazarDeudas_(it, texto, d) {
     });
     if (mejor) {
       x.deuda = mejor.fila; x.deudaN = mejor.n;
+      if (paula) {
+        x.paula = true; x.tipo = 'Devolución'; x.cta = mejor.cta || 'Trade Republic'; x.de = ''; x.avisos = [];
+        x.cat = (d.cats || []).map(function (c) { return c.n; }).filter(function (n) { return /fondo emergencia/i.test(n); })[0] || x.cat;
+      }
       if (x.imp > mejor._pend + 0.005) (it.dudas = it.dudas || []).push('De «' + mejor.n + '» solo quedan ' + eur_(mejor._pend) + ' por reponer');
     }
   });
@@ -3511,7 +3522,7 @@ function agentePartes_(d, ctx, hoy) {
     'SALDOS: ' + saldos,
     'PERIODO ACTUAL: ' + (sit.join(' · ') || '(sin datos)'),
     'GASTADO POR CATEGORÍA: ' + (gastado || '(nada)'),
-    'PENDIENTE DE REPONER A AHORROS: ' + (deudas || 'nada'),
+    'PENDIENTE DE REPONER A AHORROS: ' + (deudas || 'nada') + (deudas ? '. Si lo devuelve Paula: Devolución a Fondo Emergencia, destino la hucha y nota exacta «Repone: <nombre de la deuda>' + PAGA_PAULA_ + '»' : ''),
     'ÚLTIMOS APUNTES PERSONALES (fecha|tipo|categoría|cuenta|€|nota):',
     ult || '(ninguno)',
     'ÚLTIMOS APUNTES CASA (fecha|tipo|concepto|quién|€):',
@@ -4150,6 +4161,7 @@ function destinoMov(m){
     return {k:'fuera',txt:'No cuenta en el mes',aviso:'Ingreso en «'+n+'», que no es de ingresos: no suma a ningún presupuesto'};
   }
   if(t==='Devolución'){
+    if(/ · pagado por Paula$/.test(m.nota||'')) return {k:'fuera',txt:'Lo paga Paula: vuelve a tus ahorros y no toca tu presupuesto'};
     var pm=String(m.nota||'').match(/· presupuesto (.+)$/), pc=pm&&pm[1].trim();
     if(!pc) pc=presDevolucion(m);
     if(pc&&CAT[pc]) return {k:'cat',cat:pc,b:CAT[pc].b,txt:'Gasta el presupuesto de '+limpia(pc)};
