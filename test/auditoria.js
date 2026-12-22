@@ -44,7 +44,8 @@ d.saldos.forEach(s => {
   if (s.imp < -0.004) aviso(`${s.n} en negativo (${s.imp} €): falta un apunte de entrada o sobra una salida`);
 });
 const w = G.run('CALC_.cifras(leerTodo_())'), nc = d.saldos.filter(s => /^Cuenta NoCuenta ING$/.test(s.n))[0];
-ok(Math.abs(w.mes_queda - nc.imp) < 0.005, `ocio que te queda (${r2(w.mes_queda)} €) = lo que hay en la NoCuenta (${nc.imp} €)`);
+// con la nómina recién cobrada el ocio aún no se ha pasado a la NoCuenta: solo se exige cuando ya se ha repartido
+if (r2(G.run('CALC_.mes(leerTodo_()).nomina')) < 0.5) ok(Math.abs(w.mes_queda - nc.imp) < 0.005, `ocio que te queda (${r2(w.mes_queda)} €) = lo que hay en la NoCuenta (${nc.imp} €)`);
 
 console.log('── Libro de la casa (CASA) ──');
 const reg = d.casa.registro, fijos = new Set(d.casa.fijos.map(f => f.n));

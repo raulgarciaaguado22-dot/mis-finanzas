@@ -3938,6 +3938,7 @@ function destinoMov(m){
   if(t!=='Gasto') return {k:'fuera',txt:'No toca tu presupuesto'};
   if(b==='traspaso') return {k:'fuera',txt:'No cuenta en el mes: adelanto que se compensa'};
   if(m.cat===D.ocioCat) return {k:'ocio',txt:'Tu ocio de la semana'};
+  if(b==='ahorro'&&/colch/i.test(m.cat)) return {k:'hucha',txt:'Sale del colchón de la Nómina; no gasta el mes ni hay que devolverlo'};
   if(b==='ahorro') return {k:'hucha',txt:'Sale de la hucha '+n+' (queda para reponer); no gasta el mes'};
   if(b==='fijo'||b==='variable') return {k:'cat',cat:m.cat,b:b,txt:'Presupuesto de '+n};
   return {k:'cat',cat:m.cat,b:'otros',txt:'Sale de tu ocio',aviso:'Gasto en «'+n+'», que no tiene presupuesto: sale de tu ocio'};
