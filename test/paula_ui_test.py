@@ -10,7 +10,7 @@ def ok(c,m):
 def reset(): urllib.request.urlopen(urllib.request.Request(URL+'reset',method='POST')).read()
 def abrir(b,w,h,tema,ses=True):
     c=b.new_context(viewport={'width':w,'height':h},is_mobile=w<600,has_touch=w<600)
-    c.add_init_script(("sessionStorage.setItem('pau_tk','x');" if ses else '')+"localStorage.setItem('pau_tema','%s');"%tema)
+    c.add_init_script(("sessionStorage.setItem('pau_tk','x');" if ses else "localStorage.setItem('pau_alta','1');")+"localStorage.setItem('pau_tema','%s');"%tema)
     p=c.new_page(); er=[]; p.on('pageerror',lambda e:er.append(str(e))); p.on('dialog',lambda d:d.accept('3000') if d.type=='prompt' else d.accept())
     p.on('console',lambda m:m.type=='error' and er.append(m.text)); p.goto(URL)
     p.wait_for_timeout(2500); return c,p,er

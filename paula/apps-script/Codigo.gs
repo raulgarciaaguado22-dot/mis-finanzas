@@ -127,6 +127,18 @@ function generarAlta() {
   Session.getEffectiveUser().getEmail(); MailApp.getRemainingDailyQuota();
   console.log('Código guardado en AJUSTES (codigo_alta).');
 }
+/** Desde el editor: apunta 1 céntimo, comprueba fórmulas y saldo, y lo borra. */
+function probarApunte() {
+  if (!soloDueno_()) return;
+  var tk = nuevaSesion_(), antes = leerTodo_(), cta = 'Cuenta NoCuenta ING', sal = function (d) { return d.saldos.filter(function (s) { return s.n === cta; })[0].imp; };
+  var r = guardarMovimientos(tk, [{ f: antes.hoy, tipo: 'Gasto', cat: 'Ocio Personal 💲', cta: cta, imp: 0.01, nota: 'Prueba (se borra sola)' }]);
+  SpreadsheetApp.flush();
+  var v = hoja_('MOVIMIENTOS').getRange(2, 1, 1, 12).getDisplayValues()[0];
+  console.log('guardar ' + (r.ok ? 'bien' : r.error) + ' · fila: ' + v.join(' | ') + ' · saldo ' + sal(antes) + ' → ' + sal(r.d));
+  var b = borrarMovimiento(tk, 2, huella_(antes.hoy, 0.01, 'Ocio Personal 💲'));
+  console.log('borrar ' + (b.ok ? 'bien' : b.error) + ' · quedan ' + leerTodo_().movs.length + ' apuntes · saldo ' + sal(leerTodo_()));
+  salir(tk);
+}
 function accesoEstado() { return { ok: true, configurado: accesoConfigurado_() }; }
 function crearAcceso(codigo, usuario, password, correo, info) {
   var c = CacheService.getScriptCache(), n = parseInt(c.get('alta_fallos') || '0', 10);
