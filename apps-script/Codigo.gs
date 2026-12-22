@@ -1268,12 +1268,38 @@ function avisoRecibosDiario() {
   if (p.getProperty('AVISO_DIA') === hoy) return;          // una vez al día, aunque se ejecute dos
   var L = CALC_.avisos(leerTodo_());
   p.setProperty('AVISO_DIA', hoy);
-  L.forEach(function (a) {
-    if (avisoEnviar_(a)) return;
-    var para = correoAvisos_();
-    if (para) MailApp.sendEmail({ to: para, name: 'Mis Finanzas', subject: '🏡 ' + a.t, body: a.b + '.\n\nhttps://raulgarciaaguado22-dot.github.io/mis-finanzas/\n\n— Mis Finanzas' });
-  });
+  L.forEach(function (a) { a.t = '🏡 ' + a.t; avisoMandar_(a); });
   console.log('avisos de recibos: ' + L.length);
+}
+/** Notificación y, si no llega a ningún dispositivo, correo. */
+function avisoMandar_(a) {
+  if (avisoEnviar_(a)) return;
+  var para = correoAvisos_();
+  if (para) MailApp.sendEmail({ to: para, name: 'Mis Finanzas', subject: a.t, body: a.b + '.\n\nhttps://raulgarciaaguado22-dot.github.io/mis-finanzas/\n\n— Mis Finanzas' });
+}
+/* Ocio de la semana al 80 %: un aviso por semana, en cuanto un apunte (app, atajo, voz o Apple Pay) lo pasa.
+   w = cifras del widget; si no son las exactas (exacto = false) se recalculan antes de avisar. */
+var OCIO_AVISO_ = 0.8;
+function avisoOcio_(w, exacto) {
+  try {
+    var p = PropertiesService.getScriptProperties(), hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    var pasa = function (x) { return !x.espera && +x.semana_llevas > 0.004 && +x.semana_llevas >= OCIO_AVISO_ * (+x.semana_toca) - 0.004; };
+    var clave = function (x) { return x.cobro + '|' + x.semana_n; };
+    if (!exacto) {
+      var alDia = String(w.semana_fin || '') >= hoy;            // la pestaña puede ser de la semana pasada
+      if (alDia && (!pasa(w) || p.getProperty('AVISO_OCIO') === clave(w))) return;
+      w = CALC_.cifras(leerTodo_());
+    }
+    if (!w) return;
+    if (!pasa(w)) { if (p.getProperty('AVISO_OCIO') === clave(w)) p.deleteProperty('AVISO_OCIO'); return; }   // si borras el gasto, podrá avisar otra vez
+    if (p.getProperty('AVISO_OCIO') === clave(w)) return;
+    p.setProperty('AVISO_OCIO', clave(w));
+    var q = r2_(w.semana_queda), toca = +w.semana_toca, f = String(w.semana_fin).split('-');
+    avisoMandar_({ v: 'inicio', t: q > 0.004 ? '🍿 Te queda poco ocio esta semana' : '🍿 Ya no te queda ocio esta semana',
+      b: 'Llevas ' + eur_(w.semana_llevas) + ' de ' + eur_(Math.max(0, toca)) + (toca > 0 ? ' (' + Math.floor(w.semana_llevas / toca * 100 + 0.01) + ' %)' : '') + '. ' +
+         (q > 0.004 ? 'Te quedan ' + eur_(q) + ' hasta el ' + f[2] + '/' + f[1] : q < -0.004 ? 'Te has pasado ' + eur_(-q) : 'Hasta el ' + f[2] + '/' + f[1] + ' no queda nada') +
+         '. ' + (w.mes_queda > 0 ? 'En todo el mes te quedan ' + eur_(w.mes_queda) : 'Tampoco queda ocio este mes') });
+  } catch (e) { console.error('aviso de ocio: ' + e.message); }
 }
 function avisosActivar(token, s) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
@@ -1289,7 +1315,7 @@ function avisosActivar(token, s) {
 }
 function avisosProbar(token) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
-  return avisoEnviar_({ t: 'Mis Finanzas', b: 'Los avisos de recibos funcionan en este dispositivo' }) ? { ok: true } : { ok: false, error: 'No ha llegado a ningún dispositivo. Quítalos y vuelve a activarlos' };
+  return avisoEnviar_({ t: 'Mis Finanzas', b: 'Los avisos funcionan en este dispositivo' }) ? { ok: true } : { ok: false, error: 'No ha llegado a ningún dispositivo. Quítalos y vuelve a activarlos' };
 }
 function avisoSubs_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('AVISO_SUBS') || '[]'); } catch (e) { return []; } }
 function avisoGuardar_(L) { PropertiesService.getScriptProperties().setProperty('AVISO_SUBS', JSON.stringify(L)); }
@@ -1948,6 +1974,7 @@ function guardarWidget(token, w) {
   if (!sesionValida_(token)) return { ok: false, caducada: true };
   if (!w || typeof w !== 'object') return { ok: false, error: 'Nada que guardar' };
   escribirWidget_(normalizarWidget_(w));
+  avisoOcio_(normalizarWidget_(w), false);
   return { ok: true };
 }
 /** El servidor calcula las cifras exactas igual que la app (mismo código, copiado por tools/gen_calc.py).
@@ -1969,6 +1996,7 @@ function recalcularWidget_(d) {
              c.ultimo_cat = limpiaNombre_(m.cat || ''); c.ultimo_fecha = String(m.f || '').slice(0, 10); }
     else { c.ultimo_texto = ''; c.ultimo_importe = ''; c.ultimo_tipo = ''; c.ultimo_cat = ''; c.ultimo_fecha = ''; }
     escribirWidget_(c);
+    avisoOcio_(w, true);
   }
   catch (e) { console.error('widget (recalcular): ' + e.message); }
 }
@@ -2000,8 +2028,9 @@ function widgetTrasApunte_(lista, libro) {
       ultimo_importe: r2_(m.imp), ultimo_tipo: libro === 'casa' ? 'Casa · ' + (m.tipo || '') : (m.tipo || ''),
       ultimo_cat: libro === 'casa' ? (m.cat || '') : limpiaNombre_(m.cat || ''), ultimo_fecha: String(m.f || '').slice(0, 10)
     };
+    var d = 0;
     if (libro !== 'casa') {
-      var ocioCat = norm_(txt_(leerAjustesRapido_().ocio_categoria) || 'Ocio Personal'), d = 0;
+      var ocioCat = norm_(txt_(leerAjustesRapido_().ocio_categoria) || 'Ocio Personal');
       lista.forEach(function (x) {
         if (norm_(x.cat || '') !== ocioCat) return;
         if (x.tipo === 'Gasto') d -= +x.imp || 0; else if (x.tipo === 'Ingreso') d += +x.imp || 0;
@@ -2017,6 +2046,7 @@ function widgetTrasApunte_(lista, libro) {
       }
     }
     escribirWidget_(cambios);
+    if (d) avisoOcio_(leerWidget_(hojaWidget_()), false);
   } catch (e) { console.error('widget: ' + e.message); }
 }
 function leerAjustesRapido_() {
@@ -4094,7 +4124,7 @@ function cifrasWidget(){
   var fin=new Date(dom1+(k-1)*7*864e5).toISOString().slice(0,10); if(k>=W||fin>p.fin) fin=p.fin;
   return { semana_queda:R.semQueda, semana_toca:R.semA[k-1], semana_llevas:R.sem[k-1], semana_n:k, semanas:W, semana_fin:fin,
            mes_queda:R.resto-R.ocio, mes_total:R.resto, mes_gastado:R.ocio, periodo:p.nombre, cobro:masDias(p.fin,1),
-           nocuenta:R.nc?R.nc.saldo:'', sem_toca:R.semA.slice(0,W), sem_gastado:R.sem.slice(0,W) };
+           nocuenta:R.nc?R.nc.saldo:'', espera:!!R.espera, sem_toca:R.semA.slice(0,W), sem_gastado:R.sem.slice(0,W) };
 }
 function cuotasCoche(hasta){
   var P=ajn('coche_pendiente',0), tin=ajn('coche_tin',0), q=ajn('coche_cuota',0), dia=ajn('coche_dia',17);
