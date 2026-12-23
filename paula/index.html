@@ -557,9 +557,37 @@ html.ag-abierto,html.ag-abierto body{overflow:hidden}
 .kpi-c[data-tab]{cursor:pointer}
 .pc-g21{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:12px}.pc-g21 .card,.pc-g3 .card{margin:0}
 .pc-g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:12px}
-.graf{width:100%;height:220px;display:block;margin-top:10px}
-.leyenda{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-top:4px}
-.leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* gráficos (app de Paula) */
+.gr-cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;margin:12px 0 0}
+.gr-ley{display:flex;flex-wrap:wrap;gap:8px}
+.gr-ley button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:none;color:var(--mut);border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;transition:opacity .2s}
+.gr-ley button b{color:var(--txt);font-weight:650;font-variant-numeric:tabular-nums}
+.gr-ley button.no{opacity:.45;text-decoration:line-through}
+.gr-ley i{width:9px;height:9px;border-radius:3px;flex:none}
+.gr-tipo{display:inline-flex;background:var(--card2);border-radius:11px;padding:3px;margin-left:auto}
+.gr-tipo button{border:0;background:none;color:var(--mut);font:inherit;font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.gr-tipo button[aria-pressed=true]{background:var(--card);color:var(--txt);box-shadow:0 1px 4px #0003}
+.gr-tipo svg{width:15px;height:15px}
+.gr .yc-area{height:var(--alto,250px);margin:18px 0 0 var(--eje,54px)}
+.gr .yc-t{border-top-color:color-mix(in srgb,var(--line) 75%,transparent)}
+.gr .yc-t.cero{border-top-color:color-mix(in srgb,var(--mut) 45%,transparent)}
+.gr .yc-t span{font-size:11.5px;margin-right:10px}
+.gr .yc-m{font-size:12px}
+.gr .yc-b{position:relative;gap:3px}
+.gr .yc-b i{width:min(20px,28%);border-radius:5px 5px 0 0}
+.gr .yc-b i.meta{position:absolute;left:50%;width:min(56px,82%);height:0!important;border-radius:0;border-top:2px dashed var(--mut);background:none!important;transform:translateX(-50%);animation:none}
+.gr.uno .yc-b i:not(.meta){width:min(38px,56%)}
+.gr-lin{position:absolute;left:0;right:0;top:0;width:100%;height:calc(100% - 24px);overflow:visible;pointer-events:none}
+.gr-lin path{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke;animation:grVer .5s ease both}
+@keyframes grVer{from{opacity:0}to{opacity:1}}
+.gr-lin path.area{stroke:none;opacity:.1;animation:none}
+.gr .yc-b u{position:absolute;left:50%;width:9px;height:9px;border-radius:50%;transform:translate(-50%,50%);box-shadow:0 0 0 2px var(--card);transition:width .15s,height .15s}
+.gr .yc-g:hover .yc-b u,.gr .yc-g:focus .yc-b u{width:13px;height:13px}
+.gr.linea .yc-g:hover .yc-b,.gr.linea .yc-g:focus .yc-b{background:linear-gradient(var(--mut),var(--mut)) center/1px 100% no-repeat}
+.gr-nota{font-size:12px;color:var(--mut);margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){.gr-lin path{animation:none}}
+.gr .yc-tip{width:auto;min-width:184px;white-space:nowrap}.gr .yc-tip.tras{left:calc(50% + 14px);transform:none}.gr .yc-tip.antes{left:auto;right:calc(50% + 14px);transform:none}
+@media (max-width:600px){.gr-cab{gap:8px}.gr-ley{display:contents}.gr-ley button{padding:6px 10px}.gr-tipo button{padding:6px 9px;font-size:12px}.gr .yc-t span{font-size:11px;margin-right:8px}}
 .hbar{display:grid;grid-template-columns:130px 1fr 84px;align-items:center;gap:10px;font-size:13px;margin-top:10px}
 .hbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbar i{display:block;height:8px;background:var(--card2);border-radius:9px;overflow:hidden}
@@ -1305,9 +1333,7 @@ function vInicio(){
        '<div class="lbl">semana '+R.semNow+' · te tocan '+eur(R.semA[R.semNow-1])+(R.nc?' · en tu '+esc(R.nc.cta.replace(/^Cuenta /,''))+' '+eur(R.nc.saldo):'')+'</div>'+barrasOcio(R)
       :'<div class="big '+(R.ocioQueda<0?'bad':'')+'" id="ini_ocio">'+eur(R.ocioQueda)+'</div>'+
        '<div class="lbl">de '+eur(R.resto)+' · '+eur(R.semPres)+' por semana</div>'+bar(R.ocio,Math.max(R.resto,0.01)))+
-    '<div class="sem">'+R.sem.map(function(v,i){
-      return '<div class="'+(v>R.semA[i]+0.005?'over':'')+' '+(i+1===sNow?'now':'')+'"><span style="height:'+Math.max(3,v/maxS*70)+'px"></span><b>S'+(i+1)+'</b>'+eur0(v)+'</div>';
-    }).join('')+'</div></div>'+
+    graficoSemanas(R,sNow)+'</div>'+
   '<div class="grid">'+
     '<div class="card"><div class="lbl">Ingresos</div><div class="kpi ok">'+eur(R.ingresos)+'</div></div>'+
     '<div class="card"><div class="lbl">Gastos</div><div class="kpi">'+eur(R.gastos)+'</div>'+(R.retiradas>0?'<div class="lbl">'+eur(R.retiradas)+' de ahorros</div>':'')+'</div>'+
@@ -1319,6 +1345,7 @@ function vInicio(){
   ((D.agenteClave&&D.agenteClave.quedan>7)?tarjetaClave():'')+
   '<div class="card"><div class="row"><div><div class="lbl">🧾 Presupuesto sin gastar (fijos y variables)</div><div class="kpi">'+eur(R.nomina)+'</div></div><div class="lbl" style="text-align:right">no es el saldo del banco:<br>es lo que aún te queda por gastar</div></div></div>';
   h+='<div class="cols"><div>';
+  h=h.replace(/<div class="cols"><div>$/,'')+tarjetaEvolucion()+'<div class="cols"><div>';
   h+='<h1>Lo que queda de tus presupuestos</h1><div class="card" data-tab="sobres" style="cursor:pointer;padding-top:4px">'+barrasGrupos(R)+'<div class="lbl" style="margin-top:12px;color:var(--acc)">Ver cada presupuesto →</div></div></div><div>';
   h+='<h1>Últimos movimientos</h1><div class="card">'+(R.ms.slice(0,8).map(movLine).join('')||'<div class="mut">Sin movimientos</div>')+'</div>';
   return h+'</div></div>';
@@ -2057,27 +2084,6 @@ function vAhorro(){
 /** Gráfico del año: columnas agrupadas por mes (ingresos, gastos, ahorro) en un solo eje en euros,
  *  líneas guía con su escala y una ficha con las cifras del mes al pasar o tocar. HTML, no un SVG
  *  estirado: el texto mantiene su tamaño en cualquier pantalla. */
-function graficoAnual(rows){
-  if(!rows.length) return '<div class="mut">Sin meses este año</div>';
-  var ser=[['ingresos','Ingresos','--s1'],['gastos','Gastos','--s2'],['ahorro','Ahorro e inversión','--s3']];
-  var mx=Math.max.apply(null,[1].concat(rows.map(function(x){ return Math.max(x.R.ingresos,x.R.gastos,x.R.ahorro); })));
-  var paso=[50,100,200,250,500,1000,1500,2000,2500,5000,10000].filter(function(v){ return v*4>=mx; })[0]||Math.ceil(mx/4/1000)*1000, tope=paso*4;
-  var corto=function(v){ return v>=1000?(v/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' k€':v+' €'; };
-  var act=perIdx(hoy), h='<div class="yc"><div class="yc-ley">'+ser.map(function(z){ return '<span><i style="background:var('+z[2]+')"></i>'+z[1]+'</span>'; }).join('')+'</div>'+
-    '<div class="yc-area" role="img" aria-label="Ingresos, gastos y ahorro de cada mes de '+S.anio+'"><div class="yc-ejes">';
-  for(var k=0;k<=4;k++) h+='<div class="yc-t'+(k?'':' cero')+'" style="bottom:'+(k*25)+'%"><span>'+corto(k*paso)+'</span></div>';
-  h+='</div><div class="yc-cols">';
-  rows.forEach(function(x,i){
-    var R=x.R, pos=i<2?' izq':(i>rows.length-3?' der':'');
-    h+='<div class="yc-g'+(PER.indexOf(x.p)===act?' act':'')+'" tabindex="0" aria-label="'+esc(x.p.nombre)+'"><div class="yc-b">'+
-      ser.map(function(z,j){ var v=Math.max(R[z[0]],0); return '<i style="height:'+(v/tope*100).toFixed(2)+'%;background:var('+z[2]+');animation-delay:'+(i*25+j*40)+'ms"></i>'; }).join('')+
-      '</div><div class="yc-m">'+x.p.nombre.slice(0,3)+'</div>'+
-      '<div class="yc-tip'+pos+'"><b>'+esc(x.p.nombre)+' '+x.p.anio+'</b>'+
-      ser.map(function(z){ return '<div><span><i style="background:var('+z[2]+')"></i>'+z[1]+'</span><span>'+eur0(R[z[0]])+'</span></div>'; }).join('')+
-      '<div class="bal"><span>Balance</span><span class="'+(R.balance<0?'bad':'ok')+'">'+eur0(R.balance)+'</span></div></div></div>';
-  });
-  return h+'</div></div></div>';
-}
 function vAnual(){
   var rows=PER.filter(function(p){return p.anio===S.anio;}).map(function(p){ return {p:p,R:calc(p)}; });
   var T=rows.reduce(function(a,x){ return {i:a.i+x.R.ingresos,g:a.g+x.R.gastos,s:a.s+x.R.ahorro,o:a.o+x.R.ocio,b:a.b+x.R.balance,r:a.r+x.R.retiradas}; },{i:0,g:0,s:0,o:0,b:0,r:0});
@@ -2097,7 +2103,7 @@ function vAnual(){
     '<div class="card"><div class="lbl"><span class="yc-sw" style="background:var(--s2)"></span>Gastos</div><div class="kpi">'+eur0(T.g)+'</div>'+(T.r?'<div class="lbl">'+eur0(T.r)+' de ahorros</div>':'')+'</div>'+
     '<div class="card"><div class="lbl"><span class="yc-sw" style="background:var(--s3)"></span>Ahorro + inversión</div><div class="kpi">'+eur0(T.s)+'</div><div class="lbl">'+pc(T.i?T.s/T.i:0)+' de lo ingresado</div></div>'+
     '<div class="card"><div class="lbl">Balance</div><div class="kpi '+(T.b<0?'bad':'ok')+'">'+eur0(T.b)+'</div></div></div>'+
-  '<div class="card"><div class="lbl" style="margin-bottom:8px">Mes a mes · toca o pasa por un mes para ver sus cifras</div>'+svg+'</div>'+
+  '<div class="card"><div class="lbl" style="margin-bottom:8px">Mes a mes · toca un mes para ver sus cifras y un nombre para ocultarlo</div>'+svg+'</div>'+
   '<div class="cols"><div><h1>Mes a mes</h1><div class="card scroll"><table><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Ahorro</th><th>Ocio</th><th>Balance</th></tr>'+
   rows.map(function(x){ return '<tr><td>'+x.p.nombre.slice(0,3)+'</td><td>'+eur0(x.R.ingresos)+'</td><td>'+eur0(x.R.gastos)+'</td><td>'+eur0(x.R.ahorro)+'</td><td>'+eur0(x.R.ocio)+'</td><td class="'+(x.R.balance<0?'bad':'')+'">'+eur0(x.R.balance)+'</td></tr>'; }).join('')+
   '<tr><td><b>Total</b></td><td><b>'+eur0(T.i)+'</b></td><td><b>'+eur0(T.g)+'</b></td><td><b>'+eur0(T.s)+'</b></td><td><b>'+eur0(T.o)+'</b></td><td><b>'+eur0(T.b)+'</b></td></tr></table></div></div><div>'+
@@ -2183,22 +2189,6 @@ function signo(m){ return m.tipo==='Ingreso'?'+':m.tipo==='Gasto'?'−':m.tipo==
 function claseTipo(t){ return t==='Ingreso'?'ok':t==='Gasto'?'':t==='Devolución'?'teal':'pur'; }
 function huellaJS(f,imp,cat){ return f+'|'+(Math.round(imp*100)/100).toFixed(2)+'|'+String(cat||'').trim(); }
 
-/* ── Gráfico de barras agrupadas en SVG ── */
-function grafBarras(series, etiquetas, alto){
-  alto=alto||210; var IZ=54, n=etiquetas.length, g=series.length, W=Math.max(n*64,300)+IZ, pad=28, ancho=(W-IZ)/n;
-  var max=1; series.forEach(function(s){ s.v.forEach(function(v){ if(v>max) max=v; }); });
-  var esc2=(alto-pad-14)/max, bw=Math.min(16,(ancho-14)/g), h='<svg viewBox="0 0 '+W+' '+alto+'" class="graf" preserveAspectRatio="none">';
-  [0,0.25,0.5,0.75,1].forEach(function(f){ var y=alto-pad-(max*f)*esc2;
-    h+='<line x1="'+IZ+'" x2="'+W+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"'+(f?' stroke-dasharray="3 4"':'')+'/>'+
-       '<text x="'+(IZ-6)+'" y="'+(y+3)+'" text-anchor="end" font-size="10" fill="var(--mut)">'+eur0(max*f)+'</text>'; });
-  etiquetas.forEach(function(et,i){
-    var x0=IZ+i*ancho+(ancho-bw*g-(g-1)*3)/2;
-    series.forEach(function(s,j){ var v=s.v[i]||0, hh=Math.max(v*esc2,v>0?2:0);
-      h+='<rect x="'+(x0+j*(bw+3))+'" y="'+(alto-pad-hh)+'" width="'+bw+'" height="'+hh+'" rx="3" fill="'+s.c+'"><title>'+esc(s.n)+' · '+et+': '+eur(v)+'</title></rect>'; });
-    h+='<text x="'+(IZ+i*ancho+ancho/2)+'" y="'+(alto-10)+'" text-anchor="middle" font-size="10" fill="var(--mut)">'+et+'</text>';
-  });
-  return h+'</svg><div class="leyenda">'+series.map(function(s){ return '<span><i style="background:'+s.c+'"></i>'+esc(s.n)+'</span>'; }).join('')+'</div>';
-}
 
 /* ── PANEL ── */
 /* Recordatorio de la clave de la IA (iPhone): discreto si falta mucho; en color la última semana. */
@@ -2237,16 +2227,11 @@ function vInicioPC(){
     kpi('Pendiente de reponer',eur(DA.pend),DA.abiertas.length+' apunte'+(DA.abiertas.length===1?'':'s'),DA.pend>0.005?'warn':'ok','ahorro')+
   '</div>';
 
-  // evolución de los últimos 12 periodos
-  var hasta=S.p, desde=Math.max(0,hasta-11), et=[], vi=[], vg=[], va=[];
-  for(var i=desde;i<=hasta;i++){ var Ri=calc(PER[i]); et.push(PER[i].nombre.slice(0,3)); vi.push(Ri.ingresos); vg.push(Ri.gastos); va.push(Ri.ahorro); }
   var maxS=Math.max.apply(null,[R.semPres,1].concat(R.sem));
   h+='<div class="pc-g21">'+
-    '<div class="card"><div class="row"><b>📈 Evolución · últimos '+et.length+' meses</b><span class="mut">de nómina a nómina</span></div>'+
-      grafBarras([{n:'Ingresos',c:'var(--ok)',v:vi},{n:'Gastos',c:'var(--bad)',v:vg},{n:'Ahorro + inversión',c:'var(--pur)',v:va}],et,220)+'</div>'+
+    tarjetaEvolucion()+
     '<div class="card"><div class="row"><b>🍿 Ocio por semanas</b><span class="'+(R.ocioQueda<0?'bad':'ok')+'">'+eur(R.ocioQueda)+' libres</span></div>'+
-      '<div class="sem" style="height:150px">'+R.sem.map(function(v,i){
-        return '<div class="'+(v>R.semA[i]+0.005?'over':'')+' '+(i+1===sNow?'now':'')+'"><span style="height:'+Math.max(3,v/maxS*110)+'px"></span><b>S'+(i+1)+'</b>'+eur0(v)+'</div>'; }).join('')+'</div>'+
+      graficoSemanas(R,sNow)+
       '<div class="lbl" style="margin-top:8px">'+(R.semQueda!==undefined?'Esta semana te tocan '+eur(R.semA[R.semNow-1])+' · al cobrar '+eur(R.semPres)+' · gastado '+eur(R.ocio)+' de '+eur(R.resto):eur(R.semPres)+' por semana · gastado '+eur(R.ocio)+' de '+eur(R.resto))+'</div></div>'+
   '</div>';
 
@@ -4125,6 +4110,70 @@ document.addEventListener('visibilitychange', function(){
 });
 setInterval(function(){ refrescoSuave(); }, 120000);
 setInterval(comprobarInactividad, 30000);
+
+/* ═══════════════ GRÁFICOS (app de Paula) ═══════════════
+   Un solo componente para todos: escala con números redondos, barras o líneas, y las cifras al tocar o pasar por encima.
+   g = {id, alto, ser:[{k,n,c}], filas:[{m, t, v:[…], act, meta, pie:[texto,valor]}], tipos:true|false} */
+var GRAF={}, GRAF_NO={};
+function grafTipo(){ try{ return localStorage.getItem('pau_pau_graf')==='linea'?'linea':'barras'; }catch(e){ return 'barras'; } }
+function escalaRedonda(mx){
+  if(!(mx>0)) return {paso:25,n:4};
+  var b=Math.pow(10,Math.floor(Math.log(mx/5)/Math.LN10)), paso=[1,2,2.5,5,10].map(function(x){ return x*b; }).filter(function(x){ return mx/x<=5; })[0];
+  return {paso:paso,n:Math.max(2,Math.ceil(mx/paso-1e-9))};
+}
+function ejeEur(v){ return v.toLocaleString('es-ES',{useGrouping:'always',maximumFractionDigits:v%1?2:0})+' €'; }
+function grafico(g){
+  GRAF[g.id]=g;
+  var S1=g.ser.filter(function(s){ return !GRAF_NO[s.k]; }), idx=g.ser.map(function(s,j){ return GRAF_NO[s.k]?-1:j; }).filter(function(j){ return j>=0; });
+  var tipo=g.tipos&&grafTipo()==='linea'&&g.filas.filter(function(f){ return !f.fut; }).length>1?'linea':'barras', n=g.filas.length, vivos=g.filas.filter(function(f){ return !f.fut; }).length, mx=0;
+  g.filas.forEach(function(f){ idx.forEach(function(j){ mx=Math.max(mx,f.v[j]||0); }); mx=Math.max(mx,f.meta||0); });
+  var E=escalaRedonda(mx), tope=E.paso*E.n, y=function(v){ return Math.max(0,Math.min(100,(v||0)/tope*100)); }, x=function(i){ return (i+0.5)/n*100; };
+  var act=g.filas.filter(function(f){ return f.act; })[0]||g.filas[Math.max(vivos,1)-1], ia=g.filas.indexOf(act);
+  var h='<div class="gr '+tipo+(g.ser.length===1?' uno':'')+'" data-gr="'+g.id+'" style="--alto:'+(g.alto||250)+'px;--eje:'+(ejeEur(tope).length*6.4+14).toFixed(0)+'px">';
+  if(g.tipos) h+='<div class="gr-cab"><div class="gr-ley">'+g.ser.map(function(s,j){
+      return '<button data-gser="'+s.k+'" class="'+(GRAF_NO[s.k]?'no':'')+'" aria-pressed="'+!GRAF_NO[s.k]+'" title="Mostrar u ocultar"><i style="background:'+s.c+'"></i>'+esc(s.n)+' <b>'+eur0(act.v[j])+'</b></button>'; }).join('')+'</div>'+
+    (vivos>1?'<div class="gr-tipo" role="group" aria-label="Tipo de gráfico">'+[['barras','Barras','<path d="M5 20v-7M12 20V5M19 20v-10"/>'],['linea','Líneas','<path d="M3 17l6-6 4 4 8-9"/>']].map(function(t){
+      return '<button data-gtipo="'+t[0]+'" aria-pressed="'+(tipo===t[0])+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+t[2]+'</svg>'+t[1]+'</button>'; }).join('')+'</div>':'')+'</div>';
+  h+='<div class="yc-area"><div class="yc-ejes">';
+  for(var k=0;k<=E.n;k++) h+='<div class="yc-t'+(k?'':' cero')+'" style="bottom:'+(k/E.n*100)+'%"><span>'+ejeEur(k*E.paso)+'</span></div>';
+  h+='</div>';
+  if(tipo==='linea') h+='<svg class="gr-lin" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+idx.map(function(j){
+      var d=g.filas.slice(0,vivos).map(function(f,i){ return (i?'L':'M')+x(i).toFixed(2)+' '+(100-y(f.v[j])).toFixed(2); }).join(' '), c=g.ser[j].c;
+      return (idx.length===1?'<path class="area" d="'+d+' L'+x(vivos-1).toFixed(2)+' 100 L'+x(0).toFixed(2)+' 100 Z" style="fill:'+c+'"/>':'')+'<path d="'+d+'" style="stroke:'+c+'"/>'; }).join('')+'</svg>';
+  h+='<div class="yc-cols">'+g.filas.map(function(f,i){
+    var pos=i<n/2-0.5?' tras':' antes';
+    return '<div class="yc-g'+(i===ia?' act':'')+'" tabindex="0" aria-label="'+esc(f.t+': '+g.ser.map(function(s,j){ return s.n+' '+eur(f.v[j]); }).join(', '))+'"><div class="yc-b">'+
+      idx.map(function(j,q){ var v=f.v[j]||0, c=f.mal?'var(--bad)':g.ser[j].c;
+        return f.fut?'':tipo==='linea'?'<u style="bottom:'+y(v).toFixed(2)+'%;background:'+c+'"></u>':'<i style="height:'+(v>0?Math.max(y(v),0.8):0).toFixed(2)+'%;background:'+c+';animation-delay:'+(i*25+q*40)+'ms"></i>'; }).join('')+
+      (f.meta>0?'<i class="meta" style="bottom:'+y(f.meta).toFixed(2)+'%"></i>':'')+
+      '</div><div class="yc-m">'+esc(f.m)+'</div><div class="yc-tip'+pos+'"><b>'+esc(f.t)+'</b>'+
+      g.ser.map(function(s,j){ return '<div><span><i style="background:'+s.c+'"></i>'+esc(s.n)+'</span><span>'+eur(f.v[j])+'</span></div>'; }).join('')+
+      (f.pie?'<div class="bal"><span>'+esc(f.pie[0])+'</span><span class="'+(f.pie[1]<0?'bad':'ok')+'">'+eur(f.pie[1])+'</span></div>':'')+'</div></div>'; }).join('')+'</div></div>';
+  return h+(g.nota?'<p class="gr-nota">'+g.nota+'</p>':'')+'</div>';
+}
+var GRAF_SER=[{k:'ingresos',n:'Ingresos',c:'var(--s1)'},{k:'gastos',n:'Gastos',c:'var(--s2)'},{k:'ahorro',n:'Ahorro',c:'var(--s3)'}];
+function filaMes(p,R){ return {fut:p.ini>hoy,m:p.nombre.slice(0,3),t:p.nombre+' '+p.anio,act:p===PER[S.p],v:[R.ingresos,R.gastos,R.ahorro],pie:['Balance',R.balance]}; }
+function graficoAnual(rows){
+  if(!rows.length) return '<div class="mut">Sin meses este año</div>';
+  return grafico({id:'anual',tipos:true,alto:270,ser:GRAF_SER,filas:rows.map(function(x){ return filaMes(x.p,x.R); })});
+}
+/** Los últimos 12 meses hasta el que se está viendo, aunque cambie el año. */
+function tarjetaEvolucion(){
+  var L=PER.slice(Math.max(0,S.p-11),S.p+1); if(!L.length) return '';
+  return '<div class="card"><div class="row"><b>📈 Evolución</b><span class="mut" style="font-size:12.5px">'+(L.length>1?'últimos '+L.length+' meses':L[0].nombre)+(esPC()?' · de nómina a nómina':'')+'</span></div>'+
+    grafico({id:'evol',tipos:true,alto:esPC()?250:220,ser:GRAF_SER,filas:L.map(function(p){ return filaMes(p,calc(p)); })})+'</div>';
+}
+function graficoSemanas(R,now){
+  return grafico({id:'semanas',alto:esPC()?230:160,ser:[{k:'ocio',n:'Gastado',c:'var(--acc)'}],
+    filas:R.sem.slice(0,R.semW||5).map(function(v,i){ var a=R.semA[i]; return {m:'S'+(i+1),t:'Semana '+(i+1),act:i+1===now,v:[v],meta:Math.max(0,a||0),mal:v>a+0.005,pie:[v>a+0.005?'Te has pasado':'Te queda',Math.round((a-v)*100)/100]}; }),
+    nota:'La línea discontinua es lo que te toca cada semana.'});
+}
+document.addEventListener('click',function(e){
+  var t=e.target.closest&&e.target.closest('[data-gtipo],[data-gser]'); if(!t) return; e.stopPropagation(); e.preventDefault();
+  if(t.dataset.gtipo){ try{ localStorage.setItem('pau_pau_graf',t.dataset.gtipo); }catch(x){} }
+  else { var k=t.dataset.gser; if(GRAF_NO[k]) delete GRAF_NO[k]; else if(Object.keys(GRAF_NO).length<2) GRAF_NO[k]=1; else GRAF_NO={}; }
+  [].forEach.call(document.querySelectorAll('[data-gr]'),function(el){ var g=GRAF[el.dataset.gr]; if(g&&g.tipos) el.outerHTML=grafico(g); });
+},true);
 
 /* ═══════════════ BLINDAJE (solo en la app de Paula) ═══════════════
    La mitad del servidor está en Codigo.gs, apartado 12. */

@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 8          # súbelo cuando cambie solo la app de Paula
+VER = 9          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -179,6 +179,7 @@ function crearAlta(){
 }
 function pintarLogin(msg, pedirCodigo){
   mirarAlta();''')
+    graficos(a)
     blindar_app(a)
     # almacenamiento propio: la app de Raúl vive en la misma dirección web
     a.t = re.sub(r"((?:local|session)Storage\.(?:get|set|remove)Item\(')", r"\1pau_", a.t)
@@ -324,6 +325,23 @@ def blindar_app(a):
     # un presupuesto que deja el ocio en negativo se avisa antes de guardarlo
     a.una("  S.modal=null; render(); aviso('✓ Presupuesto de '+limpia(n)", "  var Rn=calc(M); if(!Rn.espera&&Rn.resto<-0.005&&hoy>=M.ini&&!confirm('⚠️ Con este presupuesto repartes '+eur(-Rn.resto)+' más de lo que tienes en '+M.nombre+' y no te queda ocio.\\n\\n¿Lo guardo así?')){ A=D.ajustes=antes.aj; CAT[n].p=antes.p; CAT[n].b=antes.b; D.cats.forEach(function(c){ if(c.n===n){ c.p=antes.p; c.b=antes.b; } }); return render(); }\n  S.modal=null; render(); aviso('✓ Presupuesto de '+limpia(n)")
     a.una("/* ═══════════════ arranque ═══════════════ */", leer('tools', 'paula', 'blindaje.js') + "\n/* ═══════════════ arranque ═══════════════ */")
+
+def graficos(a):
+    # un solo componente de gráficos: tools/paula/graficos.js
+    a.funcion('graficoAnual', None).funcion('grafBarras', None)
+    a.una("/* ── Gráfico de barras agrupadas en SVG ── */\n", "")
+    a.linea(".graf{width:100%", leer('tools', 'paula', 'graficos.css').rstrip('\n'))
+    a.linea(".leyenda{display:flex", None).linea(".leyenda i{", None)
+    a.una("/* ═══════════════ arranque ═══════════════ */", leer('tools', 'paula', 'graficos.js') + "\n/* ═══════════════ arranque ═══════════════ */")
+    def tramo(ini, fin, nuevo):
+        if a.t.count(ini) != 1: sys.exit('build_paula: gráfico, hay %d: %s' % (a.t.count(ini), ini[:60]))
+        i = a.t.index(ini); j = a.t.index(fin, i) + len(fin); a.t = a.t[:i] + nuevo + a.t[j:]
+    tramo("    '<div class=\"sem\">'+R.sem.map(function(v,i){", "}).join('')+'</div></div>'+", "    graficoSemanas(R,sNow)+'</div>'+")
+    tramo("      '<div class=\"sem\" style=\"height:150px\">'+R.sem.map(function(v,i){", "}).join('')+'</div>'+", "      graficoSemanas(R,sNow)+")
+    tramo("    '<div class=\"card\"><div class=\"row\"><b>📈 Evolución · últimos '", "],et,220)+'</div>'+", "    tarjetaEvolucion()+")
+    tramo("  // evolución de los últimos 12 periodos\n", "va.push(Ri.ahorro); }\n", "")
+    a.una("  h+='<h1>Lo que queda de tus presupuestos</h1>", "  h=h.replace(/<div class=\"cols\"><div>$/,'')+tarjetaEvolucion()+'<div class=\"cols\"><div>';\n  h+='<h1>Lo que queda de tus presupuestos</h1>")
+    a.una("Mes a mes · toca o pasa por un mes para ver sus cifras", "Mes a mes · toca un mes para ver sus cifras y un nombre para ocultarlo")
 
 def blindar(s):
     # 12 · blindaje: cada función que guarda pasa a llamarse …Base_ y la sustituye la de tools/paula/blindaje.gs
