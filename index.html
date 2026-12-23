@@ -742,6 +742,7 @@ input.inl{width:100px;padding:6px 8px;font-size:14px;text-align:right;border-rad
 .lg .btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 22px -12px color-mix(in srgb,var(--acc) 80%,transparent)}
 .lg .btn.sec{background:color-mix(in srgb,var(--mut) 16%,transparent);box-shadow:var(--brillo)}
 :root.lg[data-theme=light] .btn.sec{background:rgba(255,255,255,.62);box-shadow:var(--brillo),0 4px 12px -8px rgba(38,56,110,.4)}
+:root.lg[data-theme] .btn.anade{min-height:50px;margin:14px 0 2px;color:#fff;background:linear-gradient(#2f6df0,#2459de);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 20px -10px rgba(37,99,235,.7)}
 .lg .btn:active,.lg .asisbar:active,.lg .asis2:active,.lg .mini:active{transform:scale(1.03);filter:brightness(1.12)}
 .lg .asisbar{border-radius:999px;border-color:var(--filo);box-shadow:var(--brillo),0 10px 24px -14px rgba(99,102,241,.7);transition:transform .4s var(--res),filter .2s}
 .lg .asis2{background:var(--tar);border-color:var(--filo);box-shadow:var(--brillo);transition:transform .4s var(--res)}
@@ -1491,7 +1492,7 @@ function vSobres(){
   var acu=0;
   h+='<h1>🍿 Ocio personal · reparto semanal</h1>'+(R.nc?ocioCuadre(R,sNow):ocioHistorico(R,sNow,p));
   h+='<div class="note" style="margin:-4px 0 10px">Toca una categoría para cambiar su presupuesto.</div>'+
-     '<button class="btn sec" id="nuevoSobre">＋ Añadir presupuesto o categoría nueva</button>';
+     '<button class="btn sec anade" id="nuevoSobre">＋ Añadir presupuesto o categoría nueva</button>';
   return h+'</div></div>';
 }
 
@@ -2097,8 +2098,8 @@ function vCasa(){
      '<div class="line"><div class="n"><b>Cobrados</b><small>se marca con el botón o al apuntar el gasto</small></div><div class="v"><b>'+cobr+' de '+deb.length+'</b></div></div>';
   h+=RC.map(function(x){ return reciboHTML(x); }).join('');
   h+='<div class="line"><div class="n"><b>Total aportado</b><small>objetivo '+eur(tD)+' · de nómina a nómina</small></div>'+
-     '<div class="v"><b>'+eur(tA)+'</b><br><small class="'+(fR+fP<0.05?'ok':RC.some(function(x){ return x.toca; })?'warn':'mut')+'">'+(fR+fP<0.05?'completo':!RC.some(function(x){ return x.toca; })?(S.cm>hoy.slice(0,7)?'aún no ha empezado':'mes cerrado'):'faltan '+[fR?'Raúl '+eur(fR):'',fP?'Paula '+eur(fP):''].filter(Boolean).join(' · '))+'</small></div></div></div>'+
-     '<button class="btn sec" id="nuevoFijo">＋ Añadir gasto fijo</button>';
+     '<div class="v"><b>'+eur(tA)+'</b><br><small class="'+(fR+fP<0.05?'ok':RC.some(function(x){ return x.toca; })?'warn':'mut')+'">'+(fR+fP<0.05?'completo':!RC.some(function(x){ return x.toca; })?(S.cm>hoy.slice(0,7)?'aún no ha empezado':'mes cerrado'):'faltan '+[fR?'Raúl '+eur(fR):'',fP?'Paula '+eur(fP):''].filter(Boolean).join(' · '))+'</small></div></div>'+
+     '<button class="btn sec anade" id="nuevoFijo">＋ Añadir gasto fijo</button></div>';
 
   h+='</div><div>';
   h+='<div class="card"><div class="row"><b>Hipoteca</b><span class="chip">'+H.pagadas+' de '+D.hip.meses+' cuotas</span></div>'+bar(H.pagadas,D.hip.meses,true)+

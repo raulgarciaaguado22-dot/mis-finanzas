@@ -2,7 +2,7 @@
 
 Sin importes ni datos personales: este repositorio es público.
 
-**Publicado:** app v63 (`sw.js`), servidor Apps Script versión 56. Repositorio y editor iguales.
+**Publicado:** app v64 (`sw.js`), servidor Apps Script versión 56. Repositorio y editor iguales.
 
 **Hecho (22-23/12)**
 - Parte de la casa: un solo gasto «Gastos Casa» (o traspaso Nómina → conjunta) se reparte en CASA. La columna J guarda el mes («Enero 2027 · traspaso de …»); si el mes ya está completo, va al siguiente. `repartirParteCasa_`, `quitarParteCasa_`, `aportarCasa`.
@@ -27,6 +27,7 @@ Sin importes ni datos personales: este repositorio es público.
 - No usar la clase `mini` en `<html>`: ya existe para botones pequeños.
 - Cuentas agrupadas por banco en Patrimonio (la clave `banco` estaba repetida en `leerTodo_`; la entidad es `ent`).
 - Prueba: `test/vidrio_ui_test.py`.
+- v64 (24/12): solo cambia la app; el servidor 56 lleva el App.html de `d96b18b`. Clase `anade` = botón azul de «Añadir …».
 
 **En curso:** nada.
 
