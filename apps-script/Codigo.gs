@@ -655,6 +655,7 @@ function datosTodo(token) {
   try { lock.waitLock(20000); } catch (e) {}
   try {
     var d = leerTodo_();
+    guardarHistorico_(d);           // valor de inversiones y vivienda, para la evolución del patrimonio
     escribirSaldosHoy_(d);          // SALDOS!J: el saldo de hoy según tus apuntes, para verlo también en la hoja
     guardarContexto_(d);            // el atajo y el asistente sin IA quedan listos y rápidos
     recalcularWidget_(d);           // y el widget del iPhone con las cifras exactas, aunque la app sea una versión antigua
@@ -716,6 +717,7 @@ function leerTodo_() {
     personas: listaCol_('LISTAS', 6),
     casa: casaL,
     patrimonio: leerPatrimonio_(),
+    hist: leerHistorico_(),
     bancos: agruparBancos_(saldos),
     agenteClave: agenteClave_(aj),
     walletPend: walletPend_(),
@@ -884,6 +886,32 @@ function leerPatrimonio_() {
     inversiones: inversiones, tedeben: tedeben, deudas: deudas,
     vivienda: { valor: num_(en(36)[3]), gastosCompra: num_(en(37)[3]) }
   };
+}
+
+/* HISTORICO: lo del patrimonio que no sale de los apuntes. Una fila solo cuando algo cambia.
+   A fecha · B valor de las inversiones · C te deben (sin el préstamo del piso) · D valor de la vivienda · E otras deudas (sin coche ni hipoteca) */
+function leerHistorico_() {
+  var h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('HISTORICO');
+  if (!h || h.getLastRow() < 2) return [];
+  return h.getRange(2, 1, h.getLastRow() - 1, 5).getValues().map(function (r) {
+    return { f: iso_(r[0]), inv: num_(r[1]), deben: num_(r[2]), viv: num_(r[3]), otras: num_(r[4]) };
+  }).filter(function (x) { return x.f; });
+}
+function guardarHistorico_(d) {
+  try {
+    var P = d.patrimonio, suma = function (L, f) { return r2_(L.reduce(function (s, x) { return s + f(x); }, 0)); };
+    var v = [suma(P.inversiones, function (x) { return x.valor; }), suma(P.tedeben.slice(1), function (x) { return x.prestado - x.devuelto; }), P.vivienda.valor,
+             suma(P.deudas.filter(function (x) { return !/coche/i.test(x.n); }), function (x) { return x.imp; })];
+    var L = d.hist, u = L[L.length - 1];
+    if (u && [u.inv, u.deben, u.viv, u.otras].every(function (x, i) { return Math.abs(x - v[i]) < 0.005; })) return;
+    if (!v[0] && !v[2]) return;                                        // hoja a medio cargar: no se guarda un cero falso
+    var libro = SpreadsheetApp.getActiveSpreadsheet(), h = libro.getSheetByName('HISTORICO');
+    if (!h) { h = libro.insertSheet('HISTORICO'); h.getRange(1, 1, 1, 5).setValues([['Fecha', 'Inversiones (valor)', 'Te deben (sin el préstamo del piso)', 'Vivienda (valor)', 'Otras deudas']]); }
+    var fila = u && u.f === d.hoy ? h.getLastRow() : h.getLastRow() + 1;   // varios cambios el mismo día: se queda el último
+    h.getRange(fila, 1).setNumberFormat('@'); h.getRange(fila, 1, 1, 5).setValues([[d.hoy].concat(v)]);
+    if (fila === L.length + 1 && u) L.pop();
+    L.push({ f: d.hoy, inv: v[0], deben: v[1], viv: v[2], otras: v[3] });
+  } catch (e) {}
 }
 
 /* ─────────────────────────────────────────────────────────

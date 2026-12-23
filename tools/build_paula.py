@@ -326,24 +326,19 @@ def blindar_app(a):
     a.una("  S.modal=null; render(); aviso('✓ Presupuesto de '+limpia(n)", "  var Rn=calc(M); if(!Rn.espera&&Rn.resto<-0.005&&hoy>=M.ini&&!confirm('⚠️ Con este presupuesto repartes '+eur(-Rn.resto)+' más de lo que tienes en '+M.nombre+' y no te queda ocio.\\n\\n¿Lo guardo así?')){ A=D.ajustes=antes.aj; CAT[n].p=antes.p; CAT[n].b=antes.b; D.cats.forEach(function(c){ if(c.n===n){ c.p=antes.p; c.b=antes.b; } }); return render(); }\n  S.modal=null; render(); aviso('✓ Presupuesto de '+limpia(n)")
     a.una("/* ═══════════════ arranque ═══════════════ */", leer('tools', 'paula', 'blindaje.js') + "\n/* ═══════════════ arranque ═══════════════ */")
 
+def tramo(a, ini, fin):             # quita desde ini hasta fin, los dos incluidos
+    if a.t.count(ini) != 1: sys.exit('build_paula: hay %d: %s' % (a.t.count(ini), ini))
+    i = a.t.index(ini); j = a.t.index(fin, i) + len(fin); a.t = a.t[:i] + a.t[j:]
+
 def graficos(a):
-    # un solo componente de gráficos: tools/paula/graficos.js
-    a.funcion('graficoAnual', None).funcion('grafBarras', None)
-    a.una("/* ── Gráfico de barras agrupadas en SVG ── */\n", "")
-    a.linea(".graf{width:100%", leer('tools', 'paula', 'graficos.css').rstrip('\n'))
-    a.linea(".leyenda{display:flex", None).linea(".leyenda i{", None)
-    a.una("/* ═══════════════ arranque ═══════════════ */", leer('tools', 'paula', 'graficos.js') + "\n/* ═══════════════ arranque ═══════════════ */")
-    def tramo(ini, fin, nuevo):
-        if a.t.count(ini) != 1: sys.exit('build_paula: gráfico, hay %d: %s' % (a.t.count(ini), ini[:60]))
-        i = a.t.index(ini); j = a.t.index(fin, i) + len(fin); a.t = a.t[:i] + nuevo + a.t[j:]
-    tramo("    '<div class=\"sem\">'+R.sem.map(function(v,i){", "}).join('')+'</div></div>'+", "    graficoSemanas(R,sNow)+'</div>'+")
-    tramo("      '<div class=\"sem\" style=\"height:150px\">'+R.sem.map(function(v,i){", "}).join('')+'</div>'+", "      graficoSemanas(R,sNow)+")
-    tramo("    '<div class=\"card\"><div class=\"row\"><b>📈 Evolución · últimos '", "],et,220)+'</div>'+", "    tarjetaEvolucion()+")
-    tramo("  // evolución de los últimos 12 periodos\n", "va.push(Ri.ahorro); }\n", "")
-    a.una("  h+='<h1>Lo que queda de tus presupuestos</h1>", "  h=h.replace(/<div class=\"cols\"><div>$/,'')+tarjetaEvolucion()+'<div class=\"cols\"><div>';\n  h+='<h1>Lo que queda de tus presupuestos</h1>")
-    a.una("Mes a mes · toca o pasa por un mes para ver sus cifras", "Mes a mes · toca un mes para ver sus cifras y un nombre para ocultarlo")
+    # los gráficos son los de Raúl; la evolución de ahorro y patrimonio es solo suya
+    tramo(a, "/* ═══ EVOLUCIÓN EN EL TIEMPO (solo app de Raúl) ═══", "/* ═══ fin EVOLUCIÓN ═══ */\n")
+    tramo(a, "/* evolución en el tiempo (solo app de Raúl) */", "/* fin evolución */\n")
+    a.una("  h+=evolAhorro(ctas);\n", "").una("'+evolPatrimonio()+'", "")
 
 def blindar(s):
+    s.una("    guardarHistorico_(d);           // valor de inversiones y vivienda, para la evolución del patrimonio\n", '').una("    hist: leerHistorico_(),\n", '')
+    tramo(s, "/* HISTORICO: lo del patrimonio", "    L.push({ f: d.hoy, inv: v[0], deben: v[1], viv: v[2], otras: v[3] });\n  } catch (e) {}\n}\n")
     # 12 · blindaje: cada función que guarda pasa a llamarse …Base_ y la sustituye la de tools/paula/blindaje.gs
     for f in ['guardarMovimientos', 'apuntar', 'agenteConfirmar', 'editarMovimiento', 'borrarMovimiento', 'editarTraspaso', 'borrarTraspaso', 'guardarPresupuesto', 'guardarSaldo',
               'cambiarPassword', 'prepararDosPasos', 'activarDosPasos', 'desactivarDosPasos']:

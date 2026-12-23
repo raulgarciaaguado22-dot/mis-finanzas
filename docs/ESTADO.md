@@ -2,7 +2,7 @@
 
 Sin importes ni datos personales: este repositorio es público.
 
-**Publicado:** app v61 (`sw.js`), servidor Apps Script versión 54. Repositorio y editor iguales.
+**Publicado:** app v62 (`sw.js`), servidor Apps Script versión 55. Repositorio y editor iguales.
 
 **Hecho (22-23/12)**
 - Parte de la casa: un solo gasto «Gastos Casa» (o traspaso Nómina → conjunta) se reparte en CASA. La columna J guarda el mes («Enero 2027 · traspaso de …»); si el mes ya está completo, va al siguiente. `repartirParteCasa_`, `quitarParteCasa_`, `aportarCasa`.
@@ -11,6 +11,13 @@ Sin importes ni datos personales: este repositorio es público.
 - Reponer ahorros: «Yo, de este mes» o «Me lo ha dado Paula». Lo de Paula lleva la nota «Repone: X · pagado por Paula»: sube la hucha y no toca Nómina, ocio ni presupuesto. PATRIMONIO!D32 lo suma solo.
 - Devoluciones a una cuenta con presupuesto «Devolución <cuenta>» gastan ese presupuesto (`presDevolucion`).
 - Guardias antes de apuntar, deudas del ahorro automáticas, recibos de la casa, categorías nuevas, colchón editable.
+
+**Hecho (23/12, tarde): gráficos**
+- Los gráficos de la app de Paula pasan a `App.html` (un solo componente: `grafico`, `tarjetaEvolucion`, `graficoSemanas`); `tools/paula/graficos.*` ya no existen.
+- Evolución (bloque «EVOLUCIÓN» de `App.html`, solo Raúl): ahorro y patrimonio día a día (1 m, 3 m, 6 m, 1 año, todo) y ahorro por meses. Se reconstruye hacia atrás desde el saldo de hoy; el último punto es siempre la cifra de la pantalla.
+- Pestaña HISTORICO: valor de inversiones, vivienda, otras deudas y lo que le deben; una fila solo cuando cambia (`guardarHistorico_`). AJUSTES `evolucion_ahorro_desde` y `evolucion_patrimonio_desde` marcan dónde empieza cada línea.
+- Pruebas: `test/evolucion_test.js` y `test/evolucion_ui_test.py`.
+- `paula/` NO se ha regenerado: al hacerlo solo cambian detalles de los gráficos (etiquetas de una letra en móvil).
 
 **En curso:** nada.
 
