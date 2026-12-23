@@ -267,7 +267,6 @@ function guardarColchon(''')
     s.una(r'\bpor (paula|mi (madre', r'\bpor (raul|mi (madre').una(r'[/\b(paula|[a-z]+) me (ha |han )?(devuelto', r'[/\b(raul|[a-z]+) me (ha |han )?(devuelto')
     s.linea("'seguro de vida paula'], [", "  [/\\b(luz|electricidad|agua|internet|fibra|comunidad|ibi|basuras?|hipoteca|seguro de vida|seguro (de )?(hogar|casa))\\b/, 'gastos casa', 'Gasto', 3],")
     s.una("var tipo = tipoDelTexto_(s) || tipoGlobal,", "var tipo = tipoDelTexto_(s) || (cat && tipoRegla[cat]) || tipoGlobal,")   # «la nómina 1500 y cena 20»
-    s.una("saldos.push({ n: txt_(r[0]), banco: txt_(r[1]),", "saldos.push({ n: txt_(r[0]), ent: txt_(r[1]),").una("var b = s.banco || 'Otros';", "var b = s.ent || 'Otros';")
     s.una("aquien: txt_(x[1]), imp: num_(x[3]) }", "aquien: txt_(x[1]), imp: num_(x[3]), prestado: num_(x[2]), ya: num_(x[4]), cuota: num_(x[5]) }")
     s.una("m.amb === 'Casa'", "m.amb === 'No cuenta'").todas("m.amb!=='Casa'", "m.amb!=='No cuenta'").todas("m.amb==='Casa'", "m.amb==='No cuenta'")
     s.una("txt:'Libro de la casa: no toca tu presupuesto'}", "txt:'Anulado: se ve, pero no cuenta en ningún sitio'}")
@@ -314,7 +313,7 @@ def blindar_app(a):
     a.linea('''El banco tiene razón: poner '+eur(banco)''', "    pistaOtraCuenta(cuenta,dif)+pieDescuadre(cuenta,dif,banco);")
     a.una(":'<div class=\"mut\" style=\"font-size:13px\">No veo ningún apunte que lo explique solo", ":pistaOtraCuenta(cuenta,dif)?'':'<div class=\"mut\" style=\"font-size:13px\">No veo ningún apunte que lo explique solo")
     # Inicio: gestor y recordatorios
-    a.una("$('#app').innerHTML = top + ((esPC()", "$('#app').innerHTML = top + bandaGestor() + ((esPC()")
+    a.una("$('#app').innerHTML = top + '<div class=\"vista\">'+((esPC()", "$('#app').innerHTML = top + bandaGestor() + '<div class=\"vista\">'+((esPC()")
     a.una("avisoFallidos()+primerosPasos()+", "avisoFallidos()+primerosPasos()+recordatorios()+", 2)
     # Apple Pay: confirmar en un toque
     a.una("    R.slice(0,6).map(movLine).join('')+", "    R.slice(0,6).map(function(m){ return movLine(m)+(m.fila?'<div class=\"row\" style=\"justify-content:flex-end;padding-bottom:10px\"><span class=\"lbl\">'+esc(limpia(m.cat))+' · '+esc(m.cta.replace(/^Cuenta /,''))+'</span><button class=\"btn sm\" data-bl=\"wok\" data-fila=\"'+m.fila+'\">✓ Está bien</button></div>':''); }).join('')+")
@@ -334,6 +333,9 @@ def graficos(a):
     # los gráficos son los de Raúl; la evolución de ahorro y patrimonio es solo suya
     tramo(a, "/* ═══ EVOLUCIÓN EN EL TIEMPO (solo app de Raúl) ═══", "/* ═══ fin EVOLUCIÓN ═══ */\n")
     tramo(a, "/* evolución en el tiempo (solo app de Raúl) */", "/* fin evolución */\n")
+    tramo(a, "/* ═══ LIQUID GLASS (solo app de Raúl) ═══", "/* ═══ fin LIQUID GLASS ═══ */\n")
+    tramo(a, "/* ═══ LIQUID GLASS: movimiento (solo app de Raúl) ═══", "/* ═══ fin LIQUID GLASS ═══ */\n")
+    a.una("ef==='light'?'#eaeef8':'#070c18'", "ef==='light'?'#f3f5fa':'#0b1220'")
     a.una("  h+=evolAhorro(ctas);\n", "").una("'+evolPatrimonio()+'", "")
 
 def blindar(s):

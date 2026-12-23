@@ -682,7 +682,7 @@ function leerTodo_() {
   var saldos = [];
   datos_('SALDOS').forEach(function (r) {
     if (!txt_(r[0])) return;
-    saldos.push({ n: txt_(r[0]), banco: txt_(r[1]), uso: txt_(r[2]), imp: num_(r[3]),
+    saldos.push({ n: txt_(r[0]), ent: txt_(r[1]), uso: txt_(r[2]), imp: num_(r[3]),
                   fecha: iso_(r[4]), conjunta: txt_(r[5]).toUpperCase() === 'SI', app: iso_(r[6]),
                   banco: txt_(r[7]) === '' ? null : num_(r[7]), fBanco: txt_(r[8]) });
   });
@@ -739,7 +739,7 @@ function listaCol_(hoja, col) {
 function agruparBancos_(saldos) {
   var orden = [], mapa = {};
   saldos.forEach(function (s) {
-    var b = s.banco || 'Otros';
+    var b = s.ent || 'Otros';
     if (!mapa[b]) { mapa[b] = { n: b, cuentas: [] }; orden.push(mapa[b]); }
     mapa[b].cuentas.push({ n: s.n, uso: s.uso });
   });

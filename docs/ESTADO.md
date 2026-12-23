@@ -2,7 +2,7 @@
 
 Sin importes ni datos personales: este repositorio es público.
 
-**Publicado:** app v62 (`sw.js`), servidor Apps Script versión 55. Repositorio y editor iguales.
+**Publicado:** app v63 (`sw.js`), servidor Apps Script versión 56. Repositorio y editor iguales.
 
 **Hecho (22-23/12)**
 - Parte de la casa: un solo gasto «Gastos Casa» (o traspaso Nómina → conjunta) se reparte en CASA. La columna J guarda el mes («Enero 2027 · traspaso de …»); si el mes ya está completo, va al siguiente. `repartirParteCasa_`, `quitarParteCasa_`, `aportarCasa`.
@@ -18,6 +18,15 @@ Sin importes ni datos personales: este repositorio es público.
 - Pestaña HISTORICO: valor de inversiones, vivienda, otras deudas y lo que le deben; una fila solo cuando cambia (`guardarHistorico_`). AJUSTES `evolucion_ahorro_desde` y `evolucion_patrimonio_desde` marcan dónde empieza cada línea.
 - Pruebas: `test/evolucion_test.js` y `test/evolucion_ui_test.py`.
 - `paula/` NO se ha regenerado: al hacerlo solo cambian detalles de los gráficos (etiquetas de una letra en móvil).
+
+**Hecho (23/12, noche): Liquid Glass**
+- Bloques «LIQUID GLASS» de `App.html` (CSS y JS), solo Raúl; `build_paula.py` los quita. Todo cuelga de la clase `lg` en `<html>`.
+- `render()` llama a `vidrioAntes()`/`vidrioDespues()`: la gota viaja, el contenido entra según la dirección y la ventana cerrada sale con una copia sin ids. Solo se anima al cambiar de pestaña, mes o año.
+- Gestos: arrastrar por la barra de pestañas y tirar de una ventana hacia abajo. La barra encoge al bajar. La cabecera ahora sí se queda fija.
+- Desenfoque solo en lo que flota (barra, botón +, ventanas, agente): en las tarjetas gastaría demasiado. `translateZ` en un elemento con `backdrop-filter` puede anular el desenfoque.
+- No usar la clase `mini` en `<html>`: ya existe para botones pequeños.
+- Cuentas agrupadas por banco en Patrimonio (la clave `banco` estaba repetida en `leerTodo_`; la entidad es `ent`).
+- Prueba: `test/vidrio_ui_test.py`.
 
 **En curso:** nada.
 
