@@ -7,7 +7,7 @@ P = lambda *a: os.path.join(R, *a)
 leer = lambda *a: open(P(*a), encoding='utf-8').read()
 def guardar(t, *a): open(P(*a), 'w', encoding='utf-8').write(t)
 NOMBRE = 'Finanzas de Paula'
-VER = 7          # súbelo cuando cambie solo la app de Paula
+VER = 8          # súbelo cuando cambie solo la app de Paula
 API = open(P('paula', 'servidor.txt')).read().strip() if os.path.exists(P('paula', 'servidor.txt')) else ''
 
 class T:
@@ -179,6 +179,7 @@ function crearAlta(){
 }
 function pintarLogin(msg, pedirCodigo){
   mirarAlta();''')
+    blindar_app(a)
     # almacenamiento propio: la app de Raúl vive en la misma dirección web
     a.t = re.sub(r"((?:local|session)Storage\.(?:get|set|remove)Item\(')", r"\1pau_", a.t)
     a.todas('Mis Finanzas', NOMBRE)
@@ -295,14 +296,65 @@ function guardarColchon(''')
     s.una("'Libro (personal / casa)'", "'Libro (siempre personal)'").una("var lib = /casa/i.test(txt_(filas[i][2])) ? 'casa' : 'personal';", "var lib = 'personal';").una("var libro = /conjunta/i.test(g) ? 'casa' : 'personal';", "var libro = 'personal';")
     s.una("'PANEL AHORRO', 'CASA', 'PATRIMONIO'", "'PANEL AHORRO', 'PATRIMONIO'")
     s.una("'; se reparte solo entre los gastos de la Casa'", "''")
+    blindar(s)
     s.todas('github.io/mis-finanzas/', 'github.io/mis-finanzas/paula/').todas('Mis Finanzas', NOMBRE).una('Hoja: "Control Financiero Total v2"', 'Hoja: "Control Financiero · Paula"')
     return s.t
+
+def blindar_app(a):
+    a.una("if(tk){ S.token=tk; cargar(); }", "if(esAltaGestor()){ pintarAltaGestor(); } else if(tk){ S.token=tk; cargar(); }")
+    a.una("  D=d; A=d.ajustes||{}; hoy=d.hoy;", "  D=d; A=d.ajustes||{}; hoy=d.hoy; if(d.gestor!==undefined) S.gestor=d.gestor;")
+    # cada apunte lleva su número: si se reenvía, el servidor no lo repite
+    a.una("function alInstante(fn,args,v,okMsg,ok,ko){\n", "function alInstante(fn,args,v,okMsg,ok,ko){\n  if(/^(apuntar|guardarMovimientos|agenteConfirmar)$/.test(fn)&&args.length<2) args=args.concat([ridNuevo()]);\n")
+    a.una(".agenteConfirmar(S.token,it);", ".agenteConfirmar(S.token,it,ridNuevo());")
+    a.una("      render(); if(ok) ok(r); return;", "      render(); if(r.mes) aviso('✓ Nómina apuntada: '+r.mes+' empieza hoy',false,4000); if(ok) ok(r); return;")
+    a.una("return esc(x.txt||'Apunte'); }).join(' · ')+'. No llegaron a tu hoja (sin conexión o error).</p>'", "return esc(x.txt||'Apunte')+(x.err?' ('+esc(x.err)+')':''); }).join(' · ')+'. No están en tu hoja. Si reintentas, no se repiten.</p>'")
+    # lo imposible no se pregunta: se para
+    a.una(" W.push('La cuenta '+k.replace(/^Cuenta /,'')+' se quedaría en '+eur(v)+'. ¿Seguro que lo pagaste con esa cuenta?'); });", " W.neg=1; });\n  var no=imposible(L.concat(tras||[]),sal); if(no){ alert('✋ No se puede apuntar así\\n\\n'+no); return false; }")
+    a.linea('''El banco tiene razón: poner '+eur(banco)''', "    pistaOtraCuenta(cuenta,dif)+pieDescuadre(cuenta,dif,banco);")
+    a.una(":'<div class=\"mut\" style=\"font-size:13px\">No veo ningún apunte que lo explique solo", ":pistaOtraCuenta(cuenta,dif)?'':'<div class=\"mut\" style=\"font-size:13px\">No veo ningún apunte que lo explique solo")
+    # Inicio: gestor y recordatorios
+    a.una("$('#app').innerHTML = top + ((esPC()", "$('#app').innerHTML = top + bandaGestor() + ((esPC()")
+    a.una("avisoFallidos()+primerosPasos()+", "avisoFallidos()+primerosPasos()+recordatorios()+", 2)
+    # Apple Pay: confirmar en un toque
+    a.una("    R.slice(0,6).map(movLine).join('')+", "    R.slice(0,6).map(function(m){ return movLine(m)+(m.fila?'<div class=\"row\" style=\"justify-content:flex-end;padding-bottom:10px\"><span class=\"lbl\">'+esc(limpia(m.cat))+' · '+esc(m.cta.replace(/^Cuenta /,''))+'</span><button class=\"btn sm\" data-bl=\"wok\" data-fila=\"'+m.fila+'\">✓ Está bien</button></div>':''); }).join('')+")
+    # asistente: pagos del mes sin apuntar
+    a.una("      '<div class=\"ejs\">'+ejs.map(", "      pagosHTML()+'<div class=\"ejs\">'+ejs.map(")
+    a.una("  var h='<div class=\"card hero\"><div class=\"lbl\">🐷 Ahorro real hoy</div>", "  var h=tarjetaPuedes()+'<div class=\"card hero\"><div class=\"lbl\">🐷 Ahorro real hoy</div>")
+    a.una("      avisosHTML()+\n", "      avisosHTML()+\n      (S.gestor?'':'<button class=\"btn sec\" data-bl=\"ayuda\">🙋 Pedir ayuda a Raúl</button>')+\n")
+    # un presupuesto que deja el ocio en negativo se avisa antes de guardarlo
+    a.una("  S.modal=null; render(); aviso('✓ Presupuesto de '+limpia(n)", "  var Rn=calc(M); if(!Rn.espera&&Rn.resto<-0.005&&hoy>=M.ini&&!confirm('⚠️ Con este presupuesto repartes '+eur(-Rn.resto)+' más de lo que tienes en '+M.nombre+' y no te queda ocio.\\n\\n¿Lo guardo así?')){ A=D.ajustes=antes.aj; CAT[n].p=antes.p; CAT[n].b=antes.b; D.cats.forEach(function(c){ if(c.n===n){ c.p=antes.p; c.b=antes.b; } }); return render(); }\n  S.modal=null; render(); aviso('✓ Presupuesto de '+limpia(n)")
+    a.una("/* ═══════════════ arranque ═══════════════ */", leer('tools', 'paula', 'blindaje.js') + "\n/* ═══════════════ arranque ═══════════════ */")
+
+def blindar(s):
+    # 12 · blindaje: cada función que guarda pasa a llamarse …Base_ y la sustituye la de tools/paula/blindaje.gs
+    for f in ['guardarMovimientos', 'apuntar', 'agenteConfirmar', 'editarMovimiento', 'borrarMovimiento', 'editarTraspaso', 'borrarTraspaso', 'guardarPresupuesto', 'guardarSaldo',
+              'cambiarPassword', 'prepararDosPasos', 'activarDosPasos', 'desactivarDosPasos']:
+        s.una('\nfunction %s(token' % f, '\nfunction %sBase_(token' % f)
+    s.funcion('avisoOcio_', leer('tools', 'paula', 'ocio.gs').rstrip('\n')).funcion('avisoRecibosDiario', None)
+    s.una("    accesoEstado: accesoEstado,\n", "    accesoEstado: accesoEstado,\n    crearGestor: crearGestor,\n    pedirAyuda: pedirAyuda,\n")
+    s.una("function nuevaSesion_() {", "function nuevaSesion_(gestor) {").una("JSON.stringify({ gen: generacion_(), ini: Date.now() })", "JSON.stringify({ gen: generacion_(), ini: Date.now(), g: gestor ? 1 : 0 })")
+    s.una("  if (usuario.trim().toLowerCase() !== u.toLowerCase()", "  if (gestorCorrecto_(usuario, password)) { c.remove('fallos'); registrar_('Entrada de Raúl (gestor)', 'contraseña', info); return { ok: true, token: nuevaSesion_(true), minutos: SESION_MIN }; }\n  if (usuario.trim().toLowerCase() !== u.toLowerCase()")
+    s.una("gen: gen });\n  if (l.length > 10)", "gen: gen, g: esGestor_(token) ? 1 : 0 });\n  if (l.length > 10)")
+    s.una("(dosPasosActivo_() ? ' + código' : ''), texto_(info, 200));\n  return { ok: true, token: nuevaSesion_(), minutos: SESION_MIN };", "(dosPasosActivo_() ? ' + código' : ''), texto_(info, 200));\n  return { ok: true, token: nuevaSesion_(encontrado.g === 1), minutos: SESION_MIN };")
+    s.una("    var d = leerTodo_();\n    escribirSaldosHoy_(d);", "    var d = leerTodo_(); d.gestor = esGestor_(token);\n    escribirSaldosHoy_(d);")
+    s.una("if (forzar === true || !vivo || Math.abs(dif) < 0.005) {", "if (forzar === true || (!vivo && Math.abs(app) < 0.005 && !num_(v[i][3])) || Math.abs(dif) < 0.005) {")   # solo el primer saldo se acepta sin comparar
+    # Apple Pay: un pago ya hecho se apunta siempre; si la cuenta no cuadra, se pide revisar
+    s.una("var item, revisar = !t.segura, cat;", "var sc = d.saldos.filter(function (x) { return x.n === cuenta; })[0], item, revisar = !t.segura || (!!sc && !devolucion && sc.imp - imp < -0.004), cat;")
+    s.una("try { r = agenteConfirmar(tk, [item]); } finally { salir(tk); }", "try { EN_GUARDA_ = true; r = agenteConfirmar(tk, [item]); } finally { EN_GUARDA_ = false; salir(tk); }")
+    s.una("    cache.put(ck, '1', 180);", "    cache.put(ck, '1', 180); tarjetaVista_(comercio, imp, p.tarjeta);")
+    # asistente: su compra de comida va por la cuenta conjunta (ya apartada), así que un súper con su tarjeta es ocio
+    s.una("mercadona|lidl|lidel|ahorramas|carrefour|alcampo|aldi|eroski|dia market|supermercado|super|la compra|hacer la compra)\\b/, 'comida casa'", "comida (de |para )?(la )?casa|compra (de |para )(la )?casa|compra conjunta)\\b/, 'comida casa'")
+    s.una("[/\\b(cine|bar|", "[/\\b(mercadona|lidl|ahorramas|carrefour|alcampo|aldi|eroski|supermercado|super|la compra|cine|bar|")
+    s.una("enlazarDeudas_(it, texto, d); regaloConPresupuesto_(it, d);", "enlazarDeudas_(it, texto, d); regaloConPresupuesto_(it, d); apartado_(it, texto);")
+    s.t = s.t.rstrip('\n') + '\n\n' + leer('tools', 'paula', 'blindaje.gs')
 
 if __name__ == '__main__':
     A = app(leer('apps-script', 'App.html')); guardar(A, 'paula', 'apps-script', 'App.html')
     guardar(servidor(leer('apps-script', 'Codigo.gs')), 'paula', 'apps-script', 'Codigo.gs')
     i = T(app(leer('index.html')))
     i.t = re.sub(r"var API_DEF = '[^']*'", "var API_DEF = '%s'" % API, i.t)
+    nq = i.t.count('<button class="btn sec" id="btnServidor">Cambiar la direcci\\u00f3n del servidor</button>'); i.t = i.t.replace('<button class="btn sec" id="btnServidor">Cambiar la direcci\\u00f3n del servidor</button>', '')   # podría dejarla sin app
+    if nq != 1: sys.exit('build_paula: botón de la dirección del servidor: %d' % nq)
     guardar(i.t, 'paula', 'index.html')
     m = T(leer('manifest.webmanifest')).todas('Mis Finanzas', NOMBRE).una('Control de gastos, ahorro, casa y patrimonio', 'Gastos, presupuestos, ahorro y patrimonio de Paula'); guardar(m.t, 'paula', 'manifest.webmanifest')
     # el service worker de cada app solo limpia sus propias copias

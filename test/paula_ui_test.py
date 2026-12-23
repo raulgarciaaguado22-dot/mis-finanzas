@@ -39,6 +39,7 @@ with sync_playwright() as pw:
     tab(p,'inicio'); ok('✅ 1' in p.inner_text('#app'),'paso 1 marcado')
     p.evaluate("S.tab='sobres';S.nc=null;S.modal='nuevoSobre';render()"); p.select_option('#n_cat','Gastos Casa 🏠'); p.fill('#n_p','600'); p.click('#crearS'); p.wait_for_timeout(900)
     ok(p.evaluate("calc(PER[S.p]).cat['Gastos Casa 🏠'].pres")==600,'presupuesto desde la app'); tab(p,'inicio'); ok('✅ 2' in p.inner_text('#app'),'paso 2 marcado')
+    for q,v in [('Cuenta NoCuenta ING',100),('Trade Republic',300)]: p.evaluate("([q,v])=>{google.script.run.withSuccessHandler(r=>{preparar(r.d);render()}).guardarSaldo(S.token,q,v,hoy)}",[q,v]); p.wait_for_timeout(500)
     p.evaluate("abrirAsistente(false)"); p.wait_for_timeout(200); p.screenshot(path=OUT+'/asis.png'); p.fill('#as_txt','me han pagado la nómina 1500 y cena 20'); p.click('#as_go'); p.wait_for_timeout(700)
     p.screenshot(path=OUT+'/asisOk.png'); ok('🏡 Casa' not in p.inner_text('.sheet'),'selector de casa'); p.click('#as_ok'); p.wait_for_timeout(1500)
     ok(p.evaluate("D.movs.length")==2 and p.evaluate("D.movs.every(m=>m.per==='Paula')"),'asistente guarda'); 
