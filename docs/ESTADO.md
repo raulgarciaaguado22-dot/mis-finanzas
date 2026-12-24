@@ -1,8 +1,8 @@
-# Mis Finanzas · estado (23/12/2026)
+# Mis Finanzas · estado (24/12/2026)
 
 Sin importes ni datos personales: este repositorio es público.
 
-**Publicado:** app v64 (`sw.js`), servidor Apps Script versión 56. Repositorio y editor iguales.
+**Publicado:** app v65 (`sw.js`), servidor Apps Script versión 57. Repositorio y editor iguales.
 
 **Hecho (22-23/12)**
 - Parte de la casa: un solo gasto «Gastos Casa» (o traspaso Nómina → conjunta) se reparte en CASA. La columna J guarda el mes («Enero 2027 · traspaso de …»); si el mes ya está completo, va al siguiente. `repartirParteCasa_`, `quitarParteCasa_`, `aportarCasa`.
@@ -28,6 +28,15 @@ Sin importes ni datos personales: este repositorio es público.
 - Cuentas agrupadas por banco en Patrimonio (la clave `banco` estaba repetida en `leerTodo_`; la entidad es `ent`).
 - Prueba: `test/vidrio_ui_test.py`.
 - v64 (24/12): solo cambia la app; el servidor 56 lleva el App.html de `d96b18b`. Clase `anade` = botón azul de «Añadir …».
+
+**Hecho (24/12): cuadros y temporalidades (v65)**
+- Bloque «CUADROS» en `App.html` y `Codigo.gs` (`guardarCuadro`, `terminarCuadros`, `borrarCuadro`). Un cuadro terminado se ve atenuado hasta el 31/12 de su año, luego pasa a «Terminados otros años» y siempre queda en Año › Cuadros. Se puede reabrir.
+- DEUDAS AHORRO: J «Terminado el», K «Reparto con otros» (`Paula=60;Luis=20`; vacía = columna D), L «Sacado el» (si está, su parte pendiente cuenta en «Te deben»; por eso HISTORICO no debe repetirla).
+- PRESTAMOS: un préstamo por fila. Lo prestado y devuelto NO se guardan: salen de los movimientos con nota `Préstamo: <nombre>` y categoría «Préstamos 🤝» (bloque traspaso). D y E son solo lo de antes de la app.
+- Los fijos (`piso`, `cuentas`, `hipoteca`, `coche`) guardan su fecha en AJUSTES `cuadros_terminados`.
+- Intérprete: `enlazarPrestamos_` («le he prestado 200 a X», «X me ha devuelto 50»), `repartoDelTexto_` («a medias con X»), `enlazarDeudas_` vale para cualquier persona del reparto.
+- Temporalidades: `rgDias(id)`/`rgHTML(id,R)`, guardadas en `localStorage` `rg_ahorro` y `rg_anual`. Ahorro recorta a los días exactos; Año usa meses de nómina completos. `flujoAhorro(a,b)` es la única cuenta de aportado, sacado, repuesto…
+- Pruebas: `test/cuadros_test.js` y `test/cuadros_ui_test.py`. `build_paula.py` puesto al día; `paula/` sin regenerar.
 
 **En curso:** nada.
 

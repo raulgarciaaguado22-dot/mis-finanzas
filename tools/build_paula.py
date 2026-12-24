@@ -64,8 +64,6 @@ def app(t):
     a.una('Personal y casa por separado, presupuesto de nómina a nómina', 'Presupuesto de nómina a nómina').una('🏡</b>Casa</div>', '🍿</b>Ocio</div>')
     a.una('<b>Dos libros</b><small>Lo tuyo y lo de casa nunca se mezclan</small>', '<b>Solo tuya</b><small>Tus cuentas y tus presupuestos, aparte</small>')
     # ahorro: sin la columna del préstamo de Raúl
-    a.una('<th>Paula</th>', '').una("""'</td><td>'+(x.paula?eur0(x.paula):'—')+'</td><td>'+(x.int?""", """'</td><td>'+(x.int?""").una("""<td><b>'+eur0(sum('paula'))+'</b></td>""", '')
-    a.una("""'. De esto, <b>Paula te devuelve '+eur(DA.paula)+'</b> (lo tienes en Patrimonio → Te deben); tu parte son '+eur(Math.max(0,tuya))+'. Al""", """'. Al""")
     a.una("""' · ritmo '+eur(F.mensual)+'/mes</div></div>';""", """' · ritmo '+eur(F.mensual)+'/mes</div><button class="linkb" onclick="editarFondo()">✏️ Cambiar el objetivo</button></div>';""")
     a.una("(i===0?devTotal:x.devuelto)", "x.devuelto").una("var d=i===0?devTotal:x.devuelto;", "var d=x.devuelto;")
     a.una("D.patrimonio.tedeben.slice(1).reduce", "D.patrimonio.tedeben.reduce").una("'Paula te debe (cuadrar cuentas)'", "'Te deben dinero'")
@@ -142,8 +140,8 @@ function filaDeuda(x){
   return '<div class="line"><div class="n"><b>'+esc(x.n)+'</b><small>'+eur(x.prestado)+' prestados · '+eur(v.dev)+' devueltos'+(v.pend<0.005?' · ✓ terminado':q?' · quedan '+q+' cuota'+(q>1?'s':'')+' de '+eur(x.cuota):'')+'</small></div><div class="v">'+eur(v.pend)+'</div></div>'+bar(v.dev,x.prestado,true)+cuentaCuotas(x,v.pend,q);
 }
 function patrimonio(){''')
-    a.una(".reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente;", ".reduce(function(s,x){return s+deudaViva(x).pend;},0)+D.coche.pendiente;")
-    a.una(".map(function(x){ return fila(x.n,x.imp); }).join('')+'</div>';", ".map(filaDeuda).join('')+'<div class=\"note\">Apunta cada cuota como gasto en su categoría («Préstamo Raúl», «Préstamo Papá») y lo que debes baja solo.</div></div>';")
+    a.una(".reduce(function(s,x){return s+x.imp;},0)+D.coche.pendiente+CQ.debo;", ".reduce(function(s,x){return s+deudaViva(x).pend;},0)+D.coche.pendiente+CQ.debo;")
+    a.una(".map(function(x){ return fila(x.n,x.imp); }).join('')+cuadrosLineas(true)", ".map(filaDeuda).join('')+cuadrosLineas(true)+'<div class=\"note\">Apunta cada cuota como gasto en su categoría («Préstamo Raúl», «Préstamo Papá») y lo que debes baja solo.</div>'")
     # primera vez: Paula crea su usuario y su contraseña con el código de un solo uso de su hoja (AJUSTES, codigo_alta)
     a.una('\nfunction pintarLogin(msg, pedirCodigo){', '''
 var ALTA_VISTA=false;
@@ -360,7 +358,7 @@ def blindar(s):
     # asistente: su compra de comida va por la cuenta conjunta (ya apartada), así que un súper con su tarjeta es ocio
     s.una("mercadona|lidl|lidel|ahorramas|carrefour|alcampo|aldi|eroski|dia market|supermercado|super|la compra|hacer la compra)\\b/, 'comida casa'", "comida (de |para )?(la )?casa|compra (de |para )(la )?casa|compra conjunta)\\b/, 'comida casa'")
     s.una("[/\\b(cine|bar|", "[/\\b(mercadona|lidl|ahorramas|carrefour|alcampo|aldi|eroski|supermercado|super|la compra|cine|bar|")
-    s.una("enlazarDeudas_(it, texto, d); regaloConPresupuesto_(it, d);", "enlazarDeudas_(it, texto, d); regaloConPresupuesto_(it, d); apartado_(it, texto);")
+    s.una("enlazarPrestamos_(it, texto, d); regaloConPresupuesto_(it, d);", "enlazarPrestamos_(it, texto, d); regaloConPresupuesto_(it, d); apartado_(it, texto);")
     s.t = s.t.rstrip('\n') + '\n\n' + leer('tools', 'paula', 'blindaje.gs')
 
 if __name__ == '__main__':
