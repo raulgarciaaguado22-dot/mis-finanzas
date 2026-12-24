@@ -2,7 +2,7 @@
 
 Sin importes ni datos personales: este repositorio es público.
 
-**Publicado:** app v66 (`sw.js`), servidor Apps Script versión 57. `Codigo.gs` igual en los dos sitios; el editor lleva el `App.html` de `74e55c5` (v65), que solo se usa si se abre /exec.
+**Publicado:** app v67 (`sw.js`), servidor Apps Script versión 57. `Codigo.gs` igual en los dos sitios; el editor lleva el `App.html` de `74e55c5` (v65), que solo se usa si se abre /exec.
 
 **Hecho (22-23/12)**
 - Parte de la casa: un solo gasto «Gastos Casa» (o traspaso Nómina → conjunta) se reparte en CASA. La columna J guarda el mes («Enero 2027 · traspaso de …»); si el mes ya está completo, va al siguiente. `repartirParteCasa_`, `quitarParteCasa_`, `aportarCasa`.
@@ -38,12 +38,12 @@ Sin importes ni datos personales: este repositorio es público.
 - Temporalidades: `rgDias(id)`/`rgHTML(id,R)`, guardadas en `localStorage` `rg_ahorro` y `rg_anual`. Ahorro recorta a los días exactos; Año usa meses de nómina completos. `flujoAhorro(a,b)` es la única cuenta de aportado, sacado, repuesto…
 - Pruebas: `test/cuadros_test.js` y `test/cuadros_ui_test.py`. `build_paula.py` puesto al día; `paula/` sin regenerar.
 
-**Hecho (24/12, noche): diseño claro, como Nido (v66)**
+**Hecho (24/12, noche): diseño claro, como Nido (v66-v67)**
 - Solo aspecto: `Codigo.gs` y los cálculos no cambian. Dos bloques «DISEÑO CLARO» en `App.html` (CSS y JS), después de LIQUID GLASS; `build_paula.py` los quita.
 - Inicio con fichas (`DN_F`, `DN_V`): anillo del ocio de la semana, dinero, ahorros, casa, patrimonio… Orden y fichas visibles en `localStorage` `dn_fichas`; fondo en `dn_amb`.
 - `dnCabecera` sustituye la cabecera; `dnDespues` retoca la barra y `dnColumnas` reparte Presupuesto, Casa, Ahorro y Patrimonio en columnas (≥1100 px) moviendo las mismas tarjetas.
 - iPhone: se cambia de pestaña deslizando (no sobre tablas ni gráficos) y el botón + va al lado de la barra.
-- Entrada: hucha y prado (`dnCerdito`, `dnPrado`), por encima de `logoAcceso`, `ladoAcceso` y `shellAcceso`. El icono de la app no cambia.
+- Entrada sobria, tipo app financiera: la línea del logo cruza la pantalla (`dnLinea`), por encima de `ladoAcceso` y `shellAcceso`. Raúl no quiere dibujos infantiles ahí (probó una hucha y la descartó).
 - `gastosInicio` y `avisosInicio` salen de `vInicioPC` para usarse en las dos portadas.
 - Prueba: `test/diseno_ui_test.py` (siete pantallas).
 

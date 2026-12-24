@@ -936,33 +936,24 @@ input.inl{width:100px;padding:6px 8px;font-size:14px;text-align:right;border-rad
 }
 @media (min-width:900px) and (max-width:1099px){.dn-fs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* entrada: un paisaje tranquilo donde el dinero crece */
-.lg .acceso{--a1:#3f97ff;--a2:#0a5ce0;--a3:#6a5cff;--glass:rgba(255,255,255,.62);--campo:rgba(255,255,255,.78);--gline:rgba(40,50,100,.13);--sombra:var(--brillo),0 24px 60px -18px rgba(40,40,110,.4);background:linear-gradient(#a9b7f0,#cbc5f6 46%,#e8dcf5)}
-.lg[data-theme=dark] .acceso{--glass:rgba(28,34,66,.66);--campo:rgba(130,150,225,.16);--gline:rgba(190,205,255,.16);--sombra:var(--brillo),0 24px 60px -18px rgba(0,0,0,.7);background:linear-gradient(#0c1230,#1c1f4e 52%,#33316b)}
-.lg .ac-fondo i,.lg .ac-rejilla{display:none}.lg .ac-fondo{inset:0;overflow:hidden}
-.dn-sol{position:absolute;left:9%;top:calc(env(safe-area-inset-top) + 62px);width:clamp(54px,7vw,84px);aspect-ratio:1;border-radius:50%;background:#fff7d6;box-shadow:0 0 60px 18px rgba(255,246,205,.75)}[data-theme=dark] .dn-sol{background:#f4f1dc;box-shadow:0 0 46px 8px rgba(240,238,215,.32)}
-.dn-est{position:absolute;inset:0 0 40%;opacity:0;background:radial-gradient(1.5px 1.5px at 12% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 28% 58%,#fff,transparent),radial-gradient(2px 2px at 44% 16%,#fff,transparent),radial-gradient(1.5px 1.5px at 61% 40%,#fff,transparent),radial-gradient(2px 2px at 74% 72%,#fff,transparent),radial-gradient(1.5px 1.5px at 92% 52%,#fff,transparent),radial-gradient(1.5px 1.5px at 6% 78%,#fff,transparent)}[data-theme=dark] .dn-est{opacity:.8}
-.dn-prado{position:absolute;inset:auto -30px -14px;height:26vh;pointer-events:none}.dn-prado u{position:absolute;left:-12%;right:-12%;bottom:-16vh;height:34vh;border-radius:50%/60% 60% 0 0;background:linear-gradient(#a8d99b,#74b976)}.dn-prado u+u{left:22%;right:-34%;bottom:-20vh;background:linear-gradient(#bfe5a9,#8bca85)}
-[data-theme=dark] .dn-prado u{background:linear-gradient(#2f6150,#1f4238)}[data-theme=dark] .dn-prado u+u{background:linear-gradient(#376c58,#23493d)}
-.dn-prado svg{position:absolute;overflow:visible;height:auto}.dn-prado .crece{left:4%;bottom:5vh;width:clamp(150px,24vw,330px)}.dn-prado .der{right:5%;bottom:4vh;width:clamp(76px,10vw,150px)}
-.dn-prado .crece g{transform-box:fill-box;transform-origin:50% 100%;animation:dnCrece 1.1s calc(var(--i)*.13s + .35s) cubic-bezier(.22,.9,.28,1.08) backwards}@keyframes dnCrece{from{transform:scaleY(0)}}
-.lg .dn-cerdo{width:min(50vw,206px);height:auto;margin:0 auto 4px;filter:drop-shadow(0 14px 18px rgba(60,40,80,.22))}.dn-cerdo .mon{animation:dnMon 3.4s cubic-bezier(.5,0,.7,1) infinite}.dn-cerdo.cargando .mon{animation-duration:1.25s}.dn-cerdo .cue{transform-box:view-box;transform-origin:100px 128px;animation:dnCue 3.4s ease-out infinite}.dn-cerdo.cargando .cue{animation-duration:1.25s}
-@keyframes dnMon{0%{transform:translateY(-34px);opacity:0}12%{opacity:1;transform:translateY(-26px)}34%,40%{transform:translateY(22px);opacity:1}46%,100%{transform:translateY(34px);opacity:1}}
-@keyframes dnCue{0%,36%{transform:none}42%{transform:scale(1.03,.965)}54%{transform:scale(.99,1.012)}66%,100%{transform:none}}
-.lg .ac-tit{font-family:var(--rd);font-size:36px;font-weight:800;letter-spacing:-.035em;color:var(--txt)}.lg .ac-sub,.lg .ac-saludo{color:var(--txt);opacity:.8;font-weight:550}.lg .ac-saludo{font-size:14px}.lg .ac-cab{margin-bottom:16px}
-.lg .ac-tarjeta{border-radius:30px;padding:20px}.lg .ac-tarjeta::before,.lg .ac-tarjeta::after,.lg .ac-btn::after{display:none}
-.lg .acceso .ac-campo input{border-radius:18px;border-color:var(--gline);background:var(--campo)}.lg .ac-btn{border-radius:99px;height:52px;background:linear-gradient(160deg,#1f79f0,#0a5ce0);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5),0 8px 22px rgba(10,100,240,.32);font-weight:650}.lg .ac-btn2{border-radius:99px;height:50px;border-color:transparent;box-shadow:var(--brillo)}.lg .ac-tema{border-radius:50%;border:0;box-shadow:var(--brillo),var(--som)}
-.lg .ac-pie{color:var(--txt);opacity:.8}.lg .ac-pie svg{color:inherit}.lg .ac-cajas span{border-radius:16px}.lg .ac-okchip{background:color-mix(in srgb,var(--card) 70%,transparent)}.lg .ac-fase{color:var(--txt);opacity:.8}.lg .ac-prog{background:var(--pis)}
-html.teclado .dn-cerdo{width:74px!important}html.teclado .dn-prado{display:none}
+/* entrada: sobria. La línea del logo cruza la pantalla; nada de cifras inventadas */
+.lg .acceso{--a1:#3f97ff;--a2:#0a5ce0;--a3:#6a5cff;--glass:rgba(255,255,255,.7);--campo:rgba(255,255,255,.82);--gline:rgba(30,45,95,.12);--sombra:var(--brillo),0 30px 70px -24px rgba(24,40,100,.32);background:linear-gradient(165deg,#f7f9fe,#e6edfb 55%,#dbe4f8)}
+.lg[data-theme=dark] .acceso{--glass:rgba(20,28,54,.66);--campo:rgba(130,150,225,.11);--gline:rgba(170,190,255,.15);--sombra:var(--brillo),0 30px 70px -20px rgba(0,0,0,.7);background:linear-gradient(165deg,#0b1226,#080d1c 60%,#060914)}
+.lg .ac-rejilla{display:none}.lg .ac-fondo{inset:-30px;overflow:hidden}.lg .ac-fondo i{animation:none}.lg .ac-fondo .b1{opacity:.42}.lg .ac-fondo .b2{opacity:.28}.lg .ac-fondo .b3{display:none}:root.lg[data-theme=light] .ac-fondo .b1{opacity:.26}:root.lg[data-theme=light] .ac-fondo .b2{opacity:.16}
+.dn-lin{position:absolute;left:0;right:0;bottom:30px;height:27vh;pointer-events:none}.dn-lin svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.dn-lin path{fill:none;vector-effect:non-scaling-stroke}.dn-lin .rej{stroke:var(--gline)}.dn-lin .rel{fill:url(#dnRel)}.dn-lin .tra{stroke:url(#dnTra);stroke-width:3;stroke-linecap:round}.dn-lin svg{animation:dnTraza 1.9s .2s cubic-bezier(.65,0,.35,1) both}@keyframes dnTraza{from{clip-path:inset(-20px 100% -20px 0)}to{clip-path:inset(-20px 0 -20px 0)}}.dn-lin .fut{stroke:var(--a1);stroke-width:2;stroke-dasharray:2 8;stroke-linecap:round;opacity:.5}
+.dn-lin b{position:absolute;left:84%;top:22%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--a2),0 6px 18px rgba(10,92,224,.5);animation:acPop .5s 1.75s cubic-bezier(.2,.9,.25,1.3) both}
+.lg .ac-cab{margin-bottom:20px}.lg .ac-tit{font-family:var(--rd);font-size:32px;font-weight:750;letter-spacing:-.03em}.lg .ac-sub,.lg .ac-saludo{color:var(--mut);font-weight:500}.lg .ac-saludo{font-size:14px}
+.lg .ac-tarjeta{border-radius:28px;padding:20px}.lg .ac-tarjeta::before,.lg .ac-tarjeta::after,.lg .ac-btn::after{display:none}
+.lg .acceso .ac-campo input{border-radius:16px;border-color:var(--gline);background:var(--campo)}.lg .ac-btn{border-radius:16px;height:54px;background:linear-gradient(160deg,#1f79f0,#0a5ce0);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.4),0 10px 24px -8px rgba(10,100,240,.5);font-weight:650}.lg .ac-btn2{border-radius:16px;height:52px;border-color:transparent;box-shadow:var(--brillo)}.lg .ac-tema{border-radius:50%;border:0;box-shadow:var(--brillo),var(--som)}
+.lg .ac-cajas span{border-radius:15px}.lg .ac-pie svg{color:inherit}
 @media (min-width:960px){
- .lg .ac-marco{grid-template-columns:minmax(0,520px) 390px;gap:72px}.dn-lado{text-align:center;padding-bottom:7vh}.dn-lado .dn-cerdo{width:min(400px,44vh);margin-bottom:10px}
- .dn-lado h2{margin:0;font:800 56px/1.05 var(--rd);letter-spacing:-.035em}.dn-lado p{margin:8px 0 0;font:600 18px/1.35 var(--rd);opacity:.8}
- .lg .ac-panel .ac-cab .ac-logo{display:none}.lg .ac-caja[data-paso=login] .ac-tit,.lg .ac-caja[data-paso=login] .ac-sub{display:none}.lg .ac-caja[data-paso=login] .ac-saludo{font:750 28px/1.1 var(--rd);letter-spacing:-.025em;opacity:1}.lg .ac-panel{padding-bottom:7vh}
+ .lg .ac-marco{grid-template-columns:minmax(0,460px) 390px;gap:110px}.lg .ac-escena{padding-bottom:12vh}
+ .dn-lado .ac-logo{width:64px;height:64px;margin:0 0 26px}.dn-lado h2{margin:0;font:750 60px/1.02 var(--rd);letter-spacing:-.04em}.dn-lado p{margin:14px 0 0;font-size:19px;line-height:1.4;color:var(--mut)}.dn-lado time{display:block;margin-top:34px;font-size:15px;color:var(--mut)}.dn-lado time b{font:650 15px var(--rd);color:var(--txt);margin-right:8px}
+ .lg .ac-panel .ac-cab .ac-logo{display:none}.lg .ac-cab{text-align:left}.lg .ac-sub{margin:0}.lg .ac-caja[data-paso=login] .ac-tit{display:none}.lg .ac-caja[data-paso=login] .ac-saludo{font:700 26px/1.15 var(--rd);letter-spacing:-.025em;color:var(--txt);margin-bottom:4px}
 }
-@media (max-width:959px){.lg .ac-escena{padding-bottom:calc(60px + env(safe-area-inset-bottom))}}
-@media (max-height:700px) and (max-width:959px){.lg .dn-cerdo{width:128px}.lg .ac-tit{font-size:30px}.dn-prado .crece{width:118px;bottom:2vh}.dn-prado .der{width:58px;bottom:2vh}.lg .ac-pie{opacity:1}}
-@media (min-width:960px){.dn-prado .crece{left:54%;bottom:6vh;width:min(250px,30vh)}.dn-prado .der{width:min(140px,17vh)}.dn-sol{left:5%;top:8vh}}
-@media (prefers-reduced-motion:reduce){.dn-cerdo .mon{opacity:1;transform:translateY(-6px)}}
+@media (max-width:959px){.dn-lin{height:19vh}.lg .ac-escena{padding-bottom:calc(56px + env(safe-area-inset-bottom))}}
+@media (max-width:959px) and (max-height:740px){.dn-lin{height:12vh}.lg .ac-escena{padding-bottom:calc(70px + env(safe-area-inset-bottom))}}
+html.teclado .dn-lin{display:none}
 @media (prefers-reduced-transparency:reduce){:root.lg{--tar:var(--card)}}
 /* ═══ fin DISEÑO CLARO ═══ */
 </style>
@@ -5031,7 +5022,7 @@ document.addEventListener('keydown',function(e){ if((e.key==='Enter'||e.key===' 
 /* ── Retoques tras pintar: barra, botón +, dos columnas en el ordenador ── */
 function dnDespues(){
   var f=$('#fab'), m=$('.tabs .marca'), v=$('.vista'); if(f) f.innerHTML=dnI('mas'); if(!m||!v) return;
-  m.innerHTML=dnLogo(false)+'<span>Mis Finanzas</span>';
+  m.innerHTML=logoAcceso(false)+'<span>Mis Finanzas</span>';
   var a=$('#as_open_pc'), l=$('#as_libre_pc'), k=document.querySelector('div.atajos'), pon=function(b,i,t){ var kb=b.querySelector('kbd'); b.innerHTML=dnI(i)+'<span>'+t+'</span>'; b.appendChild(kb); };
   if(a) pon(a,'chispa','Agente IA'+((S.asisItems||[]).length?' ('+S.asisItems.length+')':'')); if(l) pon(l,'lapiz','Sin IA, gratis');
   if(k){ var d=document.createElement('details'); d.className='atajos solo-pc'; d.open=!!S.dnAt; d.innerHTML='<summary>Atajos del teclado</summary>'+k.innerHTML; d.ontoggle=function(){ S.dnAt=d.open; }; k.replaceWith(d); }
@@ -5078,30 +5069,13 @@ function dnColumnas(v){
 })();
 
 /* ── Entrada ── */
-var dnLogo=logoAcceso;
-/** Una hucha con la moneda que cae. Dibujo propio, en un lienzo de 200×190. */
-function dnCerdito(cls){
-  return '<svg class="ac-logo dn-cerdo '+cls+'" viewBox="0 0 200 190" aria-hidden="true"><defs><clipPath id="dnR"><path d="M0-60H200V66H0z"/></clipPath></defs>'+
-    '<g clip-path="url(#dnR)"><g class="mon"><circle cx="98" cy="42" r="17" fill="#ffd257"/><circle cx="98" cy="42" r="12.500" fill="#ffc02e"/><path d="M104 36.500a7.500 7.500 0 1 0 0 11M89 40h9M89 44h9" fill="none" stroke="#9a5f00" stroke-width="2.600" stroke-linecap="round"/></g></g>'+
-    '<g class="cue"><path d="M27 98c-13-2-17-15-8-19 8-3 13 7 6 11" fill="none" stroke="#f0648f" stroke-width="5.500" stroke-linecap="round"/>'+
-    '<g fill="#f0648f"><path d="M54 146h22v27a7 7 0 0 1-7 7h-8a7 7 0 0 1-7-7zM124 146h22v27a7 7 0 0 1-7 7h-8a7 7 0 0 1-7-7z"/></g>'+
-    '<path d="M24 112c0-33 31-52 72-52 45 0 76 21 76 54 0 31-31 50-76 50-42 0-72-20-72-52z" fill="#ff94b4"/><path d="M36 132c12 21 34 32 61 32 32 0 56-10 68-27-15 9-38 13-62 13-28 0-50-6-67-18z" fill="#f77ea3" opacity=".7"/>'+
-    '<g fill="#f77ea3"><path d="M66 148h22v24a7 7 0 0 1-7 7h-8a7 7 0 0 1-7-7zM136 144h22v28a7 7 0 0 1-7 7h-8a7 7 0 0 1-7-7z"/></g>'+
-    '<path d="M124 70c2-17 11-27 27-29 4 15 0 28-10 36z" fill="#f0648f"/><path d="M131 68c2-9 7-15 14-17 1 9-1 16-7 21z" fill="#ffc3d4"/>'+
-    '<path d="M80 63.500q17-3.500 36-.5" stroke="#b83a66" stroke-width="5" stroke-linecap="round" fill="none"/>'+
-    '<ellipse cx="172" cy="110" rx="17" ry="20" fill="#ffc3d4"/><ellipse cx="168" cy="110" rx="3.200" ry="5" fill="#d44876"/><ellipse cx="178" cy="110" rx="3.200" ry="5" fill="#d44876"/>'+
-    '<path d="M130 100q7-9 14 0" stroke="#3a2a35" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M146 133q8 5 15-1" stroke="#b83a66" stroke-width="3.200" fill="none" stroke-linecap="round"/><ellipse cx="130" cy="118" rx="9" ry="6" fill="#ff6f97" opacity=".5"/>'+
-    '<path d="M44 96c4-13 15-21 29-24" stroke="#fff" stroke-width="5.500" stroke-linecap="round" fill="none" opacity=".5"/></g></svg>';
+function dnLinea(){
+  var d='M0 262C50 256 84 232 136 236S226 262 286 228 372 176 436 190 536 208 596 158 690 116 744 126 806 92 840 66';
+  return '<div class="dn-lin"><svg viewBox="0 0 1000 300" preserveAspectRatio="none"><defs><linearGradient id="dnTra" x1="0" x2="1"><stop offset="0" stop-color="#3f97ff" stop-opacity="0"/><stop offset=".22" stop-color="#3f97ff"/><stop offset=".7" stop-color="#0a6cff"/><stop offset="1" stop-color="#6a5cff"/></linearGradient><linearGradient id="dnRel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8bff" stop-opacity=".26"/><stop offset="1" stop-color="#3f8bff" stop-opacity="0"/></linearGradient></defs>'+
+    '<path class="rej" d="M0 75H1000M0 150H1000M0 225H1000"/><path class="rel" d="'+d+'C880 36 930 40 1000 8V300H0Z"/><path class="tra" pathLength="1" d="'+d+'"/><path class="fut" d="M840 66C880 36 930 40 1000 8"/></svg><b></b></div>';
 }
-/** Plantas que crecen como un gráfico, con monedas por flores. */
-function dnPrado(){
-  var A=[34,52,68,92,120], h='<svg class="crece" viewBox="0 0 230 150">';
-  A.forEach(function(a,i){ var x=24+i*45, y=146-a, r=9+i*1.300; h+='<g style="--i:'+i+'"><path d="M'+x+' 146V'+(y+r)+'" stroke="#3f8a53" stroke-width="4.500" stroke-linecap="round"/><path d="M'+x+' '+(146-a*.3)+'c4-10 13-13 21-11-1 10-10 15-21 11zM'+x+' '+(146-a*.5)+'c-4-9-12-12-19-10 1 9 9 14 19 10z" fill="#58a568"/><circle cx="'+x+'" cy="'+y+'" r="'+(r+2.500)+'" fill="#ffd257"/><circle cx="'+x+'" cy="'+y+'" r="'+(r-1.500)+'" fill="#ffc02e"/><path d="M'+(x+r*.42)+' '+(y-r*.4)+'a'+(r*.52)+' '+(r*.52)+' 0 1 0 0 '+(r*.8)+'M'+(x-r*.62)+' '+(y-1.300)+'h'+(r*.6)+'M'+(x-r*.62)+' '+(y+1.700)+'h'+(r*.6)+'" fill="none" stroke="#9a5f00" stroke-width="1.700" stroke-linecap="round"/></g>'; });
-  return '<div class="dn-prado"><u></u><u></u>'+h+'</svg><svg class="der" viewBox="0 0 100 130"><path d="M50 128V70" stroke="#7b5236" stroke-width="8" stroke-linecap="round"/><g fill="#5fb06e"><circle cx="28" cy="60" r="21"/><circle cx="72" cy="60" r="21"/></g><circle cx="50" cy="42" r="32" fill="#79c384"/><g fill="#ffc02e"><circle cx="38" cy="34" r="4.500"/><circle cx="60" cy="28" r="4.500"/><circle cx="54" cy="52" r="4.500"/><circle cx="24" cy="62" r="4"/><circle cx="76" cy="62" r="4"/></g></svg></div>';
-}
-logoAcceso=function(cargando,cls){ return dnCerdito((cargando?'cargando ':'')+(cls||'')); };
-ladoAcceso=function(){ return '<aside class="ac-lado dn-lado">'+dnCerdito('ac-in')+'<h2 class="ac-in" style="--d:120ms">Mis Finanzas</h2><p class="ac-in" style="--d:200ms">Tus cuentas, claras y al día</p></aside>'; };
-var dnShell=shellAcceso; shellAcceso=function(){ var ac=dnShell(), f=ac.querySelector('.ac-fondo'); if(f&&!f.querySelector('.dn-prado')) f.insertAdjacentHTML('beforeend','<div class="dn-est"></div><div class="dn-sol"></div>'+dnPrado()); return ac; };
+ladoAcceso=function(){ return '<aside class="ac-lado dn-lado"><div class="ac-in">'+logoAcceso(false)+'</div><h2 class="ac-in" style="--d:120ms">Mis Finanzas</h2><p class="ac-in" style="--d:200ms">Tus cuentas, claras y al día.</p><time class="ac-in" style="--d:280ms"><b id="ac_hora">'+horaCorta()+'</b><span id="ac_fecha">'+esc(fechaLarga())+'</span></time></aside>'; };
+var dnShell=shellAcceso; shellAcceso=function(){ var ac=dnShell(), f=ac.querySelector('.ac-fondo'); if(f&&!f.querySelector('.dn-lin')) f.insertAdjacentHTML('beforeend',dnLinea()); return ac; };
 /* ═══ fin DISEÑO CLARO ═══ */
 
 /* ═══════════════ arranque ═══════════════ */
