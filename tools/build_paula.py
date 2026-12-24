@@ -333,6 +333,8 @@ def graficos(a):
     tramo(a, "/* evolución en el tiempo (solo app de Raúl) */", "/* fin evolución */\n")
     tramo(a, "/* ═══ LIQUID GLASS (solo app de Raúl) ═══", "/* ═══ fin LIQUID GLASS ═══ */\n")
     tramo(a, "/* ═══ LIQUID GLASS: movimiento (solo app de Raúl) ═══", "/* ═══ fin LIQUID GLASS ═══ */\n")
+    tramo(a, "/* ═══ DISEÑO CLARO (solo app de Raúl) ═══", "/* ═══ fin DISEÑO CLARO ═══ */\n")
+    tramo(a, "/* ═══ DISEÑO CLARO: pantallas (solo app de Raúl) ═══", "/* ═══ fin DISEÑO CLARO ═══ */\n")
     a.una("ef==='light'?'#eaeef8':'#070c18'", "ef==='light'?'#f3f5fa':'#0b1220'")
     a.una("  h+=evolAhorro(ctas);\n", "").una("'+evolPatrimonio()+'", "")
 
